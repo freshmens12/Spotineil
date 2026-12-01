@@ -16,4 +16,12 @@
     <string name="yt_download_speed">%1$s/s</string>
     <string name="yt_download_collection_none">Las canciones de «%1$s» ya están en tus descargas</string>
     <plurals name="yt_download_collection_started"><item quantity="one">Descargando %1$d canción en la carpeta «%2$s»…</item><item quantity="many">Descargando %1$d canciones en la carpeta «%2$s»…</item><item quantity="other">Descargando %1$d canciones en la carpeta «%2$s»…</item></plurals>
+    <string name="yt_video_started">Descargando el video musical de «%1$s»…</string>
+    <string name="yt_video_failed">No se pudo descargar el video musical. Toca Reintentar en Descargas</string>
+    <string name="yt_video_not_converted">Este teléfono no pudo crear ese archivo de video. Prueba con MKV o un tamaño menor</string>
+    <string name="yt_video_too_big">Este video es demasiado grande para AVI. Prueba con MP4 o MKV</string>
+    <string name="yt_video_no_space">No hay espacio suficiente para este video. Libera espacio o elige un tamaño menor</string>
+    <string name="yt_converting">Convirtiendo… %1$d%%</string>
+    <string name="yt_saving">Guardando…</string>
+    <plurals name="yt_download_done_files"><item quantity="one">%1$d archivo guardado en %2$s</item><item quantity="many">%1$d archivos guardados en %2$s</item><item quantity="other">%1$d archivos guardados en %2$s</item></plurals>
 </resources>

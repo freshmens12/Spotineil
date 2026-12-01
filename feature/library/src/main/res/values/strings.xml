@@ -53,4 +53,30 @@
     <string name="library_download_hide">Remove from list</string>
     <string name="library_download_size">%1$s of %2$s</string>
     <string name="library_download_speed">%1$s/s</string>
+    <string name="library_download_video">Music video • %1$dp • %2$s</string>
+    <string name="library_download_converting">Converting… %1$d%%</string>
+    <string name="library_select">Select</string>
+    <string name="library_mark_all">Mark all</string>
+    <string name="library_unmark_all">Unmark all</string>
+    <string name="library_delete_marked">Delete</string>
+    <plurals name="library_marked"><item quantity="one">%1$d marked</item><item quantity="other">%1$d marked</item></plurals>
+    <plurals name="library_delete_marked_title"><item quantity="one">Delete %1$d item?</item><item quantity="other">Delete %1$d items?</item></plurals>
+    <plurals name="library_delete_marked_files"><item quantity="one">%1$d saved file will be permanently deleted from your phone. Android may ask you to confirm.</item><item quantity="other">%1$d saved files will be permanently deleted from your phone. Android may ask you to confirm.</item></plurals>
+    <plurals name="library_delete_marked_rows"><item quantity="one">%1$d item will be removed from the download list. If it isn’t finished, its download is cancelled; a saved song or video stays on your phone unless you marked its file below the list too.</item><item quantity="other">%1$d items will be removed from the download list. Unfinished downloads are cancelled; saved songs and videos stay on your phone unless you marked their files below the list too.</item></plurals>
+    <plurals name="library_delete_marked_failed"><item quantity="one">Couldn’t delete %1$d video. Delete it in your phone’s Files app</item><item quantity="other">Couldn’t delete %1$d videos. Delete them in your phone’s Files app</item></plurals>
+    <string name="library_video_no_player">No app on this phone can play this video. Try VLC</string>
+    <string name="library_video_gone">This video can’t be opened. It may have been moved or deleted</string>
+    <string name="library_download_convert_waiting">Waiting to convert</string>
+    <string name="library_filter">Show</string>
+    <string name="library_filter_all">All</string>
+    <string name="library_filter_music">Music</string>
+    <string name="library_filter_videos">Videos</string>
+    <string name="library_no_music">No music downloaded yet</string>
+    <string name="library_no_videos">No videos downloaded yet</string>
+    <plurals name="library_videos_size"><item quantity="one">%1$d video • %2$s on this phone</item><item quantity="other">%1$d videos • %2$s on this phone</item></plurals>
+    <string name="library_delete_video_title">Delete this video?</string>
+    <string name="library_delete_video_body">“%1$s” will be permanently deleted from your phone.</string>
+    <string name="library_download_no_space">Not enough free space. Free some up and tap retry, or pick a smaller size.</string>
+    <string name="library_download_too_big">Too big for AVI. Try MP4 or MKV.</string>
+    <string name="library_download_not_converted">This phone couldn’t make that video file. Try MKV or a smaller size.</string>
 </resources>

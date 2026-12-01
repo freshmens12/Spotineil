@@ -254,14 +254,14 @@ private fun RadioTab(viewModel: RadioViewModel = hiltViewModel()) {
                     val results = s.data.results
                     if (results != null) {
                         if (results.isEmpty()) item { MessageState(Icons.Rounded.Radio, stringResource(R.string.discover_no_stations), null) }
-                        items(results, key = { "r:" + it.id }) { row(it) }
+                        items(results.distinctBy { it.id }, key = { "r:" + it.id }) { row(it) }
                     } else {
                         if (s.data.local.isNotEmpty()) {
                             item(key = "localH") { SectionHeader(stringResource(R.string.discover_radio_local, viewModel.countryName)) }
-                            items(s.data.local, key = { "l:" + it.id }) { row(it) }
+                            items(s.data.local.distinctBy { it.id }, key = { "l:" + it.id }) { row(it) }
                         }
                         item(key = "topH") { SectionHeader(stringResource(R.string.discover_radio_top)) }
-                        items(s.data.top, key = { "t:" + it.id }) { row(it) }
+                        items(s.data.top.distinctBy { it.id }, key = { "t:" + it.id }) { row(it) }
                     }
                     item { Footnote(stringResource(R.string.discover_radio_footnote)) }
                 }

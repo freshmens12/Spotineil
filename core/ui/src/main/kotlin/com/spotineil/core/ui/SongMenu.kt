@@ -64,6 +64,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -73,13 +74,19 @@ class SongActionsViewModel @Inject constructor(
     private val liked: LikedMediaRepository,
     private val playlistRepo: UserPlaylistRepository,
     private val youTubeDownloader: com.spotineil.core.player.youtube.YouTubeDownloader,
+    private val musicVideos: com.spotineil.core.player.video.MusicVideos,
+    settings: com.spotineil.core.data.repository.SettingsRepository,
 ) : ViewModel() {
+    val downloads: StateFlow<com.spotineil.core.model.DownloadSettings?> = settings.settings.map { it.downloads }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     val playlists: StateFlow<List<UserPlaylist>> = playlistRepo.playlists
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun isLiked(mediaId: String): Flow<Boolean> = liked.isLiked(mediaId)
     fun canDownload(media: PlayableMedia): Boolean = youTubeDownloader.canDownload(media)
-    fun download(media: PlayableMedia) = youTubeDownloader.download(media)
+    fun download(media: PlayableMedia, format: com.spotineil.core.model.DownloadFormat? = null) = youTubeDownloader.download(media, format)
+    fun canHaveVideo(media: PlayableMedia): Boolean = musicVideos.canHaveVideo(media)
     fun setLiked(media: PlayableMedia, value: Boolean) = viewModelScope.launch { liked.setLiked(media, value) }
     fun playNext(songs: List<PlayableMedia>) = player.playNext(songs)
     fun addToQueue(songs: List<PlayableMedia>) = player.addToQueueEnd(songs)
@@ -117,6 +124,23 @@ fun SongActionsSheet(
         AddToPlaylistSheet(listOf(media), onDismiss = onDismiss, onMessage = onMessage, viewModel = viewModel)
         return
     }
+    // The song or its music video: the same choices as on Now playing.
+    var choosingDownload by remember { mutableStateOf(false) }
+    if (choosingDownload) {
+        VideoDownloadSheet(media, onDismiss = onDismiss, onSong = { viewModel.download(media, it) })
+        return
+    }
+    val downloads by viewModel.downloads.collectAsStateWithLifecycle()
+    var askingFormat by remember { mutableStateOf(false) }
+    if (askingFormat) {
+        SongDownloadSheet(
+            media,
+            usual = downloads?.format ?: com.spotineil.core.model.DownloadFormat.Automatic,
+            onDownload = { viewModel.download(media, it) },
+            onDismiss = onDismiss,
+        )
+        return
+    }
     val isLiked by remember(media.mediaId) { viewModel.isLiked(media.mediaId) }.collectAsStateWithLifecycle(false)
     ModalBottomSheet(containerColor = sheetContainer(), onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
@@ -138,8 +162,12 @@ fun SongActionsSheet(
             }
             if (onDownload != null || viewModel.canDownload(media)) {
                 ActionRow(Icons.Rounded.Download, stringResource(R.string.ui_download)) {
-                    if (onDownload != null) onDownload() else viewModel.download(media)
-                    onDismiss()
+                    when {
+                        onDownload != null -> { onDownload(); onDismiss() }
+                        viewModel.canHaveVideo(media) -> choosingDownload = true
+                        downloads?.ask == true -> askingFormat = true
+                        else -> { viewModel.download(media); onDismiss() }
+                    }
                 }
             }
             ActionRow(

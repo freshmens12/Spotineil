@@ -4,6 +4,32 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.21.0] - 2026-12-01
+
+### Added
+- **Music videos on Now playing**: switch between **Song** and **Video** at the top, or tap the cover to see the video. The song itself plays the whole time, so it never stops, restarts or changes; the video is only a picture that follows it. Spotineil compares the two soundtracks on your phone to line them up, so videos with an intro, or with extra scenes in the middle, stay in step. If the video's sound is a different recording, it says so instead of showing a picture that doesn't fit. While the video loads, a small circle turns inside the Video button. Videos play in up to 1080p on Wi-Fi, 720p on mobile data and 480p with Data saver. They can use the whole width of the screen, and black bars that are part of the video are cut off once Spotineil is sure about them. The ones at the top and bottom follow videos that change shape from scene to scene, and they come back if something shows up inside them.
+- **Video controls and full screen**: tap the video for play or pause and **full screen**, which turns the screen sideways (also when turning it is locked). Full screen has the song's name, previous, play or pause, next, a timeline, and a button to fill the screen or show the whole video. The controls go away by themselves while the music plays. The music goes on, and nothing is loaded again when you go to full screen or back. If the next song has no music video, its cover shows there instead.
+- **Smooth videos**: the picture plays at its normal speed and is only corrected when it is clearly out of step with the song. The animated cover rests while it is hidden behind the video. If the phone or the connection can't keep up, a smaller size takes over (down to 360p when there is one). After a slow connection, the next videos start at that size for 10 minutes instead of stopping to load again.
+- **Videos open faster after the first time**: the part that is playing is matched first, and the rest of the song after the picture appears. Once you have watched a music video, the current song's video (and, while you watch, the next one's) is made ready early. That downloads the sound of both the song and its video, so it only happens on Wi-Fi without Data saver. The song always comes first: video downloads wait while it is loading. Matches are kept for 90 days.
+- **Download music videos**: the Download button, on Now playing and in the ⋮ menu of songs, offers both the song and its music video. For the video you can pick **720p, 1080p, 2K or 4K** (whichever the video comes in) and **MP4, MOV, AVI or MKV**. MKV keeps the original quality and is the fastest. The others are converted on the phone, one at a time, which can take several minutes or longer, and only in sizes the phone can convert. AVI files can be up to 2 GB. Downloads continue after a lost connection, and free space is checked first. If a video can't be saved because there isn't enough space, the file would be too big, or the phone can't convert it, Downloads says which and what to try.
+- **Settings → Video downloads**: the quality, file type and folder to use for music videos (Movies/Spotineil by default).
+- **Ask every time**: Spotineil asks for the file type with each song, album or playlist download from YouTube Music, and for the quality and file type with each music video. Your usual choice is already picked. Turn it off for music in Settings → Downloads, or for videos in Settings → Video downloads, to use your saved choices.
+- **All, Music or Videos in Downloads**: the menu at the top chooses what the page shows. Saved music videos have their own list, with a small preview when Android can make one, and stay there when the download list is cleared. Tap one to watch it. In a folder you picked, only videos named the way Spotineil names them are listed, so your own videos can't be deleted by mistake.
+- **Downloads keep going when you leave the app**: downloading and converting also continue with the screen off, for as long as Android allows (Android 15 and newer: up to 6 hours a day in the background). The notification shows how far converting is, and a video whose turn hasn't come yet says "Waiting to convert".
+- **Mark all in Downloads**: tap Select, or touch and hold an item, then Mark all and Delete. Only what the page is showing is marked. It says how many files will be deleted from the phone before anything happens.
+
+### Changed
+- **Faster search**: songs from YouTube Music show as soon as they are found. Before, nothing showed until the slowest of six sources had answered, sometimes after 20 seconds. The other results are added below as they arrive, sources that take longer than 12 seconds are skipped, and searching starts sooner while you type.
+- **Volume leveling makes quiet songs louder**: before, it mostly turned loud songs down, so switching it on made music quieter. Now it turns quiet parts up, and a limiter keeps the loudest peaks from distorting.
+
+### Fixed
+- **Search could close the app**: when a source listed the same podcast twice, scrolling to it stopped Spotineil. Repeats are now shown once, and the other online lists are protected the same way.
+- **Animated cover**: if its video stops working, the normal cover shows again instead of a frozen or empty one.
+- **Songs skipped after a short connection problem**: when a song's connection failed while opening, a second error hid the first one, so the player couldn't try again and the song could be skipped.
+- **Slow connections**: a part of a song or video that took longer than 30 seconds to arrive was thrown away and started again, so big videos could never finish. Now it only starts again when nothing arrives for 20 seconds.
+- **The "saved" notification**: it never appeared after a single download, and after several it could count one too few.
+- **Car mode and karaoke let taps through**: lyrics and buttons on the screen behind them could be tapped by accident.
+
 ## [1.20.0] - 2026-11-28
 
 ### Added

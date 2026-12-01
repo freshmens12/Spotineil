@@ -53,4 +53,30 @@
     <string name="library_download_hide">Quitar de la lista</string>
     <string name="library_download_size">%1$s de %2$s</string>
     <string name="library_download_speed">%1$s/s</string>
+    <string name="library_download_video">Video musical • %1$dp • %2$s</string>
+    <string name="library_download_converting">Convirtiendo… %1$d%%</string>
+    <string name="library_select">Seleccionar</string>
+    <string name="library_mark_all">Marcar todo</string>
+    <string name="library_unmark_all">Desmarcar todo</string>
+    <string name="library_delete_marked">Eliminar</string>
+    <plurals name="library_marked"><item quantity="one">%1$d marcado</item><item quantity="many">%1$d marcados</item><item quantity="other">%1$d marcados</item></plurals>
+    <plurals name="library_delete_marked_title"><item quantity="one">¿Eliminar %1$d elemento?</item><item quantity="many">¿Eliminar %1$d elementos?</item><item quantity="other">¿Eliminar %1$d elementos?</item></plurals>
+    <plurals name="library_delete_marked_files"><item quantity="one">Se eliminará %1$d archivo guardado de tu teléfono de forma permanente. Android puede pedirte confirmación.</item><item quantity="many">Se eliminarán %1$d archivos guardados de tu teléfono de forma permanente. Android puede pedirte confirmación.</item><item quantity="other">Se eliminarán %1$d archivos guardados de tu teléfono de forma permanente. Android puede pedirte confirmación.</item></plurals>
+    <plurals name="library_delete_marked_rows"><item quantity="one">Se quitará %1$d elemento de la lista de descargas. Si no ha terminado, se cancela; la canción o el video guardado sigue en el teléfono salvo que también marques su archivo debajo de la lista.</item><item quantity="many">Se quitarán %1$d elementos de la lista de descargas. Las descargas sin terminar se cancelan; las canciones y los videos guardados siguen en el teléfono salvo que también marques sus archivos debajo de la lista.</item><item quantity="other">Se quitarán %1$d elementos de la lista de descargas. Las descargas sin terminar se cancelan; las canciones y los videos guardados siguen en el teléfono salvo que también marques sus archivos debajo de la lista.</item></plurals>
+    <plurals name="library_delete_marked_failed"><item quantity="one">No se pudo eliminar %1$d video. Elimínalo en la app Archivos</item><item quantity="many">No se pudieron eliminar %1$d videos. Elimínalos en la app Archivos</item><item quantity="other">No se pudieron eliminar %1$d videos. Elimínalos en la app Archivos</item></plurals>
+    <string name="library_video_no_player">Ninguna app de este teléfono puede reproducir este video. Prueba con VLC</string>
+    <string name="library_video_gone">No se puede abrir este video. Puede que se haya movido o eliminado</string>
+    <string name="library_download_convert_waiting">En espera para convertir</string>
+    <string name="library_filter">Mostrar</string>
+    <string name="library_filter_all">Todo</string>
+    <string name="library_filter_music">Música</string>
+    <string name="library_filter_videos">Videos</string>
+    <string name="library_no_music">Aún no hay música descargada</string>
+    <string name="library_no_videos">Aún no hay videos descargados</string>
+    <plurals name="library_videos_size"><item quantity="one">%1$d video • %2$s en este teléfono</item><item quantity="many">%1$d videos • %2$s en este teléfono</item><item quantity="other">%1$d videos • %2$s en este teléfono</item></plurals>
+    <string name="library_delete_video_title">¿Eliminar este video?</string>
+    <string name="library_delete_video_body">“%1$s” se eliminará de forma permanente de tu teléfono.</string>
+    <string name="library_download_no_space">No hay espacio suficiente. Libera espacio y toca Reintentar, o elige un tamaño menor.</string>
+    <string name="library_download_too_big">Demasiado grande para AVI. Prueba MP4 o MKV.</string>
+    <string name="library_download_not_converted">Este teléfono no pudo crear ese archivo de video. Prueba MKV o un tamaño menor.</string>
 </resources>

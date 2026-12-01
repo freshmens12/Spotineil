@@ -106,6 +106,7 @@ class MainActivity : AppCompatActivity() {
                         CompositionLocalProvider(
                             LocalPipState provides pip,
                             com.spotineil.core.ui.LocalCoverStyle provides ready.settings.coverStyle,
+                            com.spotineil.core.ui.LocalMusicVideos provides true,
                             com.spotineil.core.ui.LocalAnimatedArtwork provides (ready.settings.animatedArtwork && !ready.settings.dataSaver),
                         ) {
                             SpotineilApp(isLoggedIn = ready.isLoggedIn, guestMode = ready.settings.guestMode, mainViewModel = viewModel)

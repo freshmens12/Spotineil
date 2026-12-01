@@ -82,13 +82,31 @@ class SettingsViewModel @Inject constructor(
     /** A folder picked for downloads ([tree] from the folder picker), or null for Music/Spotineil. */
     fun setDownloadFolder(current: com.spotineil.core.model.DownloadSettings, tree: android.net.Uri?) = viewModelScope.launch {
         val Folder = com.spotineil.core.player.youtube.DownloadFolder
-        current.folderUri?.let { old -> if (old != tree?.toString()) Folder.releaseAccess(context, android.net.Uri.parse(old)) }
+        // (Unless videos are saved in that folder too.)
+        current.folderUri?.let { old ->
+            if (old != tree?.toString() && old != current.video.folderUri) Folder.releaseAccess(context, android.net.Uri.parse(old))
+        }
         if (tree == null) {
             settings.setDownloads(current.copy(folderUri = null, folderName = null))
         } else {
             runCatching { Folder.keepAccess(context, tree) }
             settings.setDownloads(current.copy(folderUri = tree.toString(), folderName = Folder.displayPath(tree)))
         }
+    }
+
+    /** A folder picked for music videos, or null for Movies/Spotineil. */
+    fun setVideoFolder(current: com.spotineil.core.model.DownloadSettings, tree: android.net.Uri?) = viewModelScope.launch {
+        val Folder = com.spotineil.core.player.youtube.DownloadFolder
+        current.video.folderUri?.let { old ->
+            if (old != tree?.toString() && old != current.folderUri) Folder.releaseAccess(context, android.net.Uri.parse(old))
+        }
+        val video = if (tree == null) {
+            current.video.copy(folderUri = null, folderName = null)
+        } else {
+            runCatching { Folder.keepAccess(context, tree) }
+            current.video.copy(folderUri = tree.toString(), folderName = Folder.displayPath(tree))
+        }
+        settings.setDownloads(current.copy(video = video))
     }
 
     fun setDownloads(downloads: com.spotineil.core.model.DownloadSettings) = viewModelScope.launch { settings.setDownloads(downloads) }

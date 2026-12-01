@@ -53,4 +53,30 @@
     <string name="library_download_hide">Alisin sa listahan</string>
     <string name="library_download_size">%1$s sa %2$s</string>
     <string name="library_download_speed">%1$s/s</string>
+    <string name="library_download_video">Music video • %1$dp • %2$s</string>
+    <string name="library_download_converting">Kino-convert… %1$d%%</string>
+    <string name="library_select">Pumili</string>
+    <string name="library_mark_all">Markahan lahat</string>
+    <string name="library_unmark_all">Alisin ang lahat ng marka</string>
+    <string name="library_delete_marked">Burahin</string>
+    <plurals name="library_marked"><item quantity="one">%1$d ang may marka</item><item quantity="other">%1$d ang may marka</item></plurals>
+    <plurals name="library_delete_marked_title"><item quantity="one">Burahin ang %1$d item?</item><item quantity="other">Burahin ang %1$d na item?</item></plurals>
+    <plurals name="library_delete_marked_files"><item quantity="one">Permanenteng buburahin sa phone mo ang %1$d naka-save na file. Puwedeng humingi ng kumpirmasyon ang Android.</item><item quantity="other">Permanenteng buburahin sa phone mo ang %1$d naka-save na file. Puwedeng humingi ng kumpirmasyon ang Android.</item></plurals>
+    <plurals name="library_delete_marked_rows"><item quantity="one">Aalisin ang %1$d item sa listahan ng download. Kung hindi pa tapos, ika-cancel ito; mananatili sa phone ang naka-save na kanta o video maliban kung minarkahan mo rin ang file nito sa ibaba ng listahan.</item><item quantity="other">Aalisin ang %1$d na item sa listahan ng download. Ika-cancel ang mga hindi pa tapos; mananatili sa phone ang mga naka-save na kanta at video maliban kung minarkahan mo rin ang mga file nito sa ibaba ng listahan.</item></plurals>
+    <plurals name="library_delete_marked_failed"><item quantity="one">Hindi mabura ang %1$d video. Burahin ito sa Files app ng phone mo</item><item quantity="other">Hindi mabura ang %1$d video. Burahin ang mga ito sa Files app ng phone mo</item></plurals>
+    <string name="library_video_no_player">Walang app sa phone na ito na makakapag-play ng video. Subukan ang VLC</string>
+    <string name="library_video_gone">Hindi mabuksan ang video na ito. Baka nailipat o nabura na ito</string>
+    <string name="library_download_convert_waiting">Naghihintay ma-convert</string>
+    <string name="library_filter">Ipakita</string>
+    <string name="library_filter_all">Lahat</string>
+    <string name="library_filter_music">Musika</string>
+    <string name="library_filter_videos">Mga video</string>
+    <string name="library_no_music">Wala pang na-download na musika</string>
+    <string name="library_no_videos">Wala pang na-download na video</string>
+    <plurals name="library_videos_size"><item quantity="one">%1$d video • %2$s sa teleponong ito</item><item quantity="other">%1$d video • %2$s sa teleponong ito</item></plurals>
+    <string name="library_delete_video_title">Burahin ang video na ito?</string>
+    <string name="library_delete_video_body">Permanenteng buburahin ang “%1$s” sa iyong telepono.</string>
+    <string name="library_download_no_space">Kulang ang libreng space. Magbakante at i-tap ang retry, o pumili ng mas maliit na size.</string>
+    <string name="library_download_too_big">Masyadong malaki para sa AVI. Subukan ang MP4 o MKV.</string>
+    <string name="library_download_not_converted">Hindi magawa ng phone na ito ang video file na iyon. Subukan ang MKV o mas maliit na size.</string>
 </resources>

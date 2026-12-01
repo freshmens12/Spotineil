@@ -52,9 +52,16 @@ internal object AudioConvert {
 
     /**
      * Decodes [src] to 16-bit PCM. [onFormat] comes first, then [onPcm] with interleaved samples
-     * (the array is reused: copy what you keep). [checkCancelled] runs between buffers.
+     * (the array is reused: copy what you keep). [checkCancelled] runs between buffers. With
+     * [background] the phone is asked to put it behind anything in real time, like the music playing.
      */
-    fun decode(src: File, checkCancelled: () -> Unit, onFormat: (PcmFormat) -> Unit, onPcm: (ShortArray, Int) -> Unit) {
+    fun decode(
+        src: File,
+        checkCancelled: () -> Unit,
+        onFormat: (PcmFormat) -> Unit,
+        background: Boolean = false,
+        onPcm: (ShortArray, Int) -> Unit,
+    ) {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -64,6 +71,7 @@ internal object AudioConvert {
             }
             extractor.selectTrack(track)
             val format = extractor.getTrackFormat(track)
+            if (background) format.setInteger(MediaFormat.KEY_PRIORITY, 1)
             val c = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!).also { codec = it }
             c.configure(format, null, null, 0)
             c.start()
@@ -74,21 +82,25 @@ internal object AudioConvert {
             var shorts = ShortArray(0)
             while (true) {
                 checkCancelled()
-                if (!inputDone) {
-                    val i = c.dequeueInputBuffer(10_000)
-                    if (i >= 0) {
-                        val buffer = c.getInputBuffer(i)!!
-                        val n = extractor.readSampleData(buffer, 0)
-                        if (n < 0) {
-                            c.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                            inputDone = true
-                        } else {
-                            c.queueInputBuffer(i, 0, n, extractor.sampleTime.coerceAtLeast(0L), 0)
-                            extractor.advance()
-                        }
+                // Fill every free buffer first. Each holds only about 1/50 s of sound, so waiting
+                // for the result of one before giving the next would take minutes for a song.
+                var fed = false
+                while (!inputDone) {
+                    val i = c.dequeueInputBuffer(0)
+                    if (i < 0) break
+                    val buffer = c.getInputBuffer(i)!!
+                    val n = extractor.readSampleData(buffer, 0)
+                    if (n < 0) {
+                        c.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        inputDone = true
+                    } else {
+                        c.queueInputBuffer(i, 0, n, extractor.sampleTime.coerceAtLeast(0L), 0)
+                        extractor.advance()
                     }
+                    fed = true
                 }
-                val o = c.dequeueOutputBuffer(info, 10_000)
+                // Only wait when there was nothing to give it.
+                val o = c.dequeueOutputBuffer(info, if (fed) 0 else 10_000)
                 if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED || (o >= 0 && !announced)) {
                     val f = c.outputFormat
                     floatOut = f.containsKey(MediaFormat.KEY_PCM_ENCODING) && f.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT

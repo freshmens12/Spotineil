@@ -68,7 +68,7 @@
     <string name="settings_equalizer">Ecualizador</string>
     <string name="settings_off">Desactivado</string>
     <string name="settings_leveling">Nivelación de volumen</string>
-    <string name="settings_leveling_desc">Iguala las canciones fuertes y suaves</string>
+    <string name="settings_leveling_desc">Sube el volumen de las canciones bajas para que todas suenen a un nivel parecido y más lleno</string>
     <string name="settings_skip_silence">Saltar silencios</string>
     <string name="settings_skip_silence_desc">Salta las partes en silencio, útil para podcasts</string>
     <string name="settings_podcast_speed">Velocidad de podcasts</string>
@@ -85,12 +85,6 @@
     <string name="eq_note">Usa los efectos de audio de tu teléfono; algunos admiten menos bandas.</string>
     <string name="settings_downloads">Descargas</string>
     <string name="settings_download_format">Guardar canciones como</string>
-    <string name="settings_download_format_auto">Automático</string>
-    <string name="settings_download_format_auto_desc">Tal como lo envía YouTube (.opus o .m4a): mejor calidad y más rápido, sin conversión</string>
-    <string name="settings_download_format_mp3">MP3</string>
-    <string name="settings_download_format_mp3_desc">192 kbps. Se reproduce en todas partes, también en autos y reproductores antiguos. Tarda un poco más (se convierte)</string>
-    <string name="settings_download_format_m4a">M4A (AAC)</string>
-    <string name="settings_download_format_m4a_desc">256 kbps. Se reproduce en todas partes, más pequeño que MP3 con la misma calidad</string>
     <string name="settings_download_parallel">Descargas a la vez</string>
     <string name="settings_download_parallel_desc">Las demás esperan su turno</string>
     <string name="settings_animated_artwork">Portada animada de Apple Music</string>
@@ -102,4 +96,13 @@
     <string name="settings_download_folder_unavailable">Este teléfono no tiene selector de carpetas</string>
     <string name="settings_lock_screen_lyrics">Letra en la pantalla de bloqueo</string>
     <string name="settings_lock_screen_lyrics_desc">Mientras suena una canción, la línea que se canta aparece en la notificación, en la pantalla de bloqueo y en ventanas como Dynamic Island, en lugar del nombre del artista (que pasa junto al nombre de la canción). También se ve en la pantalla del coche.</string>
+    <string name="settings_video_downloads">Descargas de video</string>
+    <string name="settings_video_quality">Calidad de video</string>
+    <string name="settings_video_quality_desc">Se elige primero al descargar un video musical. Si el video no existe en ese tamaño, se elige el menor más cercano.</string>
+    <string name="settings_video_format">Tipo de archivo de video</string>
+    <string name="settings_video_folder">Guardar videos en</string>
+    <string name="settings_video_folder_default">Películas/Spotineil (predeterminada)</string>
+    <string name="settings_download_ask">Preguntar siempre</string>
+    <string name="settings_download_ask_desc">Elige el tipo de archivo en cada descarga. El de arriba ya aparece elegido.</string>
+    <string name="settings_video_ask_desc">Elige la calidad y el tipo de archivo en cada descarga. Si está desactivado, se usan directamente las opciones de arriba.</string>
 </resources>

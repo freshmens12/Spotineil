@@ -16,12 +16,29 @@ import dagger.hilt.components.SingletonComponent
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
 import java.util.Locale
 import javax.inject.Singleton
 import com.metrolist.innertubex.InnerTubeLogger
 import com.spotineil.core.data.BuildConfig
+
+/**
+ * The same client for music and video streams, without a limit on how long one answer may take: on
+ * a slow connection a big part of a video takes longer than any sensible limit, though it keeps
+ * arriving, and stopping it would throw that part away again and again. It only gives up when
+ * nothing arrives for [stalledMs].
+ */
+internal fun streamClient(base: HttpClient, stalledMs: Long = STALLED_MS): HttpClient = base.config {
+    install(HttpTimeout) {
+        requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+        connectTimeoutMillis = 10_000
+        socketTimeoutMillis = stalledMs
+    }
+}
+
+private const val STALLED_MS = 20_000L
 
 @Singleton
 class InnerTubeHttpClientOwner private constructor(
@@ -43,7 +60,7 @@ class InnerTubeHttpClientOwner private constructor(
                 install(HttpTimeout) {
                     requestTimeoutMillis = 30_000
                     connectTimeoutMillis = 10_000
-                    socketTimeoutMillis = 20_000
+                    socketTimeoutMillis = STALLED_MS
                 }
             }
             val debugLogger = if (BuildConfig.DEBUG) InnerTubeLogger { event ->

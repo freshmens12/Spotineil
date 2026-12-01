@@ -180,7 +180,7 @@ fun ProfileRoute(onBack: () -> Unit, onArtistClick: (String) -> Unit, viewModel:
                 item(key = "artistsHeader") { SectionHeader(stringResource(R.string.profile_top_artists)) }
                 item(key = "artists") {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        itemsIndexed(top.artists, key = { _, a -> a.id }) { i, a ->
+                        itemsIndexed(top.artists, key = { i, a -> "$i:${a.id}" }) { i, a ->
                             MediaCard("${i + 1}. ${a.name}", null, rememberImageUrl(a.images, 300), { onArtistClick(a.id) }, size = 120.dp, circle = true)
                         }
                     }

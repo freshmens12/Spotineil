@@ -66,6 +66,8 @@ class HistoryViewModel @Inject constructor(
             items.filterIsInstance<RecentItem.Song>().map { it.media }
                 // Songs saved by older versions: play them the current way.
                 .map { m -> m.toYouTubeVideo()?.toPlayable() ?: m }
+                // Which can be the same song as a newer one. Twice in the list would close the app.
+                .distinctBy { it.mediaId }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

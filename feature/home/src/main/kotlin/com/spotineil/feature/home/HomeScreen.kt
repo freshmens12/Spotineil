@@ -344,7 +344,7 @@ private fun PodcastSection(shows: List<Show>, onPlay: (String) -> Unit) {
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(shows, key = { it.id }) { show ->
+            items(shows.distinctBy { it.id }, key = { it.id }) { show ->
                 Box(
                     Modifier
                         .size(260.dp)

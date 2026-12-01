@@ -112,7 +112,7 @@ class LikedSongsViewModel @Inject constructor(
 sealed interface LocalFilesUiState {
     data object NeedsPermission : LocalFilesUiState
     data object Loading : LocalFilesUiState
-    data class Loaded(val tracks: List<LocalTrack>) : LocalFilesUiState
+    data class Loaded(val tracks: List<LocalTrack>, val videos: List<com.spotineil.core.model.SavedVideo> = emptyList()) : LocalFilesUiState
 }
 
 @HiltViewModel
@@ -121,13 +121,26 @@ class LocalFilesViewModel @Inject constructor(
     private val player: PlaybackController,
     private val downloader: com.spotineil.core.player.youtube.YouTubeDownloader,
     private val settings: com.spotineil.core.data.repository.SettingsRepository,
+    private val savedVideos: com.spotineil.core.player.youtube.SavedVideos,
 ) : ViewModel() {
     /** YouTube songs being downloaded (or saved / failed), for the Downloads page. */
     val downloads: StateFlow<List<com.spotineil.core.model.DownloadTask>> = downloader.tasks
     fun pauseDownload(id: String) = downloader.pause(id)
     fun resumeDownload(id: String) = downloader.resume(id)
     fun removeDownload(id: String) = downloader.remove(id)
-    fun clearFinishedDownloads() = downloader.clearFinished()
+    fun clearFinishedDownloads(filter: DownloadsFilter) = downloader.clearFinished(filter::shows)
+
+    /** Takes [rows] off the download list and deletes [videos]; [onFailed] gets how many videos couldn't be. */
+    fun deleteDownloads(
+        rows: List<com.spotineil.core.model.DownloadTask>,
+        videos: List<com.spotineil.core.model.SavedVideo>,
+        onFailed: (Int) -> Unit,
+    ) = viewModelScope.launch {
+        rows.forEach { downloader.remove(it.id) }
+        val failed = videos.count { !savedVideos.delete(it) }
+        if (videos.isNotEmpty()) _state.value = load()
+        if (failed > 0) onFailed(failed)
+    }
 
     private val _state = MutableStateFlow<LocalFilesUiState>(LocalFilesUiState.NeedsPermission)
     val state: StateFlow<LocalFilesUiState> = _state.asStateFlow()
@@ -135,7 +148,9 @@ class LocalFilesViewModel @Inject constructor(
     /** True on the Downloads page: only songs Spotineil saved. */
     var downloadsOnly = false
 
-    private suspend fun load() = if (downloadsOnly) localMedia.downloads(pickedFolder()) else localMedia.tracks()
+    private suspend fun load(): LocalFilesUiState =
+        if (downloadsOnly) LocalFilesUiState.Loaded(localMedia.downloads(pickedFolder()), savedVideos.list())
+        else LocalFilesUiState.Loaded(localMedia.tracks())
 
     /** The folder picked in Settings → Downloads → Save to, as the music library knows it ("Music/Mine/"). */
     private suspend fun pickedFolder(): String? =
@@ -145,12 +160,12 @@ class LocalFilesViewModel @Inject constructor(
     fun onPermissionResult(granted: Boolean) {
         if (!granted) { _state.value = LocalFilesUiState.NeedsPermission; return }
         _state.value = LocalFilesUiState.Loading
-        viewModelScope.launch { _state.value = LocalFilesUiState.Loaded(load()) }
+        viewModelScope.launch { _state.value = load() }
     }
 
     /** Reads the files again (after one was deleted). */
     fun reload() {
-        viewModelScope.launch { _state.value = LocalFilesUiState.Loaded(load()) }
+        viewModelScope.launch { _state.value = load() }
     }
 
     fun play(tracks: List<LocalTrack>, index: Int) {

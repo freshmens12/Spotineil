@@ -309,7 +309,7 @@ private fun LazyListScope.topResults(
     }
     if (results.tracks.isNotEmpty()) {
         header("hTracks", R.string.search_filter_songs, SearchType.Track)
-        items(results.tracks.take(5), key = { "t" + it.id }) { t ->
+        items(results.tracks.distinctBy { it.id }.take(5), key = { "t" + it.id }) { t ->
             TrackRow(
                 t.name, t.artistNames, onClick = { onTrackClick(t) },
                 imageUrl = rememberImageUrl(t.images, 120), explicit = t.explicit,
@@ -320,25 +320,25 @@ private fun LazyListScope.topResults(
     }
     if (results.artists.isNotEmpty()) {
         header("hArtists", R.string.search_filter_artists, SearchType.Artist)
-        items(results.artists.take(4), key = { "a" + it.id }) { a ->
+        items(results.artists.distinctBy { it.id }.take(4), key = { "a" + it.id }) { a ->
             ResultRow(a.name, stringResource(R.string.search_type_artist), rememberImageUrl(a.images, 120), circle = true) { onArtistClick(a.id) }
         }
     }
     if (results.albums.isNotEmpty()) {
         header("hAlbums", R.string.search_filter_albums, SearchType.Album)
-        items(results.albums.take(4), key = { "al" + it.id }) { a ->
+        items(results.albums.distinctBy { it.id }.take(4), key = { "al" + it.id }) { a ->
             ResultRow(a.name, a.artists.joinToString { it.name }, rememberImageUrl(a.images, 120)) { onAlbumClick(a.id) }
         }
     }
     if (results.playlists.isNotEmpty()) {
         header("hPlaylists", R.string.search_filter_playlists, SearchType.Playlist)
-        items(results.playlists.take(4), key = { "p" + it.id }) { p ->
+        items(results.playlists.distinctBy { it.id }.take(4), key = { "p" + it.id }) { p ->
             ResultRow(p.name, p.owner.displayName.orEmpty(), rememberImageUrl(p.images, 120)) { onPlaylistClick(p.id) }
         }
     }
     if (results.shows.isNotEmpty()) {
         header("hShows", R.string.search_filter_podcasts, SearchType.Show)
-        items(results.shows.take(4), key = { "s" + it.id }) { s ->
+        items(results.shows.distinctBy { it.id }.take(4), key = { "s" + it.id }) { s ->
             ResultRow(s.name, s.publisher, rememberImageUrl(s.images, 120)) { onShowClick(s.uri) }
         }
     }

@@ -236,10 +236,9 @@ class YouTubePlayerViewModel @Inject constructor(
         freePlayer.selectYouTube(i)
     }
 
-    /** Saves the song as an audio file in Music/Spotineil. */
-    fun download() {
-        val v = state.value.current ?: return
-        downloader.download(v.toPlayable())
+    /** Saves [song] as an audio file in Music/Spotineil. */
+    fun download(song: YouTubeVideo, format: com.spotineil.core.model.DownloadFormat?) {
+        downloader.download(song.toPlayable(), format)
     }
 
     fun toggleLike() {
@@ -346,6 +345,15 @@ fun YouTubePlayerScreen(nav: FreeNavigation, viewModel: YouTubePlayerViewModel =
 
     val background = MaterialTheme.colorScheme.background
     val dominant by rememberDominantColor(video?.thumbnailUrl, MaterialTheme.colorScheme.surfaceContainerHigh)
+    // The song the download sheet was opened for: it stays that one when the next song starts.
+    var downloading by remember { mutableStateOf<YouTubeVideo?>(null) }
+    downloading?.let { picked ->
+        com.spotineil.core.ui.VideoDownloadSheet(
+            remember(picked) { picked.toPlayable() },
+            onDismiss = { downloading = null },
+            onSong = { format -> viewModel.download(picked, format) },
+        )
+    }
     var addToPlaylist by remember { mutableStateOf(false) }
     if (addToPlaylist && video != null) {
         com.spotineil.core.ui.AddToPlaylistSheet(listOf(video.toPlayable()), onDismiss = { addToPlaylist = false }, onMessage = nav.onMessage)
@@ -359,6 +367,8 @@ fun YouTubePlayerScreen(nav: FreeNavigation, viewModel: YouTubePlayerViewModel =
         Row(Modifier.statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = nav.onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.free_back)) }
             Text(stringResource(R.string.yt_now_playing), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            com.spotineil.core.ui.SongVideoSwitch(Modifier.padding(end = 12.dp))
         }
 
         Column(
@@ -398,7 +408,7 @@ fun YouTubePlayerScreen(nav: FreeNavigation, viewModel: YouTubePlayerViewModel =
                 IconButton(onClick = { addToPlaylist = true }, enabled = video != null) {
                     Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.yt_add_to_playlist))
                 }
-                IconButton(onClick = viewModel::download, enabled = video != null, modifier = Modifier.testTag("yt_download")) {
+                IconButton(onClick = { downloading = video }, enabled = video != null, modifier = Modifier.testTag("yt_download")) {
                     Icon(Icons.Rounded.Download, stringResource(com.spotineil.core.ui.R.string.ui_download))
                 }
                 IconButton(onClick = viewModel::toggleLike, modifier = Modifier.testTag("yt_like")) {
@@ -507,6 +517,8 @@ private fun ArtworkFrame(
             onSwipePrevious = onPrevious,
             title = video?.songTitle,
             artist = video?.artist,
+            // Music videos use the whole width of the screen.
+            videoOverhang = (maxWidth - side) / 2,
         )
     }
 }

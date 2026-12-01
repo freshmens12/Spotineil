@@ -2,8 +2,11 @@ package com.spotineil.core.player.youtube
 
 import android.content.Context
 import android.content.Intent
+import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Environment
 import android.provider.DocumentsContract
+import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 
@@ -59,7 +62,20 @@ object DownloadFolder {
         name: String,
         replace: Boolean = false,
         body: (OutputStream) -> Unit,
-    ): String {
+    ): String = save(context, tree, subfolder, name, replace, body).name
+
+    /** A saved file: the name it got and where it is. */
+    class Saved(val name: String, val uri: Uri)
+
+    /** Like [write], and also says where the file is. */
+    fun save(
+        context: Context,
+        tree: Uri,
+        subfolder: String?,
+        name: String,
+        replace: Boolean = false,
+        body: (OutputStream) -> Unit,
+    ): Saved {
         val resolver = context.contentResolver
         val root = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         val dir = if (subfolder == null) root else {
@@ -78,9 +94,28 @@ object DownloadFolder {
             if (existing == null) runCatching { DocumentsContract.deleteDocument(resolver, doc) }
             throw t
         }
-        return resolver.query(doc, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
+        val saved = resolver.query(doc, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
         } ?: name
+        scan(context, tree, subfolder, saved)
+        return Saved(saved, doc)
+    }
+
+    /**
+     * Android's music and video library looks at a new file as soon as it appears, often before it
+     * is complete, and then keeps the wrong size and no length. Asks it to look again.
+     */
+    private fun scan(context: Context, tree: Uri, subfolder: String?, name: String) {
+        runCatching {
+            // Only the phone's own storage and SD cards are in that library (not cloud folders).
+            if (tree.authority != "com.android.externalstorage.documents") return
+            val id = DocumentsContract.getTreeDocumentId(tree)
+            val volume = id.substringBefore(':')
+            val storage = if (volume == "primary") Environment.getExternalStorageDirectory() else File("/storage/$volume")
+            var dir = File(storage, id.substringAfter(':', ""))
+            if (subfolder != null) dir = File(dir, subfolder)
+            MediaScannerConnection.scanFile(context.applicationContext, arrayOf(File(dir, name).path), null, null)
+        }
     }
 
     private fun child(context: Context, tree: Uri, parent: Uri, name: String): Uri? {

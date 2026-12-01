@@ -101,6 +101,9 @@ internal class YouTubeStreamDataSource(
     private var openedUri: Uri? = null
     private var openedDataSpec: DataSpec? = null
 
+    /** The transfer was reported as started, so its end must be reported too (once). */
+    private var transferring = false
+
     override fun open(dataSpec: DataSpec): Long {
         transferInitializing(dataSpec)
         totalLength = null
@@ -135,12 +138,14 @@ internal class YouTubeStreamDataSource(
             remaining = if (dataSpec.length >= 0) dataSpec.length else
                 resolved.contentLengthBytes?.takeIf { it > 0 }?.let { it - dataSpec.position }?.coerceAtLeast(0)
                     ?: C.LENGTH_UNSET.toLong()
+            transferring = true
             transferStarted(dataSpec)
             return remaining
         }
 
         val directUrl = resolved.directUrl ?: throw IOException("No playable audio URL")
         remaining = openDirect(directUrl, resolved.headers, dataSpec)
+        transferring = true
         transferStarted(dataSpec)
         return remaining
     }
@@ -308,7 +313,13 @@ internal class YouTubeStreamDataSource(
         sabrScope = null
         sabrQueue = null
         sabrBuffer = null
-        transferEnded()
+        // Also called when opening failed. Reporting the end of a transfer that never started is an
+        // error of its own: it would hide the real one, and the player would skip the song instead
+        // of trying again.
+        if (transferring) {
+            transferring = false
+            transferEnded()
+        }
     }
 
     private sealed interface SabrPacket {

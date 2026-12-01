@@ -110,6 +110,8 @@ data class FreeSearchResults(
     val collections: List<ArchiveCollection> = emptyList(),
     val stations: List<RadioStation> = emptyList(),
     val podcasts: List<Podcast> = emptyList(),
+    /** Where more may still come from. */
+    val waiting: Set<SearchFilter> = emptySet(),
 ) {
     val isEmpty get() = youTube.isEmpty() && songs.isEmpty() && collections.isEmpty() && stations.isEmpty() && podcasts.isEmpty()
 }
@@ -151,25 +153,14 @@ class FreeSearchViewModel @Inject constructor(
     val results: StateFlow<LoadState<FreeSearchResults?>> = _results.asStateFlow()
     private var searchJob: Job? = null
 
-    /** All sources in parallel; only fails if every one of them failed. */
-    private suspend fun searchAll(q: String): FreeSearchResults = coroutineScope {
-        val yt = async { runCatching { youTube.search(q) } }
-        val songs = async { runCatching { music.search(q).let { it.audius + it.jamendo } } }
-        val cc = async { runCatching { ccMixter.search(q) } }
-        val collections = async { runCatching { archive.search(q) } }
-        val stations = async { runCatching { radio.search(q, limit = 20) } }
-        val shows = async { runCatching { podcasts.search(q) } }
-        val all = listOf(yt.await(), songs.await(), cc.await(), collections.await(), stations.await(), shows.await())
-        if (all.all { it.isFailure }) throw all.first().exceptionOrNull()!!
-        FreeSearchResults(
-            youTube = yt.await().getOrDefault(emptyList()),
-            youTubeError = yt.await().exceptionOrNull(),
-            songs = songs.await().getOrDefault(emptyList()) + cc.await().getOrDefault(emptyList()),
-            collections = collections.await().getOrDefault(emptyList()),
-            stations = stations.await().getOrDefault(emptyList()),
-            podcasts = shows.await().getOrDefault(emptyList()),
-        )
-    }
+    private fun sources(q: String) = SearchSources(
+        youTube = { youTube.search(q) },
+        songs = { music.search(q).let { it.audius + it.jamendo } },
+        moreSongs = { ccMixter.search(q) },
+        collections = { archive.search(q) },
+        stations = { radio.search(q, limit = 20) },
+        podcasts = { podcasts.search(q) },
+    )
 
     /** The text of the search currently shown (or being fetched). */
     private var searchedQuery: String? = null
@@ -215,12 +206,14 @@ class FreeSearchViewModel @Inject constructor(
         searchJob = viewModelScope.launch {
             if (debounce) delay(TYPING_PAUSE_MS)
             _results.value = LoadState.Loading
-            _results.value = try {
-                LoadState.Loaded(searchAll(text))
+            try {
+                // While typing, the main catalog gets a head start; often the next key comes before the rest.
+                searchProgress(sources(text), othersAfterMs = if (debounce) OTHERS_PAUSE_MS else 0L)
+                    .collect { _results.value = LoadState.Loaded(it) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                LoadState.Failed(e)
+                _results.value = LoadState.Failed(e)
             }
         }
     }
@@ -281,7 +274,8 @@ class FreeSearchViewModel @Inject constructor(
 
     private companion object {
         /** Wait for a pause in typing before searching. */
-        const val TYPING_PAUSE_MS = 450L
+        const val TYPING_PAUSE_MS = 250L
+        const val OTHERS_PAUSE_MS = 350L
         const val SUGGEST_PAUSE_MS = 120L
         const val RECENT_LIMIT = 12
     }
@@ -425,7 +419,7 @@ fun FreeSearchRoute(nav: FreeNavigation, viewModel: FreeSearchViewModel = hiltVi
                                 modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
                             )
                         }
-                        items(moods.size, key = { "mood_" + moods[it].title }) { i ->
+                        items(moods.size, key = { "mood_$it" + moods[it].title }) { i ->
                             val mood = moods[i]
                             Box(
                                 Modifier.padding(start = 8.dp, end = 8.dp, bottom = 12.dp).fillMaxWidth().height(64.dp)
@@ -437,6 +431,9 @@ fun FreeSearchRoute(nav: FreeNavigation, viewModel: FreeSearchViewModel = hiltVi
                             }
                         }
                     }
+                } else if (data.isEmpty && data.waiting.isNotEmpty()) {
+                    // Nothing found yet isn't the same as nothing to find.
+                    items(8, span = { GridItemSpan(2) }) { SkeletonTrackRow() }
                 } else if (data.isEmpty) {
                     item(span = { GridItemSpan(2) }) { MessageState(Icons.Rounded.SearchOff, stringResource(R.string.free_no_results, query), null) }
                 } else {
@@ -510,6 +507,16 @@ fun FreeSearchRoute(nav: FreeNavigation, viewModel: FreeSearchViewModel = hiltVi
                                         }
                                     }
                                 }
+                            }
+                        }
+                    }
+                    if (if (filter == SearchFilter.All) data.waiting.isNotEmpty() else filter in data.waiting) {
+                        item(span = { GridItemSpan(2) }, key = "more") {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                androidx.compose.material3.CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(24.dp).testTag("search_more"),
+                                )
                             }
                         }
                     }
@@ -587,7 +594,7 @@ private fun SuggestionList(
     modifier: Modifier = Modifier,
 ) {
     androidx.compose.foundation.lazy.LazyColumn(modifier.testTag("search_suggestions")) {
-        items(suggestions.size, key = { "s_" + suggestions[it].text }) { i ->
+        items(suggestions.size, key = { "s_$it" + suggestions[it].text }) { i ->
             val s = suggestions[i]
             Row(
                 Modifier.fillMaxWidth().clickable { onPick(s.text) }.padding(start = 16.dp, end = 4.dp),

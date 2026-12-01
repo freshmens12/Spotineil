@@ -123,6 +123,9 @@ fun SettingsRoute(
     val folderLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree(),
     ) { tree -> tree?.let { viewModel.setDownloadFolder(settings.downloads, it) } }
+    val videoFolderLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree(),
+    ) { tree -> tree?.let { viewModel.setVideoFolder(settings.downloads, it) } }
     val restoreLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri -> uri?.let(viewModel::restoreBackup) }
@@ -258,9 +261,20 @@ fun SettingsRoute(
             item {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_download_format)) },
-                    supportingContent = { Text(stringResource(settings.downloads.format.description())) },
-                    trailingContent = { Text(stringResource(settings.downloads.format.label()), color = MaterialTheme.colorScheme.primary) },
+                    supportingContent = { Text(stringResource(com.spotineil.core.ui.songFormatHint(settings.downloads.format))) },
+                    trailingContent = {
+                        Text(stringResource(com.spotineil.core.ui.songFormatName(settings.downloads.format)), color = MaterialTheme.colorScheme.primary)
+                    },
                     modifier = Modifier.clickable { dialog = "dlformat" },
+                )
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_download_ask)) },
+                    supportingContent = { Text(stringResource(R.string.settings_download_ask_desc)) },
+                    trailingContent = {
+                        Switch(settings.downloads.ask, { viewModel.setDownloads(settings.downloads.copy(ask = it)) }, Modifier.testTag("settings_download_ask"))
+                    },
                 )
             }
             item {
@@ -310,6 +324,60 @@ fun SettingsRoute(
                         modifier = Modifier.testTag("download_parallel"),
                     )
                 }
+            }
+
+            item { Header(stringResource(R.string.settings_video_downloads)) }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_video_quality)) },
+                    supportingContent = { Text(stringResource(R.string.settings_video_quality_desc)) },
+                    trailingContent = { Text(com.spotineil.core.ui.videoQualityName(settings.downloads.video.quality), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "videoquality" }.testTag("settings_video_quality"),
+                )
+            }
+            item {
+                val format = settings.downloads.video.format
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_video_format)) },
+                    supportingContent = { Text(stringResource(com.spotineil.core.ui.videoFormatHint(format))) },
+                    trailingContent = { Text(format.name.uppercase(), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "videoformat" }.testTag("settings_video_format"),
+                )
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_download_ask)) },
+                    supportingContent = { Text(stringResource(R.string.settings_video_ask_desc)) },
+                    trailingContent = {
+                        Switch(settings.downloads.video.ask, { viewModel.setDownloads(settings.downloads.copy(video = settings.downloads.video.copy(ask = it))) }, Modifier.testTag("settings_video_ask"))
+                    },
+                )
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_video_folder)) },
+                    supportingContent = {
+                        Text(settings.downloads.video.folderName ?: stringResource(R.string.settings_video_folder_default))
+                    },
+                    trailingContent = {
+                        if (settings.downloads.video.folderUri != null) {
+                            androidx.compose.material3.TextButton(onClick = { viewModel.setVideoFolder(settings.downloads, null) }) {
+                                Text(stringResource(R.string.settings_download_folder_reset))
+                            }
+                        } else {
+                            Text(stringResource(R.string.settings_download_folder_change), color = MaterialTheme.colorScheme.primary)
+                        }
+                    },
+                    modifier = Modifier
+                        .clickable {
+                            try {
+                                videoFolderLauncher.launch(null)
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                onMessage(context.getString(R.string.settings_download_folder_unavailable))
+                            }
+                        }
+                        .testTag("settings_video_folder"),
+                )
             }
 
             item { Header(stringResource(R.string.settings_data)) }
@@ -446,9 +514,32 @@ fun SettingsRoute(
             title = stringResource(R.string.settings_download_format),
             options = com.spotineil.core.model.DownloadFormat.entries.toList(),
             selected = settings.downloads.format,
-            label = { stringResource(it.label()) },
-            hint = { stringResource(it.description()) },
+            label = { stringResource(com.spotineil.core.ui.songFormatName(it)) },
+            hint = { stringResource(com.spotineil.core.ui.songFormatHint(it)) },
             onSelect = { viewModel.setDownloads(settings.downloads.copy(format = it)); dialog = null },
+            onDismiss = { dialog = null },
+        )
+        "videoquality" -> ChoiceDialog(
+            title = stringResource(R.string.settings_video_quality),
+            options = com.spotineil.core.model.VideoDownloadSettings.QUALITIES,
+            selected = settings.downloads.video.quality,
+            label = { com.spotineil.core.ui.videoQualityName(it) },
+            onSelect = {
+                viewModel.setDownloads(settings.downloads.copy(video = settings.downloads.video.copy(quality = it)))
+                dialog = null
+            },
+            onDismiss = { dialog = null },
+        )
+        "videoformat" -> ChoiceDialog(
+            title = stringResource(R.string.settings_video_format),
+            options = com.spotineil.core.model.VideoFileFormat.entries.toList(),
+            selected = settings.downloads.video.format,
+            label = { it.name.uppercase() },
+            hint = { stringResource(com.spotineil.core.ui.videoFormatHint(it)) },
+            onSelect = {
+                viewModel.setDownloads(settings.downloads.copy(video = settings.downloads.video.copy(format = it)))
+                dialog = null
+            },
             onDismiss = { dialog = null },
         )
         "cover" -> com.spotineil.core.ui.CoverStyleSheet(previewImageUrl = null, onDismiss = { dialog = null })
@@ -484,18 +575,6 @@ private fun AppLanguage.label() = when (this) {
     AppLanguage.English -> R.string.settings_language_en
     AppLanguage.Spanish -> R.string.settings_language_es
     AppLanguage.Tagalog -> R.string.settings_language_fil
-}
-
-private fun com.spotineil.core.model.DownloadFormat.label() = when (this) {
-    com.spotineil.core.model.DownloadFormat.Automatic -> R.string.settings_download_format_auto
-    com.spotineil.core.model.DownloadFormat.Mp3 -> R.string.settings_download_format_mp3
-    com.spotineil.core.model.DownloadFormat.M4a -> R.string.settings_download_format_m4a
-}
-
-private fun com.spotineil.core.model.DownloadFormat.description() = when (this) {
-    com.spotineil.core.model.DownloadFormat.Automatic -> R.string.settings_download_format_auto_desc
-    com.spotineil.core.model.DownloadFormat.Mp3 -> R.string.settings_download_format_mp3_desc
-    com.spotineil.core.model.DownloadFormat.M4a -> R.string.settings_download_format_m4a_desc
 }
 
 private fun TransitionMode.label() = when (this) {
@@ -558,6 +637,21 @@ private fun <T> ChoiceDialog(
 /** One credit: what it is, what Spotineil uses it for, and under which license / terms. */
 private class Credit(val name: String, val usedFor: String, val license: String)
 
+/** Its license asks for this whole text to come with the app. */
+private const val CONCENTUS_LICENSE = """BSD 3-Clause License
+
+Copyright (c) by various holding parties, including (but not limited to): Skype Limited, Xiph.Org Foundation, CSIRO, Microsoft Corporation, Jean-Marc Valin, Gregory Maxwell, Mark Borgerding, Timothy B. Terriberry, Logan Stromberg. All rights are reserved by their respective holders.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+• Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+• Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+• Neither the name of Internet Society, IETF or IETF Trust, nor the names of specific contributors, may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."""
+
 private val libraryCredits = listOf(
     Credit("Spotineil", "This app: free software, you can share and change it", "GNU GPL v3.0 · the full text is in the LICENSE file of the source code"),
     Credit("InnerTube X (MetrolistGroup)", "Search, charts and streams of the music catalog", "GNU GPL v3.0 · github.com/MetrolistGroup/innertubex"),
@@ -580,6 +674,7 @@ private val libraryCredits = listOf(
     Credit("ONNX Runtime", "Runs the karaoke voice model on the phone", "MIT License"),
     Credit("Spleeter by Deezer (ONNX conversion by sherpa-onnx)", "The AI model that finds the voice in a song for karaoke \"vocals off\"", "MIT License (model), Apache License 2.0 (conversion)"),
     Credit("jump3r (LAME MP3 encoder for Java)", "Saving downloads as MP3", "GNU LGPL 2.1 or later"),
+    Credit("Concentus (Opus decoder for Java)", "Lining up music videos with their songs", CONCENTUS_LICENSE),
     Credit("Manrope typeface", "The app's font", "SIL Open Font License 1.1"),
 )
 

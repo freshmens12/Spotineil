@@ -106,6 +106,7 @@ data class UserSettings(
 )
 
 /** The file type songs are saved as. */
+@kotlinx.serialization.Serializable
 enum class DownloadFormat {
     /** As YouTube sends it (.opus or .m4a): best quality, no conversion, fastest. */
     Automatic,
@@ -117,14 +118,33 @@ enum class DownloadFormat {
 
 data class DownloadSettings(
     val format: DownloadFormat = DownloadFormat.Automatic,
+    /** Ask for the file type with every download ([format] is what is picked to begin with). */
+    val ask: Boolean = true,
     /** Songs downloaded at the same time (1..[MAX_PARALLEL]); the rest wait in line. */
     val maxParallel: Int = 3,
     /** A folder picked by the person (a storage-access tree link), or null for Music/Spotineil. */
     val folderUri: String? = null,
     /** That folder's name, to show in Settings. */
     val folderName: String? = null,
+    val video: VideoDownloadSettings = VideoDownloadSettings(),
 ) {
     companion object {
         const val MAX_PARALLEL = 10
+    }
+}
+
+/** What is already picked when a music video is downloaded, and where it goes. */
+data class VideoDownloadSettings(
+    /** 720, 1080, 1440 (2K) or 2160 (4K). A video without that size starts at its closest smaller one. */
+    val quality: Int = 1080,
+    val format: VideoFileFormat = VideoFileFormat.Mp4,
+    /** Ask for the size and file type with every download, instead of using these right away. */
+    val ask: Boolean = true,
+    /** A folder picked by the person, or null for Movies/Spotineil. */
+    val folderUri: String? = null,
+    val folderName: String? = null,
+) {
+    companion object {
+        val QUALITIES = listOf(720, 1080, 1440, 2160)
     }
 }

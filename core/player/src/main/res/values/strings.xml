@@ -16,4 +16,12 @@
     <string name="yt_download_speed">%1$s/s</string>
     <string name="yt_download_collection_none">The songs of “%1$s” are already in your downloads</string>
     <plurals name="yt_download_collection_started"><item quantity="one">Downloading %1$d song into the folder “%2$s”…</item><item quantity="other">Downloading %1$d songs into the folder “%2$s”…</item></plurals>
+    <string name="yt_video_started">Downloading the music video of “%1$s”…</string>
+    <string name="yt_video_failed">Couldn’t download the music video. Tap Retry in Downloads to try again</string>
+    <string name="yt_video_not_converted">This phone couldn’t make that video file. Try MKV or a smaller size</string>
+    <string name="yt_video_too_big">This video is too big for AVI. Try MP4 or MKV</string>
+    <string name="yt_video_no_space">Not enough free space for this video. Free some up or pick a smaller size</string>
+    <string name="yt_converting">Converting… %1$d%%</string>
+    <string name="yt_saving">Saving…</string>
+    <plurals name="yt_download_done_files"><item quantity="one">Saved %1$d file to %2$s</item><item quantity="other">Saved %1$d files to %2$s</item></plurals>
 </resources>

@@ -68,7 +68,7 @@
     <string name="settings_equalizer">Equalizer</string>
     <string name="settings_off">Naka-off</string>
     <string name="settings_leveling">Pagpantay ng volume</string>
-    <string name="settings_leveling_desc">Pinapantay ang malalakas at mahihinang kanta</string>
+    <string name="settings_leveling_desc">Pinalalakas ang mahihinang kanta para halos magkakapareho at mas buo ang tunog ng lahat</string>
     <string name="settings_skip_silence">Laktawan ang katahimikan</string>
     <string name="settings_skip_silence_desc">Nilalaktawan ang tahimik na bahagi, mainam sa podcast</string>
     <string name="settings_podcast_speed">Bilis ng podcast</string>
@@ -85,12 +85,6 @@
     <string name="eq_note">Ginagamit ang sariling audio effects ng telepono; may teleponong mas kaunti ang band.</string>
     <string name="settings_downloads">Mga download</string>
     <string name="settings_download_format">I-save ang mga kanta bilang</string>
-    <string name="settings_download_format_auto">Awtomatiko</string>
-    <string name="settings_download_format_auto_desc">Kung paano ito ipinadala ng YouTube (.opus o .m4a): pinakamagandang kalidad at pinakamabilis, walang conversion</string>
-    <string name="settings_download_format_mp3">MP3</string>
-    <string name="settings_download_format_mp3_desc">192 kbps. Gumagana kahit saan, pati sa kotse at lumang player. Medyo mas matagal (kino-convert)</string>
-    <string name="settings_download_format_m4a">M4A (AAC)</string>
-    <string name="settings_download_format_m4a_desc">256 kbps. Gumagana kahit saan, mas maliit kaysa MP3 sa parehong kalidad</string>
     <string name="settings_download_parallel">Sabay-sabay na download</string>
     <string name="settings_download_parallel_desc">Maghihintay ng turno ang iba</string>
     <string name="settings_animated_artwork">Gumagalaw na artwork</string>
@@ -102,4 +96,13 @@
     <string name="settings_download_folder_unavailable">Walang folder picker ang phone na ito</string>
     <string name="settings_lock_screen_lyrics">Lyrics sa lock screen</string>
     <string name="settings_lock_screen_lyrics_desc">Habang tumutugtog ang kanta, makikita ang linyang kinakanta sa notification, sa lock screen at sa mga pop-up tulad ng Dynamic Island, kapalit ng pangalan ng artist (na lilipat sa tabi ng pangalan ng kanta). Makikita rin ito sa screen ng kotse.</string>
+    <string name="settings_video_downloads">Pag-download ng video</string>
+    <string name="settings_video_quality">Kalidad ng video</string>
+    <string name="settings_video_quality_desc">Ito ang unang napipili kapag nag-download ka ng music video. Kung wala sa lakíng ito ang video, pipiliin ang pinakamalapit na mas maliit.</string>
+    <string name="settings_video_format">Uri ng video file</string>
+    <string name="settings_video_folder">I-save ang mga video sa</string>
+    <string name="settings_video_folder_default">Movies/Spotineil (default)</string>
+    <string name="settings_download_ask">Magtanong palagi</string>
+    <string name="settings_download_ask_desc">Piliin ang uri ng file sa bawat download. Nakapili na ang nasa itaas.</string>
+    <string name="settings_video_ask_desc">Piliin ang kalidad at uri ng file sa bawat download. Kapag naka-off, agad gagamitin ang mga pinili mo sa itaas.</string>
 </resources>

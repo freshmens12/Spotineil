@@ -74,7 +74,16 @@ class DataStoreSettingsRepository @Inject constructor(
                 folderUri = p[DL_FOLDER_URI],
                 folderName = p[DL_FOLDER_NAME],
                 format = p[DL_FORMAT].toEnum(defaults.downloads.format),
+                ask = p[DL_ASK] ?: defaults.downloads.ask,
                 maxParallel = (p[DL_PARALLEL] ?: defaults.downloads.maxParallel).coerceIn(1, com.spotineil.core.model.DownloadSettings.MAX_PARALLEL),
+                video = com.spotineil.core.model.VideoDownloadSettings(
+                    quality = p[DL_VIDEO_QUALITY]?.takeIf { it in com.spotineil.core.model.VideoDownloadSettings.QUALITIES }
+                        ?: defaults.downloads.video.quality,
+                    format = p[DL_VIDEO_FORMAT].toEnum(defaults.downloads.video.format),
+                    ask = p[DL_VIDEO_ASK] ?: defaults.downloads.video.ask,
+                    folderUri = p[DL_VIDEO_FOLDER_URI],
+                    folderName = p[DL_VIDEO_FOLDER_NAME],
+                ),
             ),
         )
     }
@@ -101,9 +110,16 @@ class DataStoreSettingsRepository @Inject constructor(
     override suspend fun setDownloads(downloads: com.spotineil.core.model.DownloadSettings) {
         store.edit {
             it[DL_FORMAT] = downloads.format.name
+            it[DL_ASK] = downloads.ask
             it[DL_PARALLEL] = downloads.maxParallel.coerceIn(1, com.spotineil.core.model.DownloadSettings.MAX_PARALLEL)
             downloads.folderUri?.let { uri -> it[DL_FOLDER_URI] = uri } ?: it.remove(DL_FOLDER_URI)
             downloads.folderName?.let { name -> it[DL_FOLDER_NAME] = name } ?: it.remove(DL_FOLDER_NAME)
+            val video = downloads.video
+            it[DL_VIDEO_QUALITY] = video.quality
+            it[DL_VIDEO_FORMAT] = video.format.name
+            it[DL_VIDEO_ASK] = video.ask
+            video.folderUri?.let { uri -> it[DL_VIDEO_FOLDER_URI] = uri } ?: it.remove(DL_VIDEO_FOLDER_URI)
+            video.folderName?.let { name -> it[DL_VIDEO_FOLDER_NAME] = name } ?: it.remove(DL_VIDEO_FOLDER_NAME)
         }
     }
 
@@ -133,12 +149,18 @@ class DataStoreSettingsRepository @Inject constructor(
         val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
         val PODCAST_SPEED = stringPreferencesKey("podcast_speed")
         val DL_FORMAT = stringPreferencesKey("download_format")
+        val DL_ASK = booleanPreferencesKey("download_ask")
+        val DL_VIDEO_ASK = booleanPreferencesKey("download_video_ask")
         val ANIMATED_COVER = booleanPreferencesKey("animated_cover")
         val COVER_STYLE = stringPreferencesKey("cover_style")
         val ANIMATED_ARTWORK = booleanPreferencesKey("animated_artwork")
         val LOCK_SCREEN_LYRICS = booleanPreferencesKey("lock_screen_lyrics")
         val DL_FOLDER_URI = stringPreferencesKey("download_folder_uri")
         val DL_FOLDER_NAME = stringPreferencesKey("download_folder_name")
+        val DL_VIDEO_QUALITY = androidx.datastore.preferences.core.intPreferencesKey("download_video_quality")
+        val DL_VIDEO_FORMAT = stringPreferencesKey("download_video_format")
+        val DL_VIDEO_FOLDER_URI = stringPreferencesKey("download_video_folder_uri")
+        val DL_VIDEO_FOLDER_NAME = stringPreferencesKey("download_video_folder_name")
         val DL_PARALLEL = androidx.datastore.preferences.core.intPreferencesKey("download_parallel")
     }
 }

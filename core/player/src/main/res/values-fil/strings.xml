@@ -16,4 +16,12 @@
     <string name="yt_download_speed">%1$s/s</string>
     <string name="yt_download_collection_none">Nasa downloads mo na ang mga kanta ng “%1$s”</string>
     <plurals name="yt_download_collection_started"><item quantity="one">Dina-download ang %1$d kanta sa folder na “%2$s”…</item><item quantity="other">Dina-download ang %1$d kanta sa folder na “%2$s”…</item></plurals>
+    <string name="yt_video_started">Dina-download ang music video ng “%1$s”…</string>
+    <string name="yt_video_failed">Hindi ma-download ang music video. I-tap ang subukan ulit sa Downloads</string>
+    <string name="yt_video_not_converted">Hindi magawa ng phone na ito ang video file na iyon. Subukan ang MKV o mas maliit na laki</string>
+    <string name="yt_video_too_big">Masyadong malaki ang video para sa AVI. Subukan ang MP4 o MKV</string>
+    <string name="yt_video_no_space">Kulang ang libreng space para sa video na ito. Magbakante o pumili ng mas maliit na laki</string>
+    <string name="yt_converting">Kino-convert… %1$d%%</string>
+    <string name="yt_saving">Sine-save…</string>
+    <plurals name="yt_download_done_files"><item quantity="one">Na-save ang %1$d file sa %2$s</item><item quantity="other">Na-save ang %1$d file sa %2$s</item></plurals>
 </resources>

@@ -320,7 +320,7 @@ fun SpotifyLibraryScreen(nav: FreeNavigation, viewModel: SpotifyLibraryViewModel
                             { nav.onSpotifyPlaylist(SPOTIFY_LIKED_ID, likedName) },
                         ) { m -> LikedArt(m) }
                     }
-                    items(s.playlists.size, key = { s.playlists[it].id }) { i ->
+                    items(s.playlists.size, key = { "$it:" + s.playlists[it].id }) { i ->
                         val p = s.playlists[i]
                         LibraryRow(
                             p.name,

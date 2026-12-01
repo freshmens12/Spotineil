@@ -245,6 +245,7 @@ fun FullPlayer(
                     state.playback.deviceName?.let {
                         Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
+                    if (!showLyrics) com.spotineil.core.ui.SongVideoSwitch(Modifier.padding(top = 4.dp))
                 }
                 actions.onCarMode?.let { car ->
                     IconButton(onClick = car) { Icon(Icons.Rounded.DirectionsCar, stringResource(R.string.player_car_mode)) }
@@ -275,6 +276,8 @@ fun FullPlayer(
                         title = track?.name,
                         artist = track?.artists,
                         album = track?.album,
+                        // Music videos use the whole width of the screen (past this page's padding).
+                        videoOverhang = 24.dp,
                     )
                 }
             }

@@ -4,6 +4,8 @@ import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -22,13 +24,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.spotineil.core.player.video.Bars
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -72,6 +84,9 @@ fun rememberSkipDirection(): SkipDirection = remember { SkipDirection() }
  * The Now playing cover ([LivingCover]) that slides to the side when the song changes: the old
  * cover leaves one way while the new one comes in from the other, following Next or Previous.
  * Swiping the cover sideways skips too, and touching and holding it picks a [CoverStyleSheet].
+ * Tapping it switches to the song's music video: the cover stays until the video is ready and then
+ * fades into it, and the music just plays on. Tapping the video shows its controls (play or pause,
+ * and full screen); "Song" at the top of the player brings the cover back.
  */
 @Composable
 fun NowPlayingCover(
@@ -89,13 +104,56 @@ fun NowPlayingCover(
     title: String? = null,
     artist: String? = null,
     album: String? = null,
+    /** How far the music video may go past the cover on each side (up to the edges of the screen). */
+    videoOverhang: Dp = 0.dp,
 ) {
+    val video = rememberNowPlayingVideo()
+    val toggleVideo by rememberUpdatedState(video?.toggle)
+    val videoShowing = video?.showing == true
+    val videoShowingNow by rememberUpdatedState(videoShowing)
+    val videoBars = video?.player?.bars ?: Bars()
+    val controls = rememberControlsState(isPlaying)
+    LaunchedEffect(videoShowing) { if (!videoShowing) controls.hide() }
+    var fullScreen by remember { mutableStateOf(false) }
+    val cutX = animateFloatAsState(videoBars.x, tween(500), label = "side bars")
+    // Smaller bars mean a part of the picture is hidden: show it at once.
+    val shownBars = remember { floatArrayOf(0f) }
+    val cutY = animateFloatAsState(
+        videoBars.y,
+        if (videoBars.y < shownBars[0]) snap() else tween(300),
+        label = "top bars",
+    )
+    SideEffect { shownBars[0] = videoBars.y }
+    val videoAlpha by animateFloatAsState(if (videoShowing) 1f else 0f, tween(350), label = "music video")
+    // Nobody sees the cover then: it stops moving, so the video has the phone to itself.
+    val covered = videoAlpha == 1f
+    val switchLabel = stringResource(if (videoShowing) R.string.ui_video_controls else R.string.ui_video_switch)
     val motion = rememberMotionArtwork(title, artist, album)
     val reducedMotion = rememberReducedMotion()
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val swipeNext by rememberUpdatedState(onSwipeNext)
     val swipePrevious by rememberUpdatedState(onSwipePrevious)
+    var pickStyle by remember { mutableStateOf(false) }
+    // On the cover, and on the video too: it is wider than the cover.
+    val taps = Modifier.pointerInput(Unit) {
+        detectTapGestures(
+            onTap = {
+                if (videoShowingNow) {
+                    controls.toggle()
+                } else {
+                    toggleVideo?.let { toggle ->
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        toggle()
+                    }
+                }
+            },
+            onLongPress = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                pickStyle = true
+            },
+        )
+    }
 
     var shownKey by remember { mutableStateOf(songKey) }
     var shownIndex by remember { mutableStateOf(index) }
@@ -113,7 +171,6 @@ fun NowPlayingCover(
     val slide = remember { Animatable(1f) } // 0 → 1 while the new cover comes in
     val drag = remember { Animatable(0f) } // where the finger has moved the cover, in px
     var width by remember { mutableIntStateOf(0) }
-    var pickStyle by remember { mutableStateOf(false) }
 
     LaunchedEffect(songKey) {
         if (songKey == shownKey) return@LaunchedEffect
@@ -144,14 +201,12 @@ fun NowPlayingCover(
     Box(
         modifier
             .onSizeChanged { width = it.width }
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onLongPress = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        pickStyle = true
-                    },
-                )
-            }
+            .then(
+                if (video == null) Modifier else Modifier.semantics {
+                    onClick(switchLabel) { if (videoShowingNow) controls.toggle() else toggleVideo?.invoke(); true }
+                },
+            )
+            .then(taps)
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragEnd = {
@@ -208,9 +263,9 @@ fun NowPlayingCover(
         LivingCover(
             imageUrl,
             contentDescription,
-            isPlaying = isPlaying,
+            isPlaying = isPlaying && !covered,
             shape = shape,
-            motionUrl = motion.takeUnless { pending },
+            motionUrl = motion.takeUnless { pending || covered },
             modifier = Modifier
                 .matchParentSize()
                 .graphicsLayer {
@@ -218,12 +273,46 @@ fun NowPlayingCover(
                         alpha = 0f
                         return@graphicsLayer
                     }
+                    alpha = 1f - videoAlpha
                     val p = slide.value
                     translationX = if (p < 1f) (if (forward) 1f else -1f) * width * 1.15f * (1f - p) else drag.value
                     val s = 0.88f + 0.12f * p
                     scaleX = s
                     scaleY = s
                 },
+        )
+        video?.takeIf { it.ready != null && !pending }?.let { shown ->
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .videoSize(videoOverhang) { shown.player.ratio * (1f - 2 * cutX.value) / (1f - 2 * cutY.value) }
+                    .graphicsLayer {
+                        alpha = videoAlpha
+                        translationX = drag.value
+                    }
+                    // Up to the edges of the screen, rounded corners would look cut off.
+                    .clip(if (videoOverhang > 0.dp) RectangleShape else shape)
+                    .then(if (videoShowing) taps else Modifier)
+                    .testTag("music_video"),
+            ) {
+                MusicVideoPicture(shown.player, Modifier.matchParentSize(), cutX = { cutX.value }, cutY = { cutY.value })
+                SmallVideoControls(
+                    visible = controls.visible,
+                    isPlaying = isPlaying,
+                    onPlayPause = { shown.playPause(); controls.show() },
+                    onFullScreen = { controls.hide(); fullScreen = true },
+                )
+            }
+        }
+    }
+
+    if (fullScreen && video != null) {
+        FullScreenVideo(
+            imageUrl = imageUrl,
+            hasVideo = video.ready != null,
+            onNext = onSwipeNext?.let { next -> { direction.next(); next() } },
+            onPrevious = onSwipePrevious?.let { previous -> { direction.previous(); previous() } },
+            onClose = { fullScreen = false },
         )
     }
 

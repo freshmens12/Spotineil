@@ -258,6 +258,7 @@ private fun MainShell(mainViewModel: MainViewModel, free: Boolean) {
         ) { _ ->
             CompositionLocalProvider(
                 LocalBottomContentPadding provides bottomPadding,
+                com.spotineil.core.ui.LocalMusicVideos provides (com.spotineil.core.ui.LocalMusicVideos.current && !playerExpanded),
                 com.spotineil.core.ui.LocalSongMenu provides { songMenuDownload = null; songMenu = it },
                 com.spotineil.core.ui.LocalSongMenuWithDownload provides { media, download -> songMenuDownload = download; songMenu = media },
             ) {

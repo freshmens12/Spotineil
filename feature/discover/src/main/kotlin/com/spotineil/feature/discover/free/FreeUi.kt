@@ -452,6 +452,8 @@ internal fun LikedArt(modifier: Modifier = Modifier.fillMaxSize(), iconSize: Dp 
 @Composable
 internal fun <T> Shelf(title: String, items: List<T>, key: (T) -> Any, content: @Composable (T) -> Unit) {
     if (items.isEmpty()) return
+    // Online sources can list the same thing twice, and a row with the same key twice closes the app.
+    val shown = remember(items) { items.distinctBy(key) }
     Column(Modifier.padding(top = 20.dp)) {
         Text(
             title,
@@ -463,7 +465,7 @@ internal fun <T> Shelf(title: String, items: List<T>, key: (T) -> Any, content: 
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            items(items, key = key) { content(it) }
+            items(shown, key = key) { content(it) }
         }
     }
 }

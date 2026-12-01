@@ -259,7 +259,7 @@ fun PodcastScreen(nav: FreeNavigation, viewModel: PodcastViewModel = hiltViewMod
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 }
-                itemsIndexed(s.data.episodes, key = { _, e -> e.id }) { i, e ->
+                itemsIndexed(s.data.episodes, key = { i, e -> "$i:${e.id}" }) { i, e ->
                     EpisodeRow(e, nowPlaying == "episode:${e.id}") { viewModel.play(s.data, i) }
                 }
                 item(key = "note") { SourceNote(stringResource(R.string.free_source_podcast)) }
@@ -511,12 +511,12 @@ fun BrowseScreen(nav: FreeNavigation, viewModel: BrowseViewModel = hiltViewModel
                     val st = d.stations[i]
                     StationRow(st, st.id in favoriteIds, nowPlaying == st.toPlayable().mediaId, { viewModel.playStation(st) }, { viewModel.toggleFavorite(st) })
                 }
-                items(d.collections, key = { "c:" + it.id }) { c ->
+                items(d.collections.distinctBy { it.id }, key = { "c:" + it.id }) { c ->
                     Box(Modifier.padding(8.dp), contentAlignment = Alignment.Center) {
                         BigCard(c.title, listOfNotNull(c.creator, c.date?.take(4)).joinToString(" • "), c.artworkUrl, { nav.onCollection(c) }, placeholderIcon = Icons.Rounded.Album)
                     }
                 }
-                items(d.podcasts, key = { "p:" + it.feedUrl }) { p ->
+                items(d.podcasts.distinctBy { it.feedUrl }, key = { "p:" + it.feedUrl }) { p ->
                     Box(Modifier.padding(8.dp), contentAlignment = Alignment.Center) {
                         BigCard(p.title, p.author, p.artworkUrl, { nav.onPodcast(p) }, placeholderIcon = Icons.Rounded.Podcasts)
                     }

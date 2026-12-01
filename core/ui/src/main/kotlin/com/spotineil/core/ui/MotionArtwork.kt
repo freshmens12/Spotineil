@@ -29,6 +29,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
@@ -94,13 +95,14 @@ internal fun CoverArt(
             isPlaying,
             Modifier.matchParentSize().graphicsLayer { this.alpha = alpha },
             onFirstFrame = { ready = true },
+            onFailed = { ready = false }, // back to the still cover
         )
     }
 }
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun MotionVideo(url: String, isPlaying: Boolean, modifier: Modifier, onFirstFrame: () -> Unit) {
+private fun MotionVideo(url: String, isPlaying: Boolean, modifier: Modifier, onFirstFrame: () -> Unit, onFailed: () -> Unit) {
     val context = LocalContext.current
     val player = remember(url) {
         ExoPlayer.Builder(context)
@@ -121,6 +123,7 @@ private fun MotionVideo(url: String, isPlaying: Boolean, modifier: Modifier, onF
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() = onFirstFrame()
+            override fun onPlayerError(error: PlaybackException) = onFailed()
         }
         player.addListener(listener)
         onDispose {

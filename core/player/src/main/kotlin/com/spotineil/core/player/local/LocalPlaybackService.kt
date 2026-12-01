@@ -88,6 +88,7 @@ class LocalPlaybackService : MediaLibraryService() {
     private var transitions: TransitionController? = null
     private var effects: AudioEffectsController? = null
     private var lockScreenLyrics: LockScreenLyrics? = null
+    private var songPlayer: Player? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate() {
@@ -105,6 +106,8 @@ class LocalPlaybackService : MediaLibraryService() {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
         player.addListener(SkipUnplayableListener(player))
+        songPlayer = player
+        com.spotineil.core.player.video.SongClock.attach(player)
 
         // Crossfade / AutoMix between songs: a second player carries the end of the old song.
         val sourceFactory = DefaultMediaSourceFactory(RoutingDataSourceFactory(DefaultDataSource.Factory(this), youTubeStreamFactory))
@@ -186,6 +189,8 @@ class LocalPlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        songPlayer?.let { com.spotineil.core.player.video.SongClock.detach(it) }
+        songPlayer = null
         lockScreenLyrics?.release()
         lockScreenLyrics = null
         transitions?.release()

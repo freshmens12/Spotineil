@@ -16,6 +16,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -112,41 +114,125 @@ fun LocalFilesRoute(onBack: (() -> Unit)?, downloadsOnly: Boolean = false, viewM
 
     val tracks = (state as? LocalFilesUiState.Loaded)?.tracks.orEmpty()
     val downloadTasks by viewModel.downloads.collectAsStateWithLifecycle()
+    var filter by rememberSaveable { mutableStateOf(DownloadsFilter.All) }
+    val shown = DownloadsList(filter, downloadTasks, tracks, (state as? LocalFilesUiState.Loaded)?.videos.orEmpty())
     // A song finished saving: show it in the list below.
     val savedCount = downloadTasks.count { it.status == com.spotineil.core.model.DownloadStatus.Done }
     LaunchedEffect(savedCount) { if (downloadsOnly && state is LocalFilesUiState.Loaded) viewModel.reload() }
 
-    // Deleting a file the app does not own needs the user's OK; Android shows its own confirmation.
+    // Deleting files the app does not own needs the user's OK; Android shows its own confirmation
+    // (one for all of them on Android 11+, one for each file on Android 10).
     var toDelete by remember { mutableStateOf<LocalTrack?>(null) }
-    var pendingLegacyDelete by remember { mutableStateOf<Uri?>(null) }
-    val deleteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        val legacy = pendingLegacyDelete
-        pendingLegacyDelete = null
-        if (result.resultCode == Activity.RESULT_OK) {
-            // Android 10 only asks for access; the file is removed here. Android 11+ removes it itself.
-            if (legacy != null) runCatching { context.contentResolver.delete(legacy, null, null) }
-            openGroup = null
-            viewModel.reload()
-        }
+    var marked by remember { mutableStateOf<Set<String>?>(null) } // null = not choosing
+    var deleteMarked by remember { mutableStateOf(false) }
+    var waitingLegacy by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var afterDelete by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var askAndroid by remember { mutableStateOf<((android.content.IntentSender) -> Unit)?>(null) }
+
+    fun finishDelete() {
+        waitingLegacy = emptyList()
+        openGroup = null
+        viewModel.reload()
+        afterDelete?.invoke()
+        afterDelete = null
     }
-    fun askDelete(track: LocalTrack) { toDelete = track }
-    fun deleteConfirmed(track: LocalTrack) {
-        val uri = Uri.parse(track.contentUri)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val request = MediaStore.createDeleteRequest(context.contentResolver, listOf(uri))
-            deleteLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
-        } else {
+    fun deleteLegacy(uris: List<Uri>) {
+        uris.forEachIndexed { i, uri ->
             try {
                 context.contentResolver.delete(uri, null, null)
-                openGroup = null
-                viewModel.reload()
             } catch (e: RecoverableSecurityException) {
-                pendingLegacyDelete = uri
-                deleteLauncher.launch(IntentSenderRequest.Builder(e.userAction.actionIntent.intentSender).build())
+                waitingLegacy = uris.drop(i)
+                askAndroid?.invoke(e.userAction.actionIntent.intentSender)
+                return
             } catch (_: SecurityException) {
                 // No access to this file.
             }
         }
+        finishDelete()
+    }
+    val deleteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        val legacy = waitingLegacy
+        when {
+            result.resultCode != Activity.RESULT_OK -> {
+                // Not allowed: the rest stays too. (On Android 10 some may already be gone.)
+                waitingLegacy = emptyList()
+                afterDelete = null
+                viewModel.reload()
+            }
+            // Android 10 only gives access; the file is removed here. Android 11+ removes them itself.
+            legacy.isNotEmpty() -> deleteLegacy(legacy)
+            else -> finishDelete()
+        }
+    }
+    askAndroid = { sender -> deleteLauncher.launch(IntentSenderRequest.Builder(sender).build()) }
+
+    fun askDelete(track: LocalTrack) { toDelete = track }
+    /** Deletes [songs] from the phone, then runs [then]. Nothing happens when Android's question is answered with no. */
+    fun deleteConfirmed(songs: List<LocalTrack>, then: () -> Unit = {}) {
+        val uris = songs.map { Uri.parse(it.contentUri) }
+        afterDelete = then
+        when {
+            uris.isEmpty() -> finishDelete()
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+                askAndroid?.invoke(MediaStore.createDeleteRequest(context.contentResolver, uris).intentSender)
+            else -> deleteLegacy(uris)
+        }
+    }
+    fun deleteVideos(rows: List<com.spotineil.core.model.DownloadTask>, videos: List<com.spotineil.core.model.SavedVideo>) {
+        viewModel.deleteDownloads(rows, videos) { failed ->
+            android.widget.Toast.makeText(
+                context,
+                context.resources.getQuantityString(R.plurals.library_delete_marked_failed, failed, failed),
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+    var videoToDelete by remember { mutableStateOf<com.spotineil.core.model.SavedVideo?>(null) }
+    val choice = MarkedDownloads(shown, marked.orEmpty())
+    BackHandler(enabled = marked != null) { marked = null }
+    if (deleteMarked) {
+        AlertDialog(
+            containerColor = dialogContainer(),
+            onDismissRequest = { deleteMarked = false },
+            title = { Text(androidx.compose.ui.res.pluralStringResource(R.plurals.library_delete_marked_title, choice.keys.size, choice.keys.size)) },
+            text = {
+                Text(
+                    listOfNotNull(
+                        choice.files.takeIf { it > 0 }?.let { androidx.compose.ui.res.pluralStringResource(R.plurals.library_delete_marked_files, it, it) },
+                        choice.rows.size.takeIf { it > 0 }?.let { androidx.compose.ui.res.pluralStringResource(R.plurals.library_delete_marked_rows, it, it) },
+                    ).joinToString("\n\n"),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleteMarked = false
+                        val rows = choice.rows
+                        val videos = choice.videos
+                        deleteConfirmed(choice.songs) {
+                            marked = null
+                            deleteVideos(rows, videos)
+                        }
+                    },
+                    modifier = Modifier.testTag("delete_marked_confirm"),
+                ) { Text(stringResource(R.string.library_delete_marked), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleteMarked = false }) { Text(stringResource(R.string.library_cancel)) } },
+        )
+    }
+    videoToDelete?.let { video ->
+        AlertDialog(
+            containerColor = dialogContainer(),
+            onDismissRequest = { videoToDelete = null },
+            title = { Text(stringResource(R.string.library_delete_video_title)) },
+            text = { Text(stringResource(R.string.library_delete_video_body, video.name)) },
+            confirmButton = {
+                TextButton(onClick = { videoToDelete = null; deleteVideos(emptyList(), listOf(video)) }) {
+                    Text(stringResource(R.string.library_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { videoToDelete = null }) { Text(stringResource(R.string.library_cancel)) } },
+        )
     }
     toDelete?.let { track ->
         AlertDialog(
@@ -155,7 +241,7 @@ fun LocalFilesRoute(onBack: (() -> Unit)?, downloadsOnly: Boolean = false, viewM
             title = { Text(stringResource(R.string.library_delete_title)) },
             text = { Text(stringResource(R.string.library_delete_body, track.title)) },
             confirmButton = {
-                TextButton(onClick = { toDelete = null; deleteConfirmed(track) }) {
+                TextButton(onClick = { toDelete = null; deleteConfirmed(listOf(track)) }) {
                     Text(stringResource(R.string.library_delete), color = MaterialTheme.colorScheme.error)
                 }
             },
@@ -173,7 +259,7 @@ fun LocalFilesRoute(onBack: (() -> Unit)?, downloadsOnly: Boolean = false, viewM
                     if (back != null) IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) }
                 },
                 actions = {
-                    val list = openGroup?.tracks ?: tracks
+                    val list = openGroup?.tracks ?: if (downloadsOnly) shown.tracks else tracks
                     if (list.isNotEmpty()) {
                         IconButton(onClick = { viewModel.play(list.shuffled(), 0) }) { Icon(Icons.Rounded.Shuffle, stringResource(R.string.library_shuffle)) }
                         IconButton(onClick = { viewModel.play(list, 0) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.library_play)) }
@@ -195,10 +281,16 @@ fun LocalFilesRoute(onBack: (() -> Unit)?, downloadsOnly: Boolean = false, viewM
                 LocalFilesUiState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 is LocalFilesUiState.Loaded -> when {
                     downloadsOnly && openGroup == null -> DownloadsPage(
-                        tasks = downloadTasks,
-                        tracks = s.tracks,
+                        filter = filter,
+                        onFilter = { filter = it },
+                        shown = shown,
+                        nothing = downloadTasks.isEmpty() && s.tracks.isEmpty() && s.videos.isEmpty(),
                         viewModel = viewModel,
                         onDelete = ::askDelete,
+                        onDeleteVideo = { videoToDelete = it },
+                        choice = choice.takeIf { marked != null },
+                        onMark = { marked = it },
+                        onDeleteMarked = { deleteMarked = true },
                     )
                     s.tracks.isEmpty() -> MessageState(Icons.Rounded.FolderOff, stringResource(if (downloadsOnly) R.string.library_no_downloads else R.string.library_no_local), null)
                     openGroup != null -> SongList(openGroup!!.tracks, ::askDelete) { i -> viewModel.play(openGroup!!.tracks, i) }
@@ -258,71 +350,219 @@ private fun GroupGrid(groups: List<LocalGroup>, circle: Boolean, onOpen: (LocalG
     }
 }
 
-/** Downloads: the songs on their way (with progress and buttons), then the ones saved on the phone. */
+/**
+ * Downloads: the songs and videos on their way (with progress and buttons), then the videos and
+ * songs saved on the phone; all of them, or only music or videos. While choosing ([choice] isn't null), tapping marks things instead, to delete them together.
+ */
 @Composable
 private fun DownloadsPage(
-    tasks: List<com.spotineil.core.model.DownloadTask>,
-    tracks: List<LocalTrack>,
+    filter: DownloadsFilter,
+    onFilter: (DownloadsFilter) -> Unit,
+    shown: DownloadsList,
+    /** There is nothing at all, whatever the filter. */
+    nothing: Boolean,
     viewModel: LocalFilesViewModel,
     onDelete: (LocalTrack) -> Unit,
+    onDeleteVideo: (com.spotineil.core.model.SavedVideo) -> Unit,
+    choice: MarkedDownloads?,
+    onMark: (Set<String>?) -> Unit,
+    onDeleteMarked: () -> Unit,
 ) {
     val context = LocalContext.current
-    if (tasks.isEmpty() && tracks.isEmpty()) {
+    val tasks = shown.tasks
+    val tracks = shown.tracks
+    val videos = shown.videos
+    if (nothing) {
         MessageState(Icons.Rounded.FolderOff, stringResource(R.string.library_no_downloads), null)
         return
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = LocalBottomContentPadding.current + 16.dp)) {
-        if (tasks.isNotEmpty()) {
-            item(key = "tasksHeader") {
-                androidx.compose.foundation.layout.Row(
-                    Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(R.string.library_download_list),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (tasks.any { it.status == com.spotineil.core.model.DownloadStatus.Done }) {
-                        TextButton(onClick = viewModel::clearFinishedDownloads) { Text(stringResource(R.string.library_download_clear)) }
+    Column(Modifier.fillMaxSize()) {
+        // Above the list, so it stays in view however far you scroll.
+        if (choice != null) {
+            MarkBar(choice, onMark, onDeleteMarked)
+        } else {
+            androidx.compose.foundation.layout.Row(
+                Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                DownloadsFilterMenu(filter, onFilter)
+                if (!shown.isEmpty) {
+                    TextButton(onClick = { onMark(emptySet()) }, modifier = Modifier.testTag("downloads_select")) {
+                        Text(stringResource(R.string.library_select))
                     }
                 }
             }
-            items(tasks.size, key = { "task:" + tasks[it].id }) { i ->
-                val t = tasks[i]
-                DownloadTaskRow(
-                    t,
-                    onPause = { viewModel.pauseDownload(t.id) },
-                    onResume = { viewModel.resumeDownload(t.id) },
-                    onRemove = { viewModel.removeDownload(t.id) },
-                )
-            }
         }
-        if (tracks.isNotEmpty()) {
-            item(key = "savedHeader") {
-                Text(
-                    androidx.compose.ui.res.pluralStringResource(R.plurals.library_downloads_size, tracks.size, tracks.size, android.text.format.Formatter.formatShortFileSize(context, tracks.sumOf { it.sizeBytes })),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
+        if (shown.isEmpty) {
+            MessageState(
+                Icons.Rounded.FolderOff,
+                stringResource(if (filter == DownloadsFilter.Videos) R.string.library_no_videos else R.string.library_no_music),
+                null,
+            )
+            return
+        }
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(bottom = LocalBottomContentPadding.current + 16.dp),
+        ) {
+            if (tasks.isNotEmpty()) {
+                item(key = "tasksHeader") {
+                    androidx.compose.foundation.layout.Row(
+                        Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.library_download_list),
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (choice == null && tasks.any { it.status == com.spotineil.core.model.DownloadStatus.Done }) {
+                            TextButton(onClick = { viewModel.clearFinishedDownloads(filter) }) { Text(stringResource(R.string.library_download_clear)) }
+                        }
+                    }
+                }
+                items(tasks.size, key = { "task:" + tasks[it].id }) { i ->
+                    val t = tasks[i]
+                    val key = MarkedDownloads.key(t)
+                    Markable(choice, key, onMark) {
+                        DownloadTaskRow(
+                            t,
+                            onPause = { viewModel.pauseDownload(t.id) },
+                            onResume = { viewModel.resumeDownload(t.id) },
+                            onRemove = { viewModel.removeDownload(t.id) },
+                            onOpen = { openVideo(context, t.fileUri.orEmpty(), t.video?.format) }.takeIf { MarkedDownloads.isSavedVideo(t) },
+                            onLongClick = { onMark(setOf(key)) },
+                            showButtons = choice == null,
+                        )
+                    }
+                }
             }
-            itemsIndexed(tracks, key = { _, t -> "file:" + t.id }) { i, t ->
-                TrackRow(
-                    t.title, "${t.artist} • ${formatDuration(t.durationMs)}", onClick = { viewModel.play(tracks, i) }, imageUrl = t.albumArtUri,
-                    onMore = { onDelete(t) }, moreContentDescription = stringResource(R.string.library_delete),
-                )
+            if (videos.isNotEmpty()) {
+                item(key = "videosHeader") {
+                    Text(
+                        androidx.compose.ui.res.pluralStringResource(R.plurals.library_videos_size, videos.size, videos.size, android.text.format.Formatter.formatShortFileSize(context, videos.sumOf { it.sizeBytes })),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+                items(videos.size, key = { MarkedDownloads.key(videos[it]) }) { i ->
+                    val video = videos[i]
+                    val key = MarkedDownloads.key(video)
+                    Markable(choice, key, onMark) {
+                        SavedVideoRow(
+                            video,
+                            onOpen = { openVideo(context, video.uri, video.format) },
+                            onLongClick = { onMark(setOf(key)) },
+                            onDelete = { onDeleteVideo(video) }.takeIf { choice == null },
+                        )
+                    }
+                }
+            }
+            if (tracks.isNotEmpty()) {
+                item(key = "savedHeader") {
+                    Text(
+                        androidx.compose.ui.res.pluralStringResource(R.plurals.library_downloads_size, tracks.size, tracks.size, android.text.format.Formatter.formatShortFileSize(context, tracks.sumOf { it.sizeBytes })),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+                itemsIndexed(tracks, key = { _, t -> "file:" + t.id }) { i, t ->
+                    val key = MarkedDownloads.key(t)
+                    Markable(choice, key, onMark) {
+                        TrackRow(
+                            t.title, "${t.artist} • ${formatDuration(t.durationMs)}", onClick = { viewModel.play(tracks, i) }, imageUrl = t.albumArtUri,
+                            onLongClick = { onMark(setOf(key)) },
+                            onMore = { onDelete(t) }.takeIf { choice == null }, moreContentDescription = stringResource(R.string.library_delete),
+                        )
+                    }
+                }
             }
         }
     }
 }
 
+/** "3 marked", Mark all (or Unmark all) and Delete. */
+@Composable
+internal fun MarkBar(choice: MarkedDownloads, onMark: (Set<String>?) -> Unit, onDelete: () -> Unit) {
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = { onMark(null) }, modifier = Modifier.testTag("mark_close")) {
+            Icon(Icons.Rounded.Close, stringResource(R.string.library_cancel))
+        }
+        Text(
+            androidx.compose.ui.res.pluralStringResource(R.plurals.library_marked, choice.keys.size, choice.keys.size),
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = { onMark(choice.markAllOrNone()) }, modifier = Modifier.testTag("mark_all")) {
+            Text(stringResource(if (choice.allMarked) R.string.library_unmark_all else R.string.library_mark_all))
+        }
+        TextButton(onClick = onDelete, enabled = choice.keys.isNotEmpty(), modifier = Modifier.testTag("delete_marked")) {
+            Text(
+                stringResource(R.string.library_delete_marked),
+                color = if (choice.keys.isNotEmpty()) MaterialTheme.colorScheme.error else Color.Unspecified,
+            )
+        }
+    }
+}
+
+/** A row with a checkbox while choosing: tapping anywhere on it marks or unmarks it. */
+@Composable
+private fun Markable(choice: MarkedDownloads?, key: String, onMark: (Set<String>?) -> Unit, row: @Composable () -> Unit) {
+    if (choice == null) {
+        row()
+        return
+    }
+    Box {
+        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(checked = key in choice.keys, onCheckedChange = null, modifier = Modifier.padding(start = 16.dp))
+            Box(Modifier.weight(1f)) { row() }
+        }
+        // On top of the row, so its own taps (play, open) don't happen.
+        Box(
+            Modifier
+                .matchParentSize()
+                .toggleable(
+                    value = key in choice.keys,
+                    role = androidx.compose.ui.semantics.Role.Checkbox,
+                    onValueChange = { onMark(choice.toggled(key)) },
+                )
+                .testTag("mark_$key"),
+        )
+    }
+}
+
+/** Opens a saved music video in the phone's video player. */
+private fun openVideo(context: android.content.Context, uri: String, format: com.spotineil.core.model.VideoFileFormat?) {
+    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
+        .setDataAndType(Uri.parse(uri), format?.mimeType ?: "video/*")
+        .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    try {
+        context.startActivity(intent)
+    } catch (_: android.content.ActivityNotFoundException) {
+        android.widget.Toast.makeText(context, R.string.library_video_no_player, android.widget.Toast.LENGTH_LONG).show()
+    } catch (_: SecurityException) {
+        android.widget.Toast.makeText(context, R.string.library_video_gone, android.widget.Toast.LENGTH_LONG).show()
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun DownloadTaskRow(
     task: com.spotineil.core.model.DownloadTask,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onRemove: () -> Unit,
+    /** Opens it (saved music videos). */
+    onOpen: (() -> Unit)? = null,
+    onLongClick: () -> Unit = {},
+    showButtons: Boolean = true,
 ) {
     val status = task.status
     val percent = task.progress?.let { (it * 100).toInt() }
@@ -340,17 +580,37 @@ private fun DownloadTaskRow(
             if (details.isNotEmpty()) details else stringResource(R.string.library_download_starting)
         com.spotineil.core.model.DownloadStatus.WaitingForNetwork -> stringResource(R.string.library_download_offline, percent ?: 0)
         com.spotineil.core.model.DownloadStatus.Paused -> stringResource(R.string.library_download_paused, percent ?: 0)
-        com.spotineil.core.model.DownloadStatus.Converting -> stringResource(R.string.library_download_saving)
+        com.spotineil.core.model.DownloadStatus.Converting ->
+            if (task.isWaitingToConvert) stringResource(R.string.library_download_convert_waiting)
+            else if (task.video?.format?.needsH264 == true) stringResource(R.string.library_download_converting, percent ?: 0)
+            else stringResource(R.string.library_download_saving)
         com.spotineil.core.model.DownloadStatus.Done -> stringResource(R.string.library_download_done, task.fileName.orEmpty())
-        com.spotineil.core.model.DownloadStatus.Failed -> stringResource(R.string.library_download_failed)
+        com.spotineil.core.model.DownloadStatus.Failed -> stringResource(
+            when (task.problem) {
+                com.spotineil.core.model.DownloadProblem.NoSpace -> R.string.library_download_no_space
+                com.spotineil.core.model.DownloadProblem.TooBig -> R.string.library_download_too_big
+                com.spotineil.core.model.DownloadProblem.NotConverted -> R.string.library_download_not_converted
+                null -> R.string.library_download_failed
+            },
+        )
     }
     androidx.compose.foundation.layout.Row(
-        Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp).testTag("download_task_${task.id}"),
+        Modifier
+            .combinedClickable(onLongClick = onLongClick, onClick = { onOpen?.invoke() })
+            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
+            .testTag("download_task_${task.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         com.spotineil.core.designsystem.component.CoverImage(task.artworkUrl, null, Modifier.size(48.dp))
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(task.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            task.video?.let { video ->
+                Text(
+                    stringResource(R.string.library_download_video, video.size.quality, video.format.name.uppercase()),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                )
+            }
             Text(
                 text,
                 style = MaterialTheme.typography.bodySmall,
@@ -359,7 +619,8 @@ private fun DownloadTaskRow(
                     com.spotineil.core.model.DownloadStatus.Done -> MaterialTheme.colorScheme.primary
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                maxLines = 1,
+                // The reason has to be readable.
+                maxLines = if (status == com.spotineil.core.model.DownloadStatus.Failed) 3 else 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
             when (status) {
@@ -371,11 +632,18 @@ private fun DownloadTaskRow(
                         androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
                     }
                 }
-                com.spotineil.core.model.DownloadStatus.Converting -> androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
+                com.spotineil.core.model.DownloadStatus.Converting -> {
+                    val c = task.converted
+                    if (c != null) {
+                        androidx.compose.material3.LinearProgressIndicator(progress = { c }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), drawStopIndicator = {})
+                    } else {
+                        androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
+                    }
+                }
                 else -> Unit
             }
         }
-        when (status) {
+        if (showButtons) when (status) {
             com.spotineil.core.model.DownloadStatus.Queued, com.spotineil.core.model.DownloadStatus.Downloading, com.spotineil.core.model.DownloadStatus.WaitingForNetwork ->
                 IconButton(onClick = onPause) { Icon(Icons.Rounded.Pause, stringResource(R.string.library_download_pause)) }
             com.spotineil.core.model.DownloadStatus.Paused ->
@@ -385,7 +653,7 @@ private fun DownloadTaskRow(
             else -> Unit
         }
         // Cancels at any point, also while a long song is being converted.
-        IconButton(onClick = onRemove) {
+        if (showButtons) IconButton(onClick = onRemove) {
             Icon(
                 Icons.Rounded.Close,
                 stringResource(if (status == com.spotineil.core.model.DownloadStatus.Done) R.string.library_download_hide else R.string.library_download_cancel),

@@ -186,7 +186,8 @@ fun <T> CarouselSection(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(items, key = key) { itemContent(it) }
+            // The same key twice would close the app.
+            items(items.distinctBy(key), key = key) { itemContent(it) }
         }
     }
 }

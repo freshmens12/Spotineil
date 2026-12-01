@@ -50,6 +50,7 @@ mockk = "1.13.13"
 robolectric = "4.14.1"
 onnxruntime = "1.23.2"
 jump3r = "1.0.5"
+concentus = "1.0.2"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
@@ -75,6 +76,7 @@ androidx-paging-testing = { module = "androidx.paging:paging-testing", version.r
 androidx-palette = { module = "androidx.palette:palette-ktx", version.ref = "androidxPalette" }
 androidx-media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "androidxMedia3" }
 androidx-media3-session = { module = "androidx.media3:media3-session", version.ref = "androidxMedia3" }
+androidx-media3-transformer = { module = "androidx.media3:media3-transformer", version.ref = "androidxMedia3" }
 androidx-media3-exoplayer-hls = { module = "androidx.media3:media3-exoplayer-hls", version.ref = "androidxMedia3" }
 androidx-glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "androidxGlance" }
 androidx-glance-material3 = { module = "androidx.glance:glance-material3", version.ref = "androidxGlance" }
@@ -132,6 +134,7 @@ robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectr
 onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
 onnxruntime-jvm = { module = "com.microsoft.onnxruntime:onnxruntime", version.ref = "onnxruntime" }
 jump3r = { module = "de.sciss:jump3r", version.ref = "jump3r" }
+concentus = { module = "io.github.jaredmdobson:concentus", version.ref = "concentus" }
 
 # Build-logic only
 android-gradlePlugin = { module = "com.android.tools.build:gradle", version.ref = "androidGradlePlugin" }

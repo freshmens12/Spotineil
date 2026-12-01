@@ -14,10 +14,24 @@ import com.spotineil.core.model.EQ_BANDS_HZ
 import kotlin.math.abs
 
 /**
+ * How volume leveling changes the volume. Everything gets [GAIN_DB] louder, and sound above
+ * [THRESHOLD_DB] gives some of that back, but never more than all of it: so (before the limiter)
+ * nothing ends up quieter than without leveling, and the quieter it was, the louder it gets.
+ */
+internal object Leveling {
+    const val THRESHOLD_DB = -20f
+    const val RATIO = 2f
+    const val GAIN_DB = 10f
+
+    /** The change in dB for sound at [levelDb] (0 = the loudest there is). */
+    fun changeDb(levelDb: Float): Float = GAIN_DB - maxOf(0f, levelDb - THRESHOLD_DB) * (1f - 1f / RATIO)
+}
+
+/**
  * Settings → Sound, applied to the player's audio session:
  * - **Equalizer**: the 5 bands of [AudioSettings.gains], mapped onto the phone's own bands.
- * - **Volume leveling**: a gentle compressor and limiter (Android 9+), so quiet and loud songs
- *   come out at a similar level.
+ * - **Volume leveling**: makes quiet songs louder, up to loud songs' level, which stay as loud as
+ *   they were; a limiter then keeps peaks from distorting (Android 9+). See [Leveling].
  * - **Skip silence** and **podcast speed** (episodes only; music always plays at 1x).
  *
  * Effects that the phone doesn't support are skipped quietly.
@@ -105,14 +119,14 @@ internal class AudioEffectsController(private val player: ExoPlayer) : Player.Li
             cutoffFrequency = 20_000f
             attackTime = 10f
             releaseTime = 300f
-            ratio = 3f
-            threshold = -24f
-            kneeWidth = 6f
-            postGain = 6f
+            ratio = Leveling.RATIO
+            threshold = Leveling.THRESHOLD_DB
+            kneeWidth = 0f // a soft knee would turn down sounds just below the threshold too
+            postGain = Leveling.GAIN_DB
         }
         config.setMbcBandAllChannelsTo(0, band)
         config.setLimiterAllChannelsTo(
-            DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, -2f, 0f),
+            DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 20f, -1f, 0f),
         )
         return DynamicsProcessing(0, session, config)
     }

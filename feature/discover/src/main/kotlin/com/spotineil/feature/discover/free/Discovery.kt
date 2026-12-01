@@ -341,7 +341,7 @@ fun MoodScreen(nav: FreeNavigation, viewModel: MoodViewModel = hiltViewModel()) 
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                items(s.data, key = { it.id }) { p ->
+                items(s.data.distinctBy { it.id }, key = { it.id }) { p ->
                     BigCard(p.name, playlistSubtitle(p.owner.displayName), p.images.firstOrNull()?.url, {
                         nav.onYtCollection(p.id, p.name, viewModel.route.title, p.images.firstOrNull()?.url)
                     })

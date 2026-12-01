@@ -8,11 +8,15 @@ import com.metrolist.innertubex.models.YouTubeClient
 import com.metrolist.innertubex.sabr.ExperimentalSabrApi
 import com.metrolist.innertubex.sabr.SabrAudioStream
 import com.metrolist.innertubex.sabr.SabrBootstrap
+import com.metrolist.innertubex.sabr.SabrChunk
+import com.metrolist.innertubex.sabr.SabrVideoStream
 import com.metrolist.innertubex.InnerTubeLogger
 import com.spotineil.core.model.Album
 import com.spotineil.core.model.AlbumType
 import com.spotineil.core.model.Artist
 import com.spotineil.core.model.Image
+import com.spotineil.core.model.MusicVideo
+import com.spotineil.core.model.VideoSize
 import com.spotineil.core.model.Playlist
 import com.spotineil.core.model.SearchResults
 import com.spotineil.core.model.SimpleAlbum
@@ -35,6 +39,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.statement.bodyAsText
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.ListSerializer
 import com.spotineil.core.model.YouTubeVideo
 import com.spotineil.core.data.cache.JsonCache
@@ -48,6 +53,11 @@ interface InnerTubeCatalogRepository {
     /** Today's top songs for the device's country. */
     suspend fun charts(): Result<List<YouTubeVideo>>
     suspend fun resolveStream(videoId: String): Result<ResolvedYouTubeStream>
+    /** A song's official music video, or null when it has none (or none that is surely this song's). */
+    suspend fun musicVideo(title: String, artist: String, durationMs: Long): Result<MusicVideo?> = Result.success(null)
+    /** A video's picture (with every size it comes in) and sound, to watch or save. */
+    suspend fun resolveVideo(videoId: String): Result<ResolvedYouTubeVideo> =
+        Result.failure(UnsupportedOperationException("Videos are not supported here"))
     /** The artist's YouTube Music channel (by name), for artist pages. */
     suspend fun findArtist(name: String): Result<Artist?>
     /** An artist page: top songs, albums & singles, similar artists. */
@@ -76,6 +86,13 @@ data class YtMood(val title: String, val browseId: String, val params: String?, 
 private const val SONGS_FILTER = "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D"
 /** InnerTube search filter for "Artists". */
 private const val ARTISTS_FILTER = "EgWKAQIgAWoKEAkQChAFEAMQBA%3D%3D"
+/** InnerTube search filter for "Videos". */
+private const val VIDEOS_FILTER = "EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D"
+
+/** Remembers "no music video" too (null), so it isn't searched for again every time. */
+@kotlinx.serialization.Serializable
+private data class FoundMusicVideo(val video: MusicVideo?)
+
 private val VIDEO_LIST = ListSerializer(YouTubeVideo.serializer())
 private val MOOD_LIST = ListSerializer(YtMood.serializer())
 
@@ -87,6 +104,9 @@ class DefaultInnerTubeCatalogRepository @Inject constructor(
     private val logger: InnerTubeLogger,
     private val cache: JsonCache,
 ) : InnerTubeCatalogRepository {
+    /** For music and video streams only (see [streamClient]). */
+    private val streams by lazy { streamClient(innerTube.httpClient) }
+
 
     override suspend fun search(query: String): Result<SearchResults> {
         val key = "innertube:search:${query.trim().lowercase()}"
@@ -284,13 +304,74 @@ class DefaultInnerTubeCatalogRepository @Inject constructor(
                     contentLengthBytes = stream.contentLengthBytes,
                     sabrBytes = stream.sabrBootstrap?.let<SabrBootstrap, (Long) -> Flow<ByteArray>?> { bootstrap ->
                         { positionMs: Long ->
-                            sabrFlow(innerTube.httpClient, bootstrap, positionMs)
+                            sabrFlow(streams, bootstrap, positionMs)
                         }
                     } ?: { _: Long -> null },
                 )
             }
         }
     }
+
+    override suspend fun musicVideo(title: String, artist: String, durationMs: Long): Result<MusicVideo?> = runCatching {
+        if (title.isBlank() || artist.isBlank()) return@runCatching null
+        val key = "innertube:musicvideo:${normalizeName(artist)}:${normalizeName(title)}:${durationMs / 1000}"
+        cache.get(key, FoundMusicVideo.serializer(), 7 * 24 * 60 * 60 * 1000L)?.let { return@runCatching it.video }
+        val candidates = retry(times = 1) {
+            withTimeout(15_000) {
+                val response = innerTube.search(YouTubeClient.WEB_REMIX, query = "$title $artist", params = VIDEOS_FILTER)
+                videoCandidates(parseJson(response.bodyAsText()))
+            }
+        }
+        val video = pickMusicVideo(candidates, title, artist, durationMs)
+        cache.put(key, FoundMusicVideo.serializer(), FoundMusicVideo(video))
+        video
+    }
+
+    override suspend fun resolveVideo(videoId: String): Result<ResolvedYouTubeVideo> = runCatching {
+        retry(times = 1) {
+            withTimeout(45_000) {
+                val stream = extractor.extract(
+                    videoId = videoId,
+                    hints = ContentHints(wantVideo = true, maxVideoHeight = 4320)
+                        .withStreamCapabilities(allowHls = false, allowSabr = true, allowBoundedRange = false),
+                    audioQuality = AudioQuality.HIGH,
+                ) ?: throw IllegalStateException("No playable video returned")
+                val session = stream.sabrVideoBootstrap ?: throw IllegalStateException("No video stream returned")
+                val variants = session.videoVariants.mapNotNull { v ->
+                    val width = v.width ?: return@mapNotNull null
+                    VideoSize(width, v.height, v.mimeType, v.contentLengthBytes) to v
+                }
+                if (variants.isEmpty()) throw IllegalStateException("The video has no sizes")
+                ResolvedYouTubeVideo(
+                    videoId = videoId,
+                    durationMs = session.durationMs,
+                    sizes = variants.map { it.first },
+                    audioMimeType = session.mimeType,
+                    audioBytes = session.contentLengthBytes,
+                    expiresAtEpochMillis = stream.expiresAt?.toEpochMilliseconds(),
+                    picture = { size, startMs ->
+                        val variant = variants.first { it.first == size }.second
+                        SabrVideoStream(
+                            httpClient = streams,
+                            bootstrap = session.withVideoVariant(variant),
+                            initialPlayerTimeMs = startMs,
+                            logger = logger,
+                        ).chunks().map { it.toPiece() }
+                    },
+                    sound = { startMs ->
+                        SabrAudioStream(
+                            httpClient = streams,
+                            bootstrap = session,
+                            initialPlayerTimeMs = startMs,
+                            logger = logger,
+                        ).chunks().map { it.toPiece() }
+                    },
+                )
+            }
+        }
+    }
+
+    private fun SabrChunk.toPiece() = StreamPiece(data, startRange, isInitialization, startMs)
 
     private fun sabrFlow(
         httpClient: HttpClient,

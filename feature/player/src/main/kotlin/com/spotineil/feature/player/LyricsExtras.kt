@@ -54,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -136,7 +137,7 @@ fun KaraokeScreen(
     val current = if (lyrics?.isSynced == true) lines.indexOfLast { it.timeMs <= positionMs }.coerceAtLeast(0) else 0
     val noLyricsText = stringResource(R.string.player_lyrics_unavailable)
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, bottom)))) {
+    Box(Modifier.fillMaxSize().blockTouches().background(Brush.verticalGradient(listOf(top, bottom)))) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -300,7 +301,7 @@ fun CarModeScreen(
 ) {
     BackHandler(onBack = onClose)
     val dominant by rememberDominantColor(imageUrl, Color(0xFF202020))
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(lerp(dominant.copy(alpha = 1f), Color.Black, 0.5f), Color.Black)))) {
+    Box(Modifier.fillMaxSize().blockTouches().background(Brush.verticalGradient(listOf(lerp(dominant.copy(alpha = 1f), Color.Black, 0.5f), Color.Black)))) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.player_car_mode), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -323,6 +324,17 @@ fun CarModeScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * Keeps touches on a full-screen page: a background only hides what is behind it, and touches would
+ * still reach the (invisible) player's buttons and lyrics. Listening for touches is enough to be
+ * the one that gets them. They aren't consumed: that would cancel presses on the page's own buttons.
+ */
+internal fun Modifier.blockTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent()
     }
 }
 

@@ -1,6 +1,6 @@
 # Spotineil privacy policy
 
-_Last updated: 22 November 2026_
+_Last updated: 1 December 2026_
 
 Spotineil is a free, open-source Android music app. This page explains what it does with your data.
 
@@ -20,6 +20,7 @@ Removing the singer's voice happens entirely on your phone, with an AI model sto
 ## Services the app talks to
 To show and play music, the app sends requests (such as your search words and your approximate country) directly from your phone to the services below. Each one handles those requests under its own privacy policy. The developer does not see them.
 - **YouTube Music**: the music catalog, search, charts and audio streams. When you tap Download on a YouTube song, its audio is fetched the same way and saved on your phone (in Music/Spotineil, or the folder you picked in Settings); nothing is uploaded.
+- **YouTube Music and YouTube, for music videos**: while a player screen is open, the name and artist of the YouTube song playing are sent to YouTube Music's search to see whether it has a music video. Answers are kept on the phone for a week. When you choose Video, the picture is streamed from YouTube, and the sound of the song and of its video is downloaded so your phone can compare them and line up the picture. This comparison happens only on your phone. Afterwards only the resulting times are kept, and reused for up to 90 days. If a comparison is interrupted, a small outline of the sound's rhythm (it can't be played) can stay in the app's cache so it doesn't have to start over, and so can a temporary sound file if the app was closed partway. A later comparison removes sound files older than an hour and outlines older than a week. Once you have watched a music video, this is also done early for the song playing and, while you watch, for the next one (that song is then searched for too). It only happens early on unmetered networks (such as most Wi-Fi) and not with Data saver. When you open the video download choices, the video's available sizes are looked up, and if you download it, its picture and sound are fetched the same way. The finished file is made and saved on your phone (in Movies/Spotineil, or the folder you picked in Settings); nothing is uploaded. While a video plays, Spotineil looks at small copies of its picture in memory to find black bars; they are not saved or sent.
 - **LRCLIB**: song lyrics (the song name, artist, album and length). With "Lyrics on the lock screen" on, this happens for each song as it starts playing, so its lines can show on the lock screen; answers are kept on the phone.
 - **Google Translate** (only when you turn on "Translate lyrics"): the lyric lines of the song, to translate them into your language.
 - **Last.fm**: similar artists, used for radio and "Play similar".
