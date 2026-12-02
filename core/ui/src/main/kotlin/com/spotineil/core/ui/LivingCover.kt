@@ -7,7 +7,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -21,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -31,6 +36,10 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
@@ -93,6 +102,7 @@ fun LivingCover(
         spinDegreesPerSecond = when (style) {
             CoverStyle.Vinyl -> 200f // 33⅓ rpm, like a real record
             CoverStyle.Disc -> 72f
+            CoverStyle.Cassette -> 150f
             else -> 0f
         },
     )
@@ -102,6 +112,9 @@ fun LivingCover(
         CoverStyle.Beat -> BeatCover(art, motion, glow, modifier, shape)
         CoverStyle.Tilt -> TiltCover(art, motion, modifier, shape)
         CoverStyle.Ripples -> RippleCover(art, motion, glow, modifier, shape)
+        // A moving cover would be stretched on the wide label: the picture only.
+        CoverStyle.Cassette -> CassetteCover({ m, s -> CoverArt(imageUrl, contentDescription, m, s, null, isPlaying) }, motion, glow, modifier)
+        CoverStyle.Neon -> NeonCover(art, motion, glow, modifier, shape)
         CoverStyle.Living, CoverStyle.Still -> DriftCover(art, motion, glow, modifier, shape)
     }
 }
@@ -514,6 +527,151 @@ private fun RippleCover(art: CoverArtSlot, m: CoverMotion, glow: Color, modifier
     }
 }
 
+// ---- Cassette: the cover as the label of a tape whose reels turn ----
+
+@Composable
+private fun CassetteCover(art: CoverArtSlot, m: CoverMotion, glow: Color, modifier: Modifier) {
+    Box(modifier.coverGlow(glow) { m.pulse }, contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(CASSETTE_RATIO)
+                .graphicsLayer {
+                    val s = 1f + 0.012f * m.pulse
+                    scaleX = s
+                    scaleY = s
+                },
+        ) {
+            Canvas(Modifier.matchParentSize()) { drawCassetteBody() }
+            // The label across the top, with the window for the reels in its middle.
+            art(
+                Modifier
+                    .align(BiasAlignment(0f, -0.62f))
+                    .fillMaxWidth(0.88f)
+                    .fillMaxHeight(0.6f)
+                    .clip(RoundedCornerShape(6.dp)),
+                RoundedCornerShape(6.dp),
+            )
+            Canvas(Modifier.matchParentSize()) { drawCassetteReels(m.spin, m.seconds) }
+        }
+    }
+}
+
+private fun DrawScope.drawCassetteBody() {
+    val w = size.width
+    val h = size.height
+    val corner = CornerRadius(w * 0.045f)
+    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF34343A), Color(0xFF1B1B1F))), cornerRadius = corner)
+    drawRoundRect(Color.White.copy(alpha = 0.1f), cornerRadius = corner, style = Stroke(w * 0.006f))
+    // The raised part at the bottom, where the tape runs past the heads.
+    val bottom = Path().apply {
+        moveTo(w * 0.2f, h * 0.76f)
+        lineTo(w * 0.8f, h * 0.76f)
+        lineTo(w * 0.86f, h * 0.995f)
+        lineTo(w * 0.14f, h * 0.995f)
+        close()
+    }
+    drawPath(bottom, Color(0xFF26262B))
+    drawPath(bottom, Color.White.copy(alpha = 0.07f), style = Stroke(w * 0.004f))
+    for (x in floatArrayOf(0.33f, 0.67f)) drawCircle(Color(0xFF0E0E10), w * 0.022f, Offset(w * x, h * 0.88f))
+    for (x in floatArrayOf(0.45f, 0.55f)) drawRect(Color(0xFF0E0E10), Offset(w * x - w * 0.012f, h * 0.85f), Size(w * 0.024f, h * 0.05f))
+    // Four screws.
+    for ((x, y) in listOf(0.04f to 0.06f, 0.96f to 0.06f, 0.04f to 0.94f, 0.96f to 0.94f)) {
+        drawCircle(Color(0xFF55555C), w * 0.014f, Offset(w * x, h * y))
+        drawLine(Color(0xFF1B1B1F), Offset(w * x - w * 0.008f, h * y), Offset(w * x + w * 0.008f, h * y), w * 0.004f)
+    }
+}
+
+private fun DrawScope.drawCassetteReels(spin: Float, seconds: Float) {
+    val w = size.width
+    val h = size.height
+    val window = Size(w * 0.5f, h * 0.24f)
+    val topLeft = Offset((w - window.width) / 2, h * 0.395f - window.height / 2)
+    val corner = CornerRadius(window.height / 2)
+    drawRoundRect(Color(0xF0141416), topLeft, window, corner)
+    // Tape wound on each reel: one side slowly fills while the other empties.
+    val played = 0.5f + 0.4f * sin(seconds * TAU / 600f)
+    val hub = w * 0.05f
+    val most = window.height * 0.62f
+    clipRect(topLeft.x, topLeft.y, topLeft.x + window.width, topLeft.y + window.height) {
+        for ((x, full) in listOf(0.345f to 1f - played, 0.655f to played)) {
+            val c = Offset(w * x, topLeft.y + window.height / 2)
+            drawCircle(Color(0xFF3A2A20), hub + (most - hub) * full, c)
+            drawCircle(Color.Black.copy(alpha = 0.25f), hub + (most - hub) * full, c, style = Stroke(w * 0.003f))
+        }
+    }
+    for (x in floatArrayOf(0.345f, 0.655f)) {
+        val c = Offset(w * x, topLeft.y + window.height / 2)
+        drawCircle(Color(0xFFEDEDED), hub, c)
+        rotate(spin, c) {
+            for (i in 0 until 6) {
+                rotate(i * 60f, c) {
+                    drawRect(Color(0xFF6A6A70), Offset(c.x - hub * 0.12f, c.y - hub * 0.95f), Size(hub * 0.24f, hub * 0.38f))
+                }
+            }
+        }
+        drawCircle(Color(0xFF2A2A2E), hub * 0.42f, c)
+    }
+    drawRoundRect(Color.White.copy(alpha = 0.18f), topLeft, window, corner, style = Stroke(w * 0.004f))
+}
+
+// ---- Neon: a light in the cover's colours runs around its edge ----
+
+@Composable
+private fun NeonCover(art: CoverArtSlot, m: CoverMotion, glow: Color, modifier: Modifier, shape: Shape) {
+    // Covers often give dark colours: the same colour, but at full brightness, so it reads as light.
+    val color = if (glow.alpha == 0f) Color(0xFF7DF9FF) else neon(glow)
+    Box(
+        modifier.drawBehind {
+            val c = center
+            val turn = (m.seconds * 80f) % 360f
+            val power = (0.75f + 0.3f * m.beat + 0.2f * m.pulse).coerceAtMost(1f)
+            val shader = android.graphics.SweepGradient(
+                c.x, c.y,
+                intArrayOf(
+                    Color.Transparent.toArgb(), color.toArgb(), Color.White.toArgb(), color.toArgb(),
+                    Color.Transparent.toArgb(), color.toArgb(), Color.Transparent.toArgb(),
+                ),
+                floatArrayOf(0f, 0.12f, 0.2f, 0.28f, 0.5f, 0.75f, 1f),
+            ).apply { setLocalMatrix(android.graphics.Matrix().apply { setRotate(turn, c.x, c.y) }) }
+            val brush = ShaderBrush(shader)
+            val corner = 12.dp.toPx()
+            // Wide and faint outside, thin and bright on the edge: it glows.
+            for ((width, alpha) in listOf(34.dp to 0.12f, 20.dp to 0.22f, 10.dp to 0.45f, 4.dp to 0.85f, 2.dp to 1f)) {
+                val grow = width.toPx() / 4
+                drawRoundRect(
+                    brush,
+                    topLeft = Offset(-grow, -grow),
+                    size = Size(size.width + 2 * grow, size.height + 2 * grow),
+                    cornerRadius = CornerRadius(corner + grow),
+                    alpha = alpha * power,
+                    style = Stroke(width.toPx()),
+                )
+            }
+        },
+    ) {
+        art(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    val s = 1f + 0.02f * m.pulse + 0.015f * m.beat
+                    scaleX = s
+                    scaleY = s
+                },
+            shape,
+        )
+    }
+}
+
+/** [color] as a neon light: its hue, vivid and at full brightness. */
+private fun neon(color: Color): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    hsv[1] = hsv[1].coerceAtLeast(0.6f)
+    hsv[2] = 1f
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
 /** Draws the cover (picture or moving artwork) with a modifier and shape. */
 private typealias CoverArtSlot = @Composable (Modifier, Shape) -> Unit
 
@@ -522,3 +680,4 @@ private const val LABEL_FRACTION = 0.4f
 private const val ARM_ON_RECORD = 14f
 private const val ARM_AT_REST = -8f
 private const val RING_SECONDS = 1.6f
+private const val CASSETTE_RATIO = 1.56f

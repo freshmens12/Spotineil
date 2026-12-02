@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spotineil.app.BuildConfig
 import com.spotineil.app.R
+import androidx.compose.material.icons.rounded.SystemUpdate
 import com.spotineil.app.update.UpdateUi
 import com.spotineil.app.update.UpdateViewModel
 
@@ -48,19 +49,17 @@ fun UpdateDialog(viewModel: UpdateViewModel = hiltViewModel()) {
 
     when (val s = state) {
         UpdateUi.Hidden -> Unit
-        is UpdateUi.Available -> AlertDialog(containerColor = dialogContainer(), 
-            onDismissRequest = viewModel::dismiss,
-            title = { Text(stringResource(R.string.update_title)) },
-            text = {
-                Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-                    Text(stringResource(R.string.update_message, s.update.versionName, BuildConfig.VERSION_NAME.substringBefore('-')))
-                    if (s.update.notes.isNotBlank()) {
-                        Text(s.update.notes, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = viewModel::accept) { Text(stringResource(R.string.update_now)) } },
-            dismissButton = { TextButton(onClick = viewModel::dismiss) { Text(stringResource(R.string.update_later)) } },
+        is UpdateUi.Available -> ReleaseNotesDialog(
+            icon = androidx.compose.material.icons.Icons.Rounded.SystemUpdate,
+            title = stringResource(R.string.update_title),
+            subtitle = stringResource(R.string.update_message, s.update.versionName, BuildConfig.VERSION_NAME.substringBefore('-')),
+            notes = s.update.notes.takeIf { it.isNotBlank() },
+            fallback = "",
+            primary = stringResource(R.string.update_now),
+            onPrimary = viewModel::accept,
+            secondary = stringResource(R.string.update_later),
+            onSecondary = viewModel::dismiss,
+            onDismiss = viewModel::dismiss,
         )
         is UpdateUi.NeedsPermission -> AlertDialog(containerColor = dialogContainer(), 
             onDismissRequest = viewModel::dismiss,

@@ -302,6 +302,10 @@ fun FullPlayer(
                         modifier = Modifier.clickable(enabled = track?.artistUri != null, onClick = actions.onArtistClick),
                     )
                 }
+                // Songs from YouTube Music: the song or its music video, like on the cover.
+                if (state.playback.source == com.spotineil.core.model.PlaybackSource.Local) {
+                    com.spotineil.core.ui.SongDownloadButton(track?.media?.takeIf { !it.isLive })
+                }
                 if (state.canLike) IconButton(onClick = actions.onLike, Modifier.testTag("like_button")) { LikeIcon(state.isLiked == true) }
             }
             if (!showLyrics) lyricPeek?.invoke()

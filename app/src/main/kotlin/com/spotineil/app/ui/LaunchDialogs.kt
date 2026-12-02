@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.spotineil.app.BuildConfig
 import com.spotineil.app.CrashReporter
 import com.spotineil.app.R
+import androidx.compose.material.icons.rounded.AutoAwesome
 import com.spotineil.core.designsystem.theme.dialogContainer
 import java.net.HttpURLConnection
 import java.net.URL
@@ -112,23 +113,20 @@ fun WhatsNewDialog(enabled: Boolean) {
         prefs.edit().putInt(KEY_SEEN, BuildConfig.VERSION_CODE).apply()
         show = false
     }
-    AlertDialog(
-        containerColor = dialogContainer(),
-        onDismissRequest = dismiss,
-        title = { Text(stringResource(R.string.whats_new_title, BuildConfig.VERSION_NAME)) },
-        text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                val body = notes
-                if (body.isNullOrBlank()) Text(stringResource(R.string.whats_new_fallback)) else Text(formatNotes(body))
-            }
+    ReleaseNotesDialog(
+        icon = androidx.compose.material.icons.Icons.Rounded.AutoAwesome,
+        title = stringResource(R.string.whats_new_title, BuildConfig.VERSION_NAME),
+        subtitle = null,
+        notes = notes?.takeIf { it.isNotBlank() },
+        fallback = stringResource(R.string.whats_new_fallback),
+        primary = stringResource(R.string.whats_new_ok),
+        onPrimary = dismiss,
+        secondary = stringResource(R.string.whats_new_more),
+        onSecondary = {
+            openUrl(context, "https://github.com/freshmens12/Spotineil/releases/tag/v${BuildConfig.VERSION_NAME}")
+            dismiss()
         },
-        confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.whats_new_ok)) } },
-        dismissButton = {
-            TextButton(onClick = {
-                openUrl(context, "https://github.com/freshmens12/Spotineil/releases/tag/v${BuildConfig.VERSION_NAME}")
-                dismiss()
-            }) { Text(stringResource(R.string.whats_new_more)) }
-        },
+        onDismiss = dismiss,
     )
 }
 
@@ -144,26 +142,6 @@ private suspend fun releaseNotes(version: String): String? = withContext(Dispatc
         val text = c.inputStream.use { it.readBytes().decodeToString() }
         (Json.parseToJsonElement(text) as? JsonObject)?.get("body")?.let { (it as? JsonPrimitive)?.content }
     }.getOrNull()
-}
-
-/** Changelog Markdown → readable text: "### Added" as bold headings, "**x**" as bold, "- " as bullets. */
-private fun formatNotes(markdown: String) = buildAnnotatedString {
-    markdown.lines().map { it.trimEnd() }.filter { it.isNotBlank() }.forEachIndexed { i, line ->
-        if (i > 0) append("\n")
-        when {
-            line.startsWith("#") -> {
-                if (i > 0) append("\n")
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(line.trimStart('#', ' ')) }
-            }
-            else -> {
-                val text = if (line.startsWith("- ")) "•  " + line.removePrefix("- ") else line
-                // **bold** parts
-                text.split("**").forEachIndexed { j, part ->
-                    if (j % 2 == 1) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(part) } else append(part)
-                }
-            }
-        }
-    }
 }
 
 private fun openUrl(context: Context, url: String) {

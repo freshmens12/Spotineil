@@ -75,6 +75,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.platform.LocalConfiguration
+import android.content.res.Configuration
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -168,6 +170,16 @@ internal fun FullScreenVideo(
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         onDispose { if (before != null) activity.requestedOrientation = before }
     }
+    // Opened while the phone was still upright, the window kept that size after turning until
+    // something was touched. So it opens once the phone has turned (or after a moment, for a
+    // phone that can't).
+    val sideways = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    var waited by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(TURN_WAIT_MS)
+        waited = true
+    }
+    if (!sideways && !waited) return
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         WholeScreen()
         val playback by viewModel.playback.state.collectAsStateWithLifecycle()
@@ -347,6 +359,17 @@ private fun ControlButton(
 @Composable
 private fun WholeScreen() {
     val view = LocalView.current
+    // Turning the phone later must not leave it at the old size until something is touched.
+    val configuration = LocalConfiguration.current
+    LaunchedEffect(configuration.orientation, configuration.screenWidthDp, configuration.screenHeightDp) {
+        val window = (view.parent as? DialogWindowProvider)?.window ?: return@LaunchedEffect
+        repeat(3) {
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            window.decorView.requestLayout()
+            view.requestLayout()
+            delay(250)
+        }
+    }
     DisposableEffect(view) {
         (view.parent as? DialogWindowProvider)?.window?.let { window ->
             window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -373,3 +396,4 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 private const val HIDE_AFTER_MS = 3_500L
+private const val TURN_WAIT_MS = 1_000L

@@ -4,6 +4,18 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.21.1] - 2026-12-02
+
+### Added
+- **Download on the other Now playing screen**: the button next to the heart offers the song or its music video, like the cover does.
+- **Two new cover styles**: **Cassette**, a tape with the cover as its label and its reels turning, and **Neon**, a light in the cover's colours that runs around it and flares on the beat.
+
+### Changed
+- **Update and What's new look better**: more space, the changes in clear sections with their names in bold, and two wide buttons in the middle.
+
+### Fixed
+- **Full screen video**: when the phone turned sideways, the video could stay at the upright size until the screen was touched.
+
 ## [1.21.0] - 2026-12-01
 
 ### Added

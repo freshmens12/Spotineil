@@ -39,6 +39,12 @@ enum class CoverStyle {
 
     /** Rings ripple out from the cover on the beat. */
     Ripples,
+
+    /** A cassette tape with the cover as its label, its reels turning while the song plays. */
+    Cassette,
+
+    /** A neon light in the cover's colours runs around its edge and flares on the beat. */
+    Neon,
 }
 
 /**

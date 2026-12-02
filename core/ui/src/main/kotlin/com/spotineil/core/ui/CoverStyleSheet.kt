@@ -138,6 +138,8 @@ fun CoverStyle.labelRes(): Int = when (this) {
     CoverStyle.Beat -> R.string.ui_cover_beat
     CoverStyle.Tilt -> R.string.ui_cover_tilt
     CoverStyle.Ripples -> R.string.ui_cover_ripples
+    CoverStyle.Cassette -> R.string.ui_cover_cassette
+    CoverStyle.Neon -> R.string.ui_cover_neon
 }
 
 @StringRes
@@ -149,4 +151,6 @@ fun CoverStyle.descriptionRes(): Int = when (this) {
     CoverStyle.Beat -> R.string.ui_cover_beat_desc
     CoverStyle.Tilt -> R.string.ui_cover_tilt_desc
     CoverStyle.Ripples -> R.string.ui_cover_ripples_desc
+    CoverStyle.Cassette -> R.string.ui_cover_cassette_desc
+    CoverStyle.Neon -> R.string.ui_cover_neon_desc
 }

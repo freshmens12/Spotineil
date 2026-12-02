@@ -43,6 +43,10 @@
     <string name="ui_cover_tilt_desc">Lumulutang at tumatagilid sa 3D na may kinang</string>
     <string name="ui_cover_ripples">Alon</string>
     <string name="ui_cover_ripples_desc">May mga bilog na lumalabas sa cover sa bawat beat</string>
+    <string name="ui_cover_cassette">Cassette</string>
+    <string name="ui_cover_cassette_desc">Isang cassette tape na ang cover ang label, umiikot ang mga reel</string>
+    <string name="ui_cover_neon">Neon</string>
+    <string name="ui_cover_neon_desc">May neon na ilaw sa kulay ng cover na umiikot dito at lumiliwanag sa beat</string>
     <string name="ui_download_all">I-download lahat</string>
     <string name="ui_download_all_title">I-download ang “%1$s”?</string>
     <plurals name="ui_download_all_body"><item quantity="one">Mase-save ang %1$d kanta sa sarili nitong folder, “%2$s”, sa loob ng downloads folder mo, kasama ang playlist file para makita ito ng mga music player.</item><item quantity="other">Mase-save ang %1$d kanta sa sarili nilang folder, “%2$s”, sa loob ng downloads folder mo, nakanumero ayon sa pagkakasunod at may playlist file para makita sila ng mga music player bilang isa.</item></plurals>
