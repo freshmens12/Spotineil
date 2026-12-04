@@ -72,7 +72,7 @@ class LocalEngine @Inject constructor(
 
     suspend fun togglePlayPause() = withContext(Dispatchers.Main) {
         val c = controller()
-        if (c.isPlaying) c.pause() else c.play()
+        if (c.playWhenReady) c.pause() else c.play()
     }
 
     suspend fun pause() = withContext(Dispatchers.Main) { controller?.pause(); Unit }
@@ -204,6 +204,7 @@ class LocalEngine @Inject constructor(
                 canRepeat = !isLive,
             ),
             isPlaying = player.isPlaying,
+            isBuffering = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING,
             positionMs = player.currentPosition,
             positionTimestamp = clock.now(),
             shuffle = player.shuffleModeEnabled,
@@ -234,3 +235,4 @@ internal fun androidx.media3.common.MediaItem.toPlayableMedia(): PlayableMedia {
         isEpisode = extras?.getBoolean(EXTRA_IS_EPISODE) == true,
     )
 }
+

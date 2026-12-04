@@ -190,6 +190,8 @@ class YouTubePlayerViewModel @Inject constructor(
 
     val isPlaying: StateFlow<Boolean> = freePlayer.playback.map { it.isPlaying }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val isBuffering: StateFlow<Boolean> = freePlayer.playback.map { it.isBuffering }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val durationMs: StateFlow<Long> = freePlayer.playback.map { it.track?.durationMs ?: 0L }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
@@ -317,6 +319,7 @@ fun YouTubePlayerScreen(nav: FreeNavigation, viewModel: YouTubePlayerViewModel =
     val position by viewModel.positionMs.collectAsStateWithLifecycle()
     val duration by viewModel.durationMs.collectAsStateWithLifecycle()
     val playing by viewModel.isPlaying.collectAsStateWithLifecycle()
+    val buffering by viewModel.isBuffering.collectAsStateWithLifecycle()
     val video = state.current
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -381,7 +384,7 @@ fun YouTubePlayerScreen(nav: FreeNavigation, viewModel: YouTubePlayerViewModel =
             // Inside the scrolling area: a pinned cover would sit on top of the lyrics as they scroll by.
             ArtworkFrame(
                 video,
-                isPlaying = playing,
+                isPlaying = playing || buffering,
                 index = state.index,
                 onNext = viewModel::next.takeIf { state.hasNext },
                 onPrevious = viewModel::previous.takeIf { state.hasPrevious || canRestart },
@@ -444,8 +447,8 @@ fun YouTubePlayerScreen(nav: FreeNavigation, viewModel: YouTubePlayerViewModel =
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.onSurface),
                 ) {
                     Icon(
-                        if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        stringResource(if (playing) R.string.yt_pause else R.string.free_play),
+                        if (playing || buffering) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        stringResource(if (playing || buffering) R.string.yt_pause else R.string.free_play),
                         Modifier.size(36.dp),
                         tint = MaterialTheme.colorScheme.inverseOnSurface,
                     )
@@ -614,3 +617,8 @@ internal fun YouTubeRow(video: YouTubeVideo, isCurrent: Boolean, onLongClick: ((
         com.spotineil.core.ui.SongMenuButton(longClick)
     }
 }
+
+
+
+
+

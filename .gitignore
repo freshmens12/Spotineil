@@ -25,3 +25,8 @@ replay_pid*.log
 .env
 *.pem
 keystore.properties
+
+# Local assistant configs and build logs
+/CLAUDE.md
+buildlog.txt
+

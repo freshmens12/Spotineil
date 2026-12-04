@@ -159,8 +159,8 @@ fun MiniPlayer(
             }
             IconButton(onClick = actions.onTogglePlay, modifier = Modifier.testTag("mini_play_pause")) {
                 Icon(
-                    if (state.playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    stringResource(if (state.playback.isPlaying) R.string.player_pause else R.string.player_play),
+                    if (state.playback.isPlaying || state.playback.isBuffering) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    stringResource(if (state.playback.isPlaying || state.playback.isBuffering) R.string.player_pause else R.string.player_play),
                     tint = Color.White,
                     modifier = Modifier.size(32.dp),
                 )
@@ -387,8 +387,8 @@ private fun Controls(state: PlayerUiState, actions: PlayerActions) {
             colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface),
         ) {
             Icon(
-                if (state.playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                stringResource(if (state.playback.isPlaying) R.string.player_pause else R.string.player_play),
+                if (state.playback.isPlaying || state.playback.isBuffering) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                stringResource(if (state.playback.isPlaying || state.playback.isBuffering) R.string.player_pause else R.string.player_play),
                 Modifier.size(40.dp),
             )
         }

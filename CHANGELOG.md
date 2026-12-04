@@ -1,3 +1,7 @@
+## [1.21.2] - 2026-12-04
+- Fixed pause button showing loading spinner while buffering.
+- Fixed search failures on mobile data by improving timeout handling.
+
 # Changelog
 
 All notable changes to this project are documented here.
@@ -358,3 +362,4 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Friendly notice for Spotify Free users where on-demand control is limited.
 - Unit tests (repositories, token refresh, LRC parser, ViewModels with Turbine, MockWebServer), plus Robolectric Compose UI tests for the player and search.
 - GitHub Actions workflows: build and unit tests on every push; signed release APK on `v*` tags.
+

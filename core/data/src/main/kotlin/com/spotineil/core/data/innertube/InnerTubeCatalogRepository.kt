@@ -28,6 +28,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -150,7 +151,7 @@ class DefaultInnerTubeCatalogRepository @Inject constructor(
             cache.put(key, VIDEO_LIST, songs)
             songs
         } catch (e: Throwable) {
-            if (e is CancellationException) throw e
+            if (e is CancellationException && e !is TimeoutCancellationException) throw e
             cache.get(key, VIDEO_LIST) ?: throw e
         }
     }
@@ -178,7 +179,7 @@ class DefaultInnerTubeCatalogRepository @Inject constructor(
             cache.put(key, VIDEO_LIST, songs)
             songs
         } catch (e: Throwable) {
-            if (e is CancellationException) throw e
+            if (e is CancellationException && e !is TimeoutCancellationException) throw e
             cache.get(key, VIDEO_LIST) ?: throw e
         }
     }
@@ -390,7 +391,8 @@ class DefaultInnerTubeCatalogRepository @Inject constructor(
             try {
                 return block()
             } catch (t: Throwable) {
-                if (t is CancellationException) throw t
+                // Retry timeouts and other transient IO errors; only genuine cancellation stops us.
+                if (t is CancellationException && t !is TimeoutCancellationException) throw t
                 last = t
                 android.util.Log.w("SpotineilYT", "request failed (attempt ${attempt + 1})", t)
                 if (attempt < times) delay(250L * (attempt + 1))
@@ -637,3 +639,6 @@ class DefaultInnerTubeCatalogRepository @Inject constructor(
         val playlist: Playlist? = null,
     )
 }
+
+
+

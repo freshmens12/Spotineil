@@ -48,6 +48,7 @@ data class PlaybackState(
     val shuffle: Boolean = false,
     val repeat: RepeatMode = RepeatMode.Off,
     val restrictions: PlaybackRestrictions = PlaybackRestrictions(),
+    val isBuffering: Boolean = false,
     val deviceName: String? = null,
 ) {
     fun estimatedPosition(now: Long): Long {
