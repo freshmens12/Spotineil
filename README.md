@@ -28,20 +28,79 @@ A free Android music app, written in Kotlin with Jetpack Compose (Material 3). I
 
 ## What you get
 
-| | |
-|---|---|
-| **Music** | Full-length songs from YouTube Music: trending music, search with suggestions as you type, charts, artist and album pages, moods and genres, made-for-you shelves, Spotineil Wrapped, **Start radio**, **Play similar**, autoplay, and **Continue listening**. Keeps playing with the screen off. |
-| **Music videos** | Switch between the song and its official music video on Now playing, or tap the cover. Tap the video for its controls and full screen (sideways). The song keeps playing without a break, and the picture (streamed from YouTube, shown in Spotineil's own player) follows it. The two are lined up by comparing their soundtracks on the phone. |
-| **More free music** | Independent artists on Audius and Jamendo, Creative Commons remixes on ccMixter, and live concerts and free albums from the Internet Archive. |
-| **Radio and podcasts** | Thousands of live radio stations (Radio Browser) and the Apple Podcasts directory, with episodes from each show's own RSS feed. |
-| **Your library** | Your own playlists (create, reorder, rename), Downloads, Backup & restore, Liked Songs, History of every song you played, recent searches, songs that continue where you left them, followed podcasts, saved stations, and the music files on your phone, which you can also delete from inside the app. All stored on the phone. |
-| **Lyrics** | Synced, line-by-line lyrics from LRCLIB, the line being sung on the lock screen, in the notification and under the song name on Now playing, translated lyrics, lyrics downloads (.lrc or .txt), karaoke mode with AI "vocals off" (the singer's voice removed on the phone), and lyric lines shared as pictures. |
-| **Player** | Full player screen with cover styles (living, vinyl record, CD, beat, 3D tilt, ripples) that move with the music, Apple Music animated artwork when an album has one, slide between songs and swipe to skip, mini player, queue, sleep timer, output-device picker (Bluetooth, wired, cast), notification, lock-screen and Bluetooth controls, Android Auto browsing. |
-| **Widgets** | Six home-screen widgets: **Your playlists** (tap to shuffle), **Player** (2×2), **Now playing** (4×1), **Mini player** (2×1), **Quick actions** (4×1) and **Recently played** (4×2). Long-press your Home screen, tap Widgets and pick Spotineil. |
-| **Themes and language** | System, Light, Dark, AMOLED black and **Soft glass**; 8 accent colours; English, Spanish and Tagalog (or Automatic). |
-| **Spotify (optional)** | Connect your Spotify account to see private playlists and Liked Songs; songs are played from YouTube Music. |
-| **Sound** | Crossfade or AutoMix between songs (gapless within an album), equalizer with presets, volume leveling, skip silence, podcast speed, sleep timer that fades out. |
-| **Downloads** | Save songs to Music/Spotineil (or any folder you pick) to play without internet in any music player. Download a whole album or playlist into its own folder, numbered in order and with a playlist file. YouTube songs are saved as they are streamed (.opus or .m4a, no re-encoding) or converted to MP3 or M4A, with the song and artist written in; several download at once, with progress in Library → Downloads, and they continue after a lost connection; free-catalog songs can be saved when their artist or licence allows it. Music videos can be saved too, in 720p, 1080p, 2K or 4K when the video comes in that size, as MKV (original quality) or converted on the phone to MP4, MOV or AVI when it can convert that size. Spotineil can ask for the file type with every download, and the Downloads page can show everything, only music or only videos. |
+Everything below is free, with no account and no ads.
+
+### 🎵 Music
+- **Full-length songs from YouTube Music**, played in Spotineil's own audio player, also with the screen off.
+- **Home**: Trending music for your country, Jump back in, **Continue listening** (picks up where you stopped) and made-for-you shelves: Your top artists, Because you liked… and Rediscover.
+- **Search** with suggestions as you type, **voice search**, recent searches, and filters for songs, albums, stations and podcasts. YouTube Music results show first, and results from other sources are added as they arrive.
+- **Moods and genres** (OPM, Chill, Workout and more), charts, **artist pages** (popular songs, albums, singles, similar artists) and **album and playlist pages**.
+- **Start radio**, **Play similar**, **playlist radio** and autoplay when the queue runs out.
+- **Spotineil Wrapped**: minutes listened, top songs and top artists for this month, this year or all time, with a card you can share. Counted on your phone only.
+
+### 🎬 Music videos
+- Switch between **Song** and **Video** at the top of Now playing, or tap the cover.
+- The song keeps playing without a break, and the video follows it. Spotineil compares the two soundtracks on your phone to line them up, also when the video has an intro or extra scenes.
+- Tap the video for play/pause and **full screen**, which turns the screen sideways, with a timeline, previous/next, and fill or fit.
+- Uses the whole width of the screen and cuts off black bars that are part of the video.
+- Up to 1080p on Wi-Fi, 720p on mobile data and 480p with Data saver. On a slow connection or phone it switches to a smaller size by itself.
+- Played in Spotineil's own player (streamed from YouTube), so no YouTube ads or controls.
+
+### ⬇️ Downloads
+- **Download songs** (the Download button on Now playing, next to the heart, or the ⋮ menu of any song) to play without internet, also in other music players.
+- **File types**: as YouTube sends it (.opus or .m4a, best quality, no conversion), **MP3** or **M4A**, with the song and artist written in. Spotineil can ask every time.
+- **Download music videos** in **720p, 1080p, 2K or 4K** (whichever the video comes in) as **MKV** (original quality) or **MP4, MOV or AVI** (converted on the phone).
+- **Whole albums and playlists** into their own folder, numbered in order, with a playlist file.
+- Save to Music/Spotineil and Movies/Spotineil, or **any folder you pick**.
+- Several at once, with progress in the notification. Downloads continue after a lost connection, keep going when you leave the app, and check free space first.
+- **Downloads page**: show All, Music or Videos, watch saved videos, and **Mark all** to delete several at once.
+- **Lyrics downloads** as .lrc or .txt.
+
+### ▶️ Player
+- **9 cover styles** that move with the music: Still, Living, Vinyl, CD, Beat, 3D tilt, Ripples, **Cassette** and **Neon**. Touch and hold the cover to change it.
+- **Apple Music animated artwork** when an album has one.
+- Swipe the cover to skip, slide between songs, mini player and queue (reorder, remove, save as playlist).
+- **Car mode** (just the song and very large buttons), **sleep timer** that fades out, and an output picker (Bluetooth, wired, cast).
+- Controls on the **notification, lock screen and Bluetooth**, with a like button, and **Android Auto**.
+- Songs continue where you left them.
+
+### 🎤 Lyrics and karaoke
+- **Synced lyrics** that follow the song, line by line (from LRCLIB).
+- The line being sung **under the song name**, in the **notification and on the lock screen**.
+- **Translated lyrics** in your app language, shown under the original.
+- **Karaoke mode** with AI **vocals off**: the singer's voice is removed on your phone, without stopping the music.
+- Share a lyric line as a picture.
+
+### 🔊 Sound
+- **Crossfade** or **AutoMix** between songs, gapless within an album.
+- **Equalizer** with presets (Flat, Bass boost, Vocal, Rock, Pop, Treble) or your own 5 bands.
+- **Volume leveling** that brings quiet songs up, **skip silence**, and **podcast speed** (0.75× to 2×).
+
+### 📻 More free music, radio and podcasts
+- Independent artists on **Audius** and **Jamendo**, Creative Commons remixes on **ccMixter**, and live concerts and free albums from the **Internet Archive**.
+- **Thousands of live radio stations** (Radio Browser), with stations near you and your favourites.
+- **Podcasts** from the Apple Podcasts directory, with episodes from each show's own feed. Follow the shows you like.
+
+### 📚 Your library
+- **Liked Songs**, **your own playlists** (create, rename, reorder, delete) and **History** of every song you played, with a filter box.
+- Followed podcasts, saved stations, and the **music files on your phone** (which you can also delete from the app).
+- **Backup & restore**: save everything to a file and bring it back on any phone.
+- Your library is kept on your phone, not on a server.
+
+### 📱 Widgets
+- Six home-screen widgets: **Your playlists** (tap to shuffle), **Player** (2×2), **Now playing** (4×1), **Mini player** (2×1), **Quick actions** (4×1) and **Recently played** (4×2). Long-press your Home screen, tap Widgets and pick Spotineil.
+
+### 🎨 Look and language
+- Themes: System, Light, Dark, AMOLED black and **Soft glass**, with 8 accent colours.
+- English, Spanish and Tagalog, or Automatic (follows your phone).
+
+### 🛠️ Updates and help
+- **In-app updates**: Spotineil tells you when a new version is out and shows what changed. **What's new** appears after each update.
+- **Crash reports you control**: after a crash you can read the report and choose to send it as a GitHub issue. Nothing is sent by itself.
+- Share Spotineil, About, credits for every library and service, and Support the developer.
+
+### 🟢 Spotify (optional)
+- Connect your Spotify account to see your private playlists and Liked Songs, and save them to Your Library. Songs are played from YouTube Music, so Spotify Premium is not needed.
 
 ## What Spotineil does *not* do
 
