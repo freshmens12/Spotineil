@@ -3,6 +3,8 @@
 package com.spotineil.feature.discover.free
 
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -192,6 +194,10 @@ class YouTubePlayerViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val isBuffering: StateFlow<Boolean> = freePlayer.playback.map { it.isBuffering }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val isLoading: StateFlow<Boolean> = freePlayer.playback.map { it.isLoading }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val playback: StateFlow<com.spotineil.core.model.PlaybackState> = freePlayer.playback
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.spotineil.core.model.PlaybackState())
 
     val durationMs: StateFlow<Long> = freePlayer.playback.map { it.track?.durationMs ?: 0L }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
@@ -320,6 +326,8 @@ fun YouTubePlayerScreen(nav: FreeNavigation, viewModel: YouTubePlayerViewModel =
     val duration by viewModel.durationMs.collectAsStateWithLifecycle()
     val playing by viewModel.isPlaying.collectAsStateWithLifecycle()
     val buffering by viewModel.isBuffering.collectAsStateWithLifecycle()
+    val loading by viewModel.isLoading.collectAsStateWithLifecycle()
+    val playback by viewModel.playback.collectAsStateWithLifecycle()
     val video = state.current
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -384,7 +392,7 @@ fun YouTubePlayerScreen(nav: FreeNavigation, viewModel: YouTubePlayerViewModel =
             // Inside the scrolling area: a pinned cover would sit on top of the lyrics as they scroll by.
             ArtworkFrame(
                 video,
-                isPlaying = playing || buffering,
+                isPlaying = playing || buffering || loading,
                 index = state.index,
                 onNext = viewModel::next.takeIf { state.hasNext },
                 onPrevious = viewModel::previous.takeIf { state.hasPrevious || canRestart },
@@ -431,7 +439,11 @@ fun YouTubePlayerScreen(nav: FreeNavigation, viewModel: YouTubePlayerViewModel =
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 4.dp),
             )
 
-            SeekBar(position, duration.takeIf { it > 0 } ?: video?.durationMs ?: 0L, viewModel::seekTo)
+            SeekBar(
+                positionMs = position,
+                durationMs = duration.takeIf { it > 0 } ?: video?.durationMs ?: 0L,
+                onSeek = viewModel::seekTo,
+            )
 
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -446,12 +458,20 @@ fun YouTubePlayerScreen(nav: FreeNavigation, viewModel: YouTubePlayerViewModel =
                     modifier = Modifier.size(64.dp).testTag("yt_play_pause"),
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.onSurface),
                 ) {
-                    Icon(
-                        if (playing || buffering) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        stringResource(if (playing || buffering) R.string.yt_pause else R.string.free_play),
-                        Modifier.size(36.dp),
-                        tint = MaterialTheme.colorScheme.inverseOnSurface,
-                    )
+                    if (loading) {
+                        CircularProgressIndicator(
+                            color = MaterialTheme.colorScheme.inverseOnSurface,
+                            strokeWidth = 4.dp,
+                            modifier = Modifier.size(36.dp),
+                        )
+                    } else {
+                        Icon(
+                            if (playing || buffering) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            stringResource(if (playing || buffering) R.string.yt_pause else R.string.free_play),
+                            Modifier.size(36.dp),
+                            tint = MaterialTheme.colorScheme.inverseOnSurface,
+                        )
+                    }
                 }
                 IconButton(onClick = viewModel::next, enabled = state.hasNext, modifier = Modifier.size(56.dp)) {
                     Icon(Icons.Rounded.SkipNext, stringResource(R.string.yt_next), Modifier.size(36.dp))
@@ -555,24 +575,28 @@ private fun PlayerActionButton(
 }
 
 @Composable
-private fun SeekBar(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) {
+private fun SeekBar(
+    positionMs: Long,
+    durationMs: Long,
+    onSeek: (Long) -> Unit,
+) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     val fraction = dragging ?: if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Slider(
-            value = fraction,
-            onValueChange = { dragging = it },
-            onValueChangeFinished = {
-                dragging?.let { onSeek((it * durationMs).toLong()) }
-                dragging = null
-            },
-            enabled = durationMs > 0,
-            colors = SliderDefaults.colors(
-                thumbColor = MaterialTheme.colorScheme.onSurface,
-                activeTrackColor = MaterialTheme.colorScheme.onSurface,
-                inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f),
-            ),
-            modifier = Modifier.testTag("yt_seek"),
+                value = fraction,
+                onValueChange = { dragging = it },
+                onValueChangeFinished = {
+                    dragging?.let { onSeek((it * durationMs).toLong()) }
+                    dragging = null
+                },
+                enabled = durationMs > 0,
+                colors = SliderDefaults.colors(
+                    thumbColor = MaterialTheme.colorScheme.onSurface,
+                    activeTrackColor = MaterialTheme.colorScheme.onSurface,
+                    inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f),
+                ),
+                modifier = Modifier.testTag("yt_seek"),
         )
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
             Text(formatDuration((fraction * durationMs).toLong()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

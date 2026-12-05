@@ -102,6 +102,10 @@ data class UserSettings(
     val coverStyle: CoverStyle = CoverStyle.Living,
     /** Albums with motion artwork on Apple Music play it as the cover. */
     val animatedArtwork: Boolean = true,
+    /** Use Android 12+ system accent colors (Material You). */
+    val useSystemColors: Boolean = false,
+    /** Audio-reactive visualizer bars behind the cover art. */
+    val visualizerEnabled: Boolean = false,
     /** The line being sung shows in the media notification, on the lock screen and in pop-ups. */
     val lockScreenLyrics: Boolean = true,
     /**
@@ -132,6 +136,8 @@ data class DownloadSettings(
     val folderUri: String? = null,
     /** That folder's name, to show in Settings. */
     val folderName: String? = null,
+    /** Only download on Wi-Fi; paused on mobile data. */
+    val wifiOnly: Boolean = false,
     val video: VideoDownloadSettings = VideoDownloadSettings(),
 ) {
     companion object {

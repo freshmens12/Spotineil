@@ -37,6 +37,9 @@ class LocalEngine @Inject constructor(
 
     private val _state = MutableStateFlow<PlaybackState?>(null)
     val state: StateFlow<PlaybackState?> = _state.asStateFlow()
+    /** True while the player is loading a new track after next/previous/seek. */
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
     /** Mirrors the controller's item count; MediaController itself may only be touched on the main thread. */
     @Volatile private var mediaItemCount = 0
@@ -64,6 +67,7 @@ class LocalEngine @Inject constructor(
     }
 
     suspend fun play(items: List<PlayableMedia>, startIndex: Int, startPositionMs: Long = 0L) = withContext(Dispatchers.Main) {
+        _isLoading.value = true
         val c = controller()
         c.setMediaItems(items.map { it.toMediaItem() }, startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)), startPositionMs.coerceAtLeast(0L))
         c.prepare()
@@ -79,9 +83,18 @@ class LocalEngine @Inject constructor(
 
     /** Volume of the on-device player, 0..1 (used for the sleep timer fade-out). */
     suspend fun setVolume(volume: Float) = withContext(Dispatchers.Main) { controller?.volume = volume.coerceIn(0f, 1f); Unit }
-    suspend fun next() = withContext(Dispatchers.Main) { controller().seekToNext() }
-    suspend fun previous() = withContext(Dispatchers.Main) { controller().seekToPrevious() }
-    suspend fun seekTo(ms: Long) = withContext(Dispatchers.Main) { controller().seekTo(ms) }
+    suspend fun next() = withContext(Dispatchers.Main) {
+        _isLoading.value = true
+        controller().seekToNext()
+    }
+    suspend fun previous() = withContext(Dispatchers.Main) {
+        _isLoading.value = true
+        controller().seekToPrevious()
+    }
+    suspend fun seekTo(ms: Long) = withContext(Dispatchers.Main) {
+        _isLoading.value = true
+        controller().seekTo(ms)
+    }
     suspend fun toggleShuffle() = withContext(Dispatchers.Main) {
         val c = controller(); c.shuffleModeEnabled = !c.shuffleModeEnabled
     }
@@ -205,6 +218,7 @@ class LocalEngine @Inject constructor(
             ),
             isPlaying = player.isPlaying,
             isBuffering = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING,
+            isLoading = _isLoading.value && !player.isPlaying,
             positionMs = player.currentPosition,
             positionTimestamp = clock.now(),
             shuffle = player.shuffleModeEnabled,
@@ -215,6 +229,8 @@ class LocalEngine @Inject constructor(
             },
             deviceName = null,
         )
+        // Once the new track is actually playing, clear the loading flag.
+        if (player.isPlaying) _isLoading.value = false
     }
 }
 

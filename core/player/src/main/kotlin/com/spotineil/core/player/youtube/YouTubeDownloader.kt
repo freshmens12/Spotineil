@@ -102,6 +102,8 @@ class YouTubeDownloader @Inject constructor(
     private val jobs = ConcurrentHashMap<String, Job>()
     @Volatile private var maxParallel = 3
     @Volatile private var format = DownloadFormat.Automatic
+    /** Only download on Wi-Fi; paused on mobile data. */
+    @Volatile private var wifiOnly = false
     /** The folder picked in Settings (storage-access tree), or null for Music/Spotineil. */
     @Volatile private var folderUri: String? = null
     /** The folder picked for music videos, or null for Movies/Spotineil. */
@@ -130,6 +132,7 @@ class YouTubeDownloader @Inject constructor(
                 format = it.format
                 folderUri = it.folderUri
                 videoFolderUri = it.video.folderUri
+                wifiOnly = it.wifiOnly
                 schedule()
             }
         }
@@ -300,6 +303,7 @@ class YouTubeDownloader @Inject constructor(
     /** Starts waiting songs (oldest first) while there are free slots. */
     private fun schedule() {
         synchronized(lock) {
+            if (wifiOnly && !isWifi()) return // paused on mobile data
             val free = maxParallel - jobs.size
             if (free <= 0) return
             _tasks.value.filter { it.status == DownloadStatus.Queued && !jobs.containsKey(it.id) }
@@ -855,6 +859,15 @@ class YouTubeDownloader @Inject constructor(
             caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
+    /** True when the active network is Wi-Fi (not mobile data). */
+    private fun isWifi(): Boolean {
+        val cm = connectivity() ?: return false
+        val net = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+    }
+
     /** When the internet comes back, downloads that were waiting for it carry on. */
     private fun watchNetwork() {
         val cm = connectivity() ?: return
@@ -891,6 +904,25 @@ class YouTubeDownloader @Inject constructor(
         val text = if (videos > 0) R.plurals.yt_download_done_files else R.plurals.yt_download_done_many
         return if (count == 1) context.getString(R.string.yt_download_done, lastSaved, where)
         else context.resources.getQuantityString(text, count, count, where)
+    }
+
+    /** How much space saved downloads take on the device, grouped by folder. */
+    fun storageSummary(): com.spotineil.core.model.DownloadStorageSummary {
+        val done = _tasks.value.filter { it.status == DownloadStatus.Done && it.fileUri != null }
+        val breakdown = mutableMapOf<String, Long>()
+        var totalBytes = 0L
+        done.forEach { task ->
+            val size = task.fileUri?.let { uri -> runCatching { context.contentResolver.openFileDescriptor(Uri.parse(uri), "r")?.use { it.statSize } ?: 0L }.getOrDefault(0L) } ?: 0L
+            totalBytes += size
+            val folder = task.folder ?: "Other"
+            breakdown[folder] = breakdown.getOrDefault(folder, 0L) + size
+        }
+        return com.spotineil.core.model.DownloadStorageSummary(
+            totalBytes = totalBytes,
+            songsCount = done.count { it.video == null },
+            videosCount = done.count { it.video != null },
+            folderBreakdown = breakdown,
+        )
     }
 
     private fun canNotify(): Boolean =

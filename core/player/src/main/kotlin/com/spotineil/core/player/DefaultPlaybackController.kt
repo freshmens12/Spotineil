@@ -60,13 +60,14 @@ class DefaultPlaybackController @Inject constructor(
     override val state: StateFlow<PlaybackState> = combine(
         remote.state, connect.state, local.state, localActive,
     ) { r, c, l, isLocal ->
-        when {
+        val s = when {
             isLocal && l != null -> l
             r != null && r.track != null -> r
             c != null && c.track != null -> c
             l != null -> l
             else -> PlaybackState()
         }
+        s
     }.stateIn(scope, SharingStarted.Eagerly, PlaybackState())
 
     override val connection: StateFlow<RemoteConnectionState> = remote.connection

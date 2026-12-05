@@ -49,6 +49,8 @@ data class PlaybackState(
     val repeat: RepeatMode = RepeatMode.Off,
     val restrictions: PlaybackRestrictions = PlaybackRestrictions(),
     val isBuffering: Boolean = false,
+    /** True while the player is loading a new track after next/previous/seek so the UI can show a loading indicator. */
+    val isLoading: Boolean = false,
     val deviceName: String? = null,
 ) {
     fun estimatedPosition(now: Long): Long {

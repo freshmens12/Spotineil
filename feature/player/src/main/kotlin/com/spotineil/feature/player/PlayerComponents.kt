@@ -1,4 +1,9 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.spotineil.feature.player
+
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 
 import com.spotineil.core.designsystem.theme.LocalGlass
 import com.spotineil.core.designsystem.theme.glassPanel
@@ -46,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -158,12 +164,20 @@ fun MiniPlayer(
                 }
             }
             IconButton(onClick = actions.onTogglePlay, modifier = Modifier.testTag("mini_play_pause")) {
-                Icon(
-                    if (state.playback.isPlaying || state.playback.isBuffering) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    stringResource(if (state.playback.isPlaying || state.playback.isBuffering) R.string.player_pause else R.string.player_play),
-                    tint = Color.White,
-                    modifier = Modifier.size(32.dp),
-                )
+                if (state.playback.isLoading) {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        strokeWidth = 3.dp,
+                        modifier = Modifier.size(32.dp),
+                    )
+                } else {
+                    Icon(
+                        if (state.playback.isPlaying || state.playback.isBuffering) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        stringResource(if (state.playback.isPlaying || state.playback.isBuffering) R.string.player_pause else R.string.player_play),
+                        tint = Color.White,
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
             }
         }
         LinearProgressIndicator(
@@ -357,7 +371,7 @@ private fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
             modifier = Modifier.testTag("seek_bar"),
         )
         Row(Modifier.fillMaxWidth()) {
-            Text(formatDuration((fraction * duration).toLong()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(formatDuration(state.positionMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
             Text(formatDuration(duration), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -386,11 +400,19 @@ private fun Controls(state: PlayerUiState, actions: PlayerActions) {
             shape = CircleShape,
             colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface),
         ) {
-            Icon(
-                if (state.playback.isPlaying || state.playback.isBuffering) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                stringResource(if (state.playback.isPlaying || state.playback.isBuffering) R.string.player_pause else R.string.player_play),
-                Modifier.size(40.dp),
-            )
+            if (state.playback.isLoading) {
+                CircularProgressIndicator(
+                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                    strokeWidth = 4.dp,
+                    modifier = Modifier.size(40.dp),
+                )
+            } else {
+                Icon(
+                    if (state.playback.isPlaying || state.playback.isBuffering) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    stringResource(if (state.playback.isPlaying || state.playback.isBuffering) R.string.player_pause else R.string.player_play),
+                    Modifier.size(40.dp),
+                )
+            }
         }
         IconButton(onClick = actions.onNext, enabled = r.canSkipNext, modifier = Modifier.size(56.dp).testTag("next_button")) {
             Icon(Icons.Rounded.SkipNext, stringResource(R.string.player_next), Modifier.size(40.dp))

@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settings: SettingsRepository,
+    private val downloader: com.spotineil.core.player.youtube.YouTubeDownloader,
     private val spotifyWeb: SpotifyWebAuth,
     private val backup: com.spotineil.core.data.repository.BackupRepository,
     private val auth: AuthRepository,
@@ -77,6 +78,10 @@ class SettingsViewModel @Inject constructor(
     fun setAudio(audio: com.spotineil.core.model.AudioSettings) = viewModelScope.launch { settings.setAudio(audio) }
     fun setAnimatedArtwork(enabled: Boolean) = viewModelScope.launch { settings.setAnimatedArtwork(enabled) }
 
+    fun setUseSystemColors(enabled: Boolean) = viewModelScope.launch { settings.setUseSystemColors(enabled) }
+
+    fun setVisualizerEnabled(enabled: Boolean) = viewModelScope.launch { settings.setVisualizerEnabled(enabled) }
+
     fun setLockScreenLyrics(enabled: Boolean) = viewModelScope.launch { settings.setLockScreenLyrics(enabled) }
 
     /** A folder picked for downloads ([tree] from the folder picker), or null for Music/Spotineil. */
@@ -110,6 +115,21 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setDownloads(downloads: com.spotineil.core.model.DownloadSettings) = viewModelScope.launch { settings.setDownloads(downloads) }
+
+    /** Wi-Fi only downloads on/off. */
+    fun setDownloadsWifiOnly(enabled: Boolean) = viewModelScope.launch { settings.setDownloadsWifiOnly(enabled) }
+
+    /** Total size of finished downloads on the device, grouped by folder. */
+    fun storageSummary(): com.spotineil.core.model.DownloadStorageSummary = downloader.storageSummary()
+
+    /** Full list of downloads (newest first). */
+    val downloads: StateFlow<List<com.spotineil.core.model.DownloadTask>> = downloader.tasks
+
+    /** Removes a download (and its file). */
+    fun removeDownload(id: String) = downloader.remove(id)
+
+    /** Clears all finished downloads from the list (files stay). */
+    fun clearFinishedDownloads() = downloader.clearFinished()
 
     @OptIn(ExperimentalCoilApi::class)
     fun clearCache() = viewModelScope.launch {

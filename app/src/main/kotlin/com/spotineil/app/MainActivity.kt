@@ -98,6 +98,7 @@ class MainActivity : AppCompatActivity() {
                 themeMode = ready?.settings?.themeMode ?: com.spotineil.core.model.ThemeMode.Dark,
                 accent = ready?.settings?.accent ?: com.spotineil.core.model.AccentColor.Green,
                 dataSaver = ready?.settings?.dataSaver ?: false,
+                useSystemColors = ready?.settings?.useSystemColors ?: false,
             ) {
                 // Root Surface gives every screen (incl. login, outside any Scaffold) the theme's
                 // background and onBackground content color.
@@ -108,6 +109,7 @@ class MainActivity : AppCompatActivity() {
                             com.spotineil.core.ui.LocalCoverStyle provides ready.settings.coverStyle,
                             com.spotineil.core.ui.LocalMusicVideos provides true,
                             com.spotineil.core.ui.LocalAnimatedArtwork provides (ready.settings.animatedArtwork && !ready.settings.dataSaver),
+                            com.spotineil.core.ui.LocalVisualizerEnabled provides ready.settings.visualizerEnabled,
                         ) {
                             SpotineilApp(isLoggedIn = ready.isLoggedIn, guestMode = ready.settings.guestMode, mainViewModel = viewModel)
                         }

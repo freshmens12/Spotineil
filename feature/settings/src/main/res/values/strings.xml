@@ -9,6 +9,10 @@
     <string name="settings_theme_amoled">AMOLED black</string>
     <string name="settings_theme_glass">Soft glass</string>
     <string name="settings_accent">Accent color</string>
+    <string name="settings_use_system_colors">Use system colors</string>
+    <string name="settings_use_system_colors_desc">Match your phone\'s wallpaper colors (Android 12+)</string>
+    <string name="settings_cover_visualizer">Cover visualizer</string>
+    <string name="settings_cover_visualizer_desc">Audio-reactive bars behind the cover while a song plays</string>
     <string name="settings_data">Data &amp; storage</string>
     <string name="settings_data_saver">Data saver</string>
     <string name="settings_data_saver_desc">Load smaller images to use less data.</string>
@@ -93,7 +97,16 @@
     <string name="settings_download_folder_default">Music/Spotineil (default)</string>
     <string name="settings_download_folder_change">Change</string>
     <string name="settings_download_folder_reset">Default</string>
+    <string name="settings_downloads_storage">Downloads storage</string>
+    <string name="settings_storage_total">Total size</string>
+    <string name="settings_storage_breakdown">%1$d songs, %2$d videos</string>
+    <string name="settings_storage_clear_finished">Clear finished downloads</string>
+    <string name="settings_storage_folders">Folders</string>
+    <string name="settings_storage_files">Files</string>
+    <string name="settings_storage_delete">Delete</string>
     <string name="settings_download_folder_unavailable">This phone has no folder picker</string>
+    <string name="settings_download_wifi_only">Wi-Fi only downloads</string>
+    <string name="settings_download_wifi_only_desc">Pause downloads while on mobile data</string>
     <string name="settings_lock_screen_lyrics">Lyrics on the lock screen</string>
     <string name="settings_lock_screen_lyrics_desc">While a song plays, the line being sung shows in the notification, on the lock screen and in pop-ups like Dynamic Island, in place of the artist name (which moves next to the song name). Car screens show it too.</string>
     <string name="settings_video_downloads">Video downloads</string>

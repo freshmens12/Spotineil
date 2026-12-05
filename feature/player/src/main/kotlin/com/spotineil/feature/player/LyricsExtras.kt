@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -82,6 +83,7 @@ fun KaraokeScreen(
     artist: String,
     imageUrl: String?,
     isPlaying: Boolean,
+    isLoading: Boolean = false,
     onTogglePlay: () -> Unit,
     onClose: () -> Unit,
     voiceRemoval: VoiceRemoval = VoiceRemoval.Off,
@@ -187,11 +189,19 @@ fun KaraokeScreen(
             }
             Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) {
                 IconButton(onClick = onTogglePlay) {
-                    Icon(
-                        if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
-                        tint = Color.White,
-                    )
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 3.dp,
+                            modifier = Modifier.size(32.dp),
+                        )
+                    } else {
+                        Icon(
+                            if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
+                            tint = Color.White,
+                        )
+                    }
                 }
             }
         }
@@ -292,6 +302,7 @@ fun CarModeScreen(
     artist: String,
     imageUrl: String?,
     isPlaying: Boolean,
+    isLoading: Boolean = false,
     isLiked: Boolean?,
     onPrevious: () -> Unit,
     onTogglePlay: () -> Unit,
@@ -315,7 +326,7 @@ fun CarModeScreen(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 CarButton(Icons.Rounded.SkipPrevious, stringResource(R.string.player_previous), onPrevious)
-                CarButton(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, stringResource(if (isPlaying) R.string.player_pause else R.string.player_play), onTogglePlay, big = true)
+                CarButton(if (isLoading) Icons.Rounded.Pause else if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, stringResource(if (isPlaying || isLoading) R.string.player_pause else R.string.player_play), onTogglePlay, big = true)
                 CarButton(Icons.Rounded.SkipNext, stringResource(R.string.player_next), onNext)
             }
             if (isLiked != null) {

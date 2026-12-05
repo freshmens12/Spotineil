@@ -80,3 +80,11 @@ enum class DownloadStatus {
     Done,
     Failed,
 }
+
+/** Summary of download storage usage on the device. */
+data class DownloadStorageSummary(
+    val totalBytes: Long = 0L,
+    val songsCount: Int = 0,
+    val videosCount: Int = 0,
+    val folderBreakdown: Map<String, Long> = emptyMap(),
+)

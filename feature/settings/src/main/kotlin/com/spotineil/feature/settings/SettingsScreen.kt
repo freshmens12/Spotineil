@@ -34,6 +34,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.text.format.Formatter
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.rounded.Favorite
@@ -89,11 +90,12 @@ fun NavGraphBuilder.settingsScreens(
     onSpotifyLibrary: () -> Unit,
 ) {
     composable<SettingsRoute> {
-        SettingsRoute(onBack = { navController.popBackStack() }, onAbout = { navController.navigate(AboutRoute) }, onEqualizer = { navController.navigate(EqualizerRoute) }, onSpotifyConnect = onSpotifyConnect, onSpotifyLibrary = onSpotifyLibrary, onMessage = onMessage)
+        SettingsRoute(onBack = { navController.popBackStack() }, onAbout = { navController.navigate(AboutRoute) }, onEqualizer = { navController.navigate(EqualizerRoute) }, onStorage = { navController.navigate(DownloadsStorageRoute) }, onSpotifyConnect = onSpotifyConnect, onSpotifyLibrary = onSpotifyLibrary, onMessage = onMessage)
     }
     composable<LicensesRoute> { LicensesScreen(onBack = { navController.popBackStack() }) }
     composable<AboutRoute> { AboutScreen(onBack = { navController.popBackStack() }, onLicenses = { navController.navigate(LicensesRoute) }) }
     composable<EqualizerRoute> { EqualizerScreen(onBack = { navController.popBackStack() }) }
+    composable<DownloadsStorageRoute> { DownloadsStorageScreen(onBack = { navController.popBackStack() }) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -102,6 +104,7 @@ fun SettingsRoute(
     onBack: () -> Unit,
     onAbout: () -> Unit,
     onEqualizer: () -> Unit,
+    onStorage: () -> Unit,
     onSpotifyConnect: () -> Unit,
     onSpotifyLibrary: () -> Unit,
     onMessage: (String) -> Unit,
@@ -111,6 +114,7 @@ fun SettingsRoute(
     val loggedIn by viewModel.isLoggedIn.collectAsStateWithLifecycle()
     val spotifyConnected by viewModel.spotifyConnected.collectAsStateWithLifecycle()
     val spotifyName by viewModel.spotifyName.collectAsStateWithLifecycle()
+    val summary = viewModel.storageSummary()
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     val clearedMsg = stringResource(R.string.settings_cache_cleared)
     val context = LocalContext.current
@@ -152,7 +156,7 @@ fun SettingsRoute(
                             else stringResource(R.string.settings_spotify_desc),
                         )
                     },
-                    leadingContent = { Icon(Icons.Rounded.LibraryMusic, null) },
+                    leadingContent = { Icon(Icons.Rounded.LibraryMusic, contentDescription = stringResource(R.string.settings_spotify)) },
                     modifier = Modifier.clickable { if (spotifyConnected) dialog = "spotify" else onSpotifyConnect() },
                 )
             }
@@ -188,10 +192,26 @@ fun SettingsRoute(
 
             item {
                 ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_use_system_colors)) },
+                    supportingContent = { Text(stringResource(R.string.settings_use_system_colors_desc)) },
+                    trailingContent = { Switch(settings.useSystemColors, viewModel::setUseSystemColors) },
+                    modifier = Modifier.clickable { viewModel.setUseSystemColors(!settings.useSystemColors) }.testTag("settings_use_system_colors"),
+                )
+            }
+            item {
+                ListItem(
                     headlineContent = { Text(stringResource(com.spotineil.core.ui.R.string.ui_cover_style)) },
                     supportingContent = { Text(stringResource(settings.coverStyle.descriptionRes())) },
                     trailingContent = { Text(stringResource(settings.coverStyle.labelRes()), color = MaterialTheme.colorScheme.primary) },
                     modifier = Modifier.clickable { dialog = "cover" }.testTag("settings_cover_style"),
+                )
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_cover_visualizer)) },
+                    supportingContent = { Text(stringResource(R.string.settings_cover_visualizer_desc)) },
+                    trailingContent = { Switch(settings.visualizerEnabled, viewModel::setVisualizerEnabled) },
+                    modifier = Modifier.clickable { viewModel.setVisualizerEnabled(!settings.visualizerEnabled) }.testTag("settings_cover_visualizer"),
                 )
             }
             item {
@@ -260,6 +280,14 @@ fun SettingsRoute(
             item { Header(stringResource(R.string.settings_downloads)) }
             item {
                 ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_downloads_storage)) },
+                    supportingContent = { Text(stringResource(R.string.settings_storage_total) + ": " + Formatter.formatShortFileSize(context, summary.totalBytes)) },
+                    trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                    modifier = Modifier.clickable(onClick = onStorage),
+                )
+            }
+            item {
+                ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_download_format)) },
                     supportingContent = { Text(stringResource(com.spotineil.core.ui.songFormatHint(settings.downloads.format))) },
                     trailingContent = {
@@ -301,6 +329,15 @@ fun SettingsRoute(
                             }
                         }
                         .testTag("settings_download_folder"),
+                )
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_download_wifi_only)) },
+                    supportingContent = { Text(stringResource(R.string.settings_download_wifi_only_desc)) },
+                    trailingContent = {
+                        Switch(settings.downloads.wifiOnly, { viewModel.setDownloadsWifiOnly(it) }, Modifier.testTag("settings_download_wifi_only"))
+                    },
                 )
             }
             item {
@@ -590,7 +627,7 @@ private fun TransitionMode.description() = when (this) {
 }
 
 @Composable
-private fun Header(text: String) {
+internal fun Header(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.titleSmall,

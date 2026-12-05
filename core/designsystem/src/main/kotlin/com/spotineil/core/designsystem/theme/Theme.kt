@@ -1,8 +1,11 @@
 package com.spotineil.core.designsystem.theme
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +25,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.spotineil.core.model.AccentColor
@@ -215,13 +219,20 @@ fun SpotineilTheme(
     themeMode: ThemeMode = ThemeMode.Dark,
     accent: AccentColor = AccentColor.Green,
     dataSaver: Boolean = false,
+    useSystemColors: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val accentColor = Color(accent.argb)
     val glass = themeMode == ThemeMode.Glass
     val dark = isAppInDarkTheme(themeMode)
+    val context = LocalContext.current
+    val dynamic = useSystemColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val scheme = when {
+        // A plain colour scheme (the accent-based one, or the system's) is the same for every theme
+        // except Soft glass, which needs its translucent surfaces whatever the theme is.
         glass -> glassScheme(accentColor)
+        dynamic && dark -> dynamicDarkColorScheme(context)
+        dynamic -> dynamicLightColorScheme(context)
         dark -> darkScheme(accentColor, amoled = themeMode == ThemeMode.Amoled)
         else -> lightScheme(accentColor)
     }

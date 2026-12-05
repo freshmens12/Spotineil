@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +66,9 @@ import kotlin.math.sin
 /** Settings → Appearance → Cover style. Provided by the app. */
 val LocalCoverStyle = staticCompositionLocalOf { CoverStyle.Living }
 
+/** Whether the cover visualizer is enabled. */
+val LocalVisualizerEnabled = staticCompositionLocalOf { false }
+
 /** True when the phone's "Remove animations" is on: covers then stay still. */
 @Composable
 internal fun rememberReducedMotion(): Boolean {
@@ -89,6 +94,8 @@ fun LivingCover(
     style: CoverStyle = LocalCoverStyle.current,
     /** Apple Music motion artwork for this song (see [rememberMotionArtwork]), played over the picture. */
     motionUrl: String? = null,
+    /** Show audio-reactive bars behind the cover. */
+    visualizer: Boolean = LocalVisualizerEnabled.current,
 ) {
     val reducedMotion = rememberReducedMotion()
     if (style == CoverStyle.Still || reducedMotion) {
@@ -106,16 +113,21 @@ fun LivingCover(
             else -> 0f
         },
     )
-    when (style) {
-        CoverStyle.Vinyl -> VinylCover(art, isPlaying, motion, glow, modifier)
-        CoverStyle.Disc -> DiscCover(art, motion, glow, modifier)
-        CoverStyle.Beat -> BeatCover(art, motion, glow, modifier, shape)
-        CoverStyle.Tilt -> TiltCover(art, motion, modifier, shape)
-        CoverStyle.Ripples -> RippleCover(art, motion, glow, modifier, shape)
-        // A moving cover would be stretched on the wide label: the picture only.
-        CoverStyle.Cassette -> CassetteCover({ m, s -> CoverArt(imageUrl, contentDescription, m, s, null, isPlaying) }, motion, glow, modifier)
-        CoverStyle.Neon -> NeonCover(art, motion, glow, modifier, shape)
-        CoverStyle.Living, CoverStyle.Still -> DriftCover(art, motion, glow, modifier, shape)
+    Box(modifier) {
+        when (style) {
+            CoverStyle.Vinyl -> VinylCover(art, isPlaying, motion, glow, modifier)
+            CoverStyle.Disc -> DiscCover(art, motion, glow, modifier)
+            CoverStyle.Beat -> BeatCover(art, motion, glow, modifier, shape)
+            CoverStyle.Tilt -> TiltCover(art, motion, modifier, shape)
+            CoverStyle.Ripples -> RippleCover(art, motion, glow, modifier, shape)
+            // A moving cover would be stretched on the wide label: the picture only.
+            CoverStyle.Cassette -> CassetteCover({ m, s -> CoverArt(imageUrl, contentDescription, m, s, null, isPlaying) }, motion, glow, modifier)
+            CoverStyle.Neon -> NeonCover(art, motion, glow, modifier, shape)
+            CoverStyle.Living, CoverStyle.Still -> DriftCover(art, motion, glow, modifier, shape)
+        }
+        if (visualizer && isPlaying) {
+            CoverVisualizer(glow, motion.pulse)
+        }
     }
 }
 
@@ -681,3 +693,35 @@ private const val ARM_ON_RECORD = 14f
 private const val ARM_AT_REST = -8f
 private const val RING_SECONDS = 1.6f
 private const val CASSETTE_RATIO = 1.56f
+
+/** Audio-reactive bars behind the cover, pulsing with how loud the music is. */
+@Composable
+private fun CoverVisualizer(glow: Color, pulse: Float) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Canvas(Modifier.fillMaxWidth().height(40.dp)) {
+            val barCount = 12
+            val width = size.width
+            val barWidth = width / barCount * 0.5f
+            val space = width / barCount * 0.5f
+            val height = size.height
+            val baseColor = if (glow.alpha == 0f) Color.White.copy(alpha = 0.6f) else glow.copy(alpha = 0.7f)
+            for (i in 0 until barCount) {
+                val level = AudioLevel.at(System.nanoTime() + i * 40_000_000L)
+                val barHeight = (0.2f + 0.8f * level * (0.7f + 0.3f * pulse)).coerceIn(0.1f, 1f) * height
+                val x = i * (barWidth + space)
+                drawRoundRect(
+                    color = baseColor,
+                    topLeft = Offset(x, height - barHeight),
+                    size = Size(barWidth, barHeight),
+                    cornerRadius = CornerRadius(barWidth / 2),
+                    alpha = 0.35f + 0.4f * level,
+                )
+            }
+        }
+    }
+}
