@@ -19,7 +19,7 @@ there is no Spotineil server and no analytics.
 | GitHub | [`freshmens12/Spotineil`](https://github.com/freshmens12/Spotineil) — public, GPL-3.0 |
 | Default branch | `main` |
 | Owner / sole contributor | `freshmens12 <204819485+freshmens12@users.noreply.github.com>` |
-| Current version | **1.21.2** (versionCode 26) |
+| Current version | **1.21.3** (versionCode 27) |
 | Package | `com.spotineil.app` (debug: `com.spotineil.app.debug`) |
 | Languages | English, Spanish (`es`), Filipino/Tagalog (`fil`) |
 
@@ -119,12 +119,15 @@ named arguments.
 ### Release build (~13 min)
 
 ```bash
-./gradlew :app:assembleRelease -PappVersionName=1.21.2 -PappVersionCode=26
+./gradlew :app:assembleRelease -PappVersionName=1.21.3 -PappVersionCode=27
 ./gradlew --stop
 ```
 
 `-PappVersionName` / `-PappVersionCode` override the defaults in `app/build.gradle.kts`; they are
 also how you build a deliberately *older* debug APK to make the in-app Update dialog appear.
+
+**Under PowerShell, quote each one** — `"-PappVersionName=1.21.3"` — or PowerShell splits the
+argument at the `=` and Gradle fails with `Task '.21.3' not found`.
 
 ### Verify the signature before publishing
 
@@ -312,7 +315,7 @@ into the library; the songs themselves play from YouTube Music, so Premium is no
 
 | Version | Date | Highlights |
 |---|---|---|
-| **1.21.2** | 2026-12-05 | Wrapped as an eight-card story, Downloads storage with real deletion, Wi-Fi-only downloads, cover visualizer, wallpaper colours; fixed the play button spinner that never stopped, the doubled cover transition, deletions that freed nothing, downloads that never resumed on Wi-Fi, Settings stutter, the seek-bar time while dragging, car mode's false "Pause" |
+| **1.21.3** | 2026-12-05 | Wrapped as an eight-card story, Downloads storage with real deletion, Wi-Fi-only downloads, cover visualizer, wallpaper colours; fixed the play button spinner that never stopped, the doubled cover transition, deletions that freed nothing, downloads that never resumed on Wi-Fi, Settings stutter, the seek-bar time while dragging, car mode's false "Pause" |
 | 1.21.1 | 2026-12-02 | Download next to the heart, redesigned Update / What's new, Cassette and Neon covers, full-screen rotation fix |
 | 1.21.0 | 2026-12-01 | Music videos on Now playing with full screen, video downloads to 4K, much faster search, search crash fix |
 | 1.20.0 | — | Lock-screen and notification lyrics, the sung line on Now playing |
@@ -393,13 +396,17 @@ adb shell run-as com.spotineil.app.debug cp /data/local/tmp/whats_new.xml \
 
 ### Releasing
 
-1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`.
-2. Write the `CHANGELOG.md` entry first — the release notes are generated from it.
-3. Commit, push (after go).
-4. `./gradlew :app:assembleRelease -PappVersionName=<v> -PappVersionCode=<n>` then `./gradlew --stop`.
-5. Verify the certificate SHA-256 (§3).
-6. `scripts/publish-release.sh <v> <apk> "$NOTES"`.
-7. Download the published asset, compare SHA-256, and save the mapping file to
+1. **Check GitHub first** — `gh release list`, or the releases API. A version may already be
+   published from an earlier commit (v1.21.2 was, from a commit that never bumped the version,
+   so its APK reported 1.21.1). Never reuse a tag that exists: pick the next number instead.
+   Replacing a published asset or moving a tag needs the owner's explicit OK.
+2. Bump `versionCode` and `versionName` in `app/build.gradle.kts`.
+3. Write the `CHANGELOG.md` entry first — the release notes are generated from it.
+4. Commit, push (after go).
+5. `./gradlew :app:assembleRelease "-PappVersionName=<v>" "-PappVersionCode=<n>"` then `./gradlew --stop`.
+6. Verify the certificate SHA-256 (§3).
+7. `scripts/publish-release.sh <v> <apk> "$NOTES"`.
+8. Download the published asset, compare SHA-256, and save the mapping file to
    `Documents\Spotineil-mappings\`.
 
 ---

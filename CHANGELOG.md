@@ -4,7 +4,10 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [1.21.2] - 2026-12-05
+## [1.21.3] - 2026-12-05
+
+Everything below was written for 1.21.2. That version number was already taken by a release
+published from an earlier commit, so these changes ship as 1.21.3.
 
 ### Added
 - **Spotineil Wrapped plays like a story**: the page opens on a card with your minutes and a **Play your Wrapped** button. The story then fills the screen with eight cards that move on by themselves: your minutes counting up from zero, how many different songs you played, your number one song with its cover, your top five songs appearing one after another, your top artist in a large circle, your top five artists, and a last card to share from. Tap the right side for the next card, the left side to go back, pause with the button at the top, or watch it again at the end. Each card has its own colours with two lights drifting behind it, and the text slides as you swipe. The picture you share is now a tall story card with your top five songs and artists on it.
