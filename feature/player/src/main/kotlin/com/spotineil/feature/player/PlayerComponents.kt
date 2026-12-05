@@ -4,7 +4,6 @@ package com.spotineil.feature.player
 
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
-
 import com.spotineil.core.designsystem.theme.LocalGlass
 import com.spotineil.core.designsystem.theme.glassPanel
 import com.spotineil.core.designsystem.theme.opaqueBackground
@@ -71,7 +70,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,6 +79,7 @@ import com.spotineil.core.designsystem.component.formatDuration
 import com.spotineil.core.designsystem.component.rememberDominantColor
 import com.spotineil.core.model.RepeatMode
 import com.spotineil.core.ui.FreeTierNotice
+
 
 data class PlayerActions(
     val onTogglePlay: () -> Unit = {},
@@ -371,7 +370,9 @@ private fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
             modifier = Modifier.testTag("seek_bar"),
         )
         Row(Modifier.fillMaxWidth()) {
-            Text(formatDuration(state.positionMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // While dragging, show the time the finger is on, not where playback still is.
+            val elapsed = dragging?.let { (it * duration).toLong() } ?: state.positionMs
+            Text(formatDuration(elapsed), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
             Text(formatDuration(duration), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

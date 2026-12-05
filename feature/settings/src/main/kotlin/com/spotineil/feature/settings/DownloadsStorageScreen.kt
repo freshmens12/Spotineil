@@ -38,6 +38,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spotineil.core.designsystem.theme.LocalBottomContentPadding
 import com.spotineil.core.model.DownloadStatus
 import kotlinx.serialization.Serializable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.spotineil.core.model.DownloadTask
 
 @Serializable data object DownloadsStorageRoute
 
@@ -49,8 +56,11 @@ fun DownloadsStorageScreen(
 ) {
     val context = LocalContext.current
     val tasks by viewModel.downloads.collectAsStateWithLifecycle()
-    val summary = viewModel.storageSummary()
+    val summary by viewModel.storageSummary.collectAsStateWithLifecycle()
     val doneTasks = tasks.filter { it.status == DownloadStatus.Done }
+    // Deleting music cannot be undone, so it is always confirmed first. null = nothing pending,
+    // a task = that one song, Unit = every finished download.
+    var confirm by remember { mutableStateOf<Any?>(null) }
 
     Scaffold(
         topBar = {
@@ -81,7 +91,11 @@ fun DownloadsStorageScreen(
                     )
                     if (doneTasks.isNotEmpty()) {
                         Spacer(Modifier.height(16.dp))
-                        Button(onClick = viewModel::clearFinishedDownloads, modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = { confirm = Unit }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.settings_storage_delete_all))
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = viewModel::clearFinishedDownloads, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.settings_storage_clear_finished))
                         }
                     }
@@ -102,7 +116,7 @@ fun DownloadsStorageScreen(
                         headlineContent = { Text(task.title, maxLines = 1) },
                         supportingContent = { Text(task.artist, maxLines = 1) },
                         trailingContent = {
-                            IconButton(onClick = { viewModel.removeDownload(task.id) }) {
+                            IconButton(onClick = { confirm = task }) {
                                 Icon(Icons.Rounded.Delete, stringResource(R.string.settings_storage_delete))
                             }
                         },
@@ -110,5 +124,34 @@ fun DownloadsStorageScreen(
                 }
             }
         }
+    }
+
+    val pending = confirm
+    if (pending != null) {
+        val one = pending as? DownloadTask
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(stringResource(R.string.settings_storage_delete_title)) },
+            text = {
+                Text(
+                    if (one != null) {
+                        stringResource(R.string.settings_storage_delete_one, one.title)
+                    } else {
+                        stringResource(R.string.settings_storage_delete_many, doneTasks.size)
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (one != null) viewModel.deleteDownloadFile(one.id) else viewModel.deleteFinishedDownloadFiles()
+                    confirm = null
+                }) {
+                    Text(stringResource(R.string.settings_storage_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.settings_storage_cancel)) }
+            },
+        )
     }
 }

@@ -1,12 +1,32 @@
-## [1.21.2] - 2026-12-04
-- Fixed pause button showing loading spinner while buffering.
-- Fixed search failures on mobile data by improving timeout handling.
-
 # Changelog
 
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
+
+## [1.21.2] - 2026-12-05
+
+### Added
+- **Spotineil Wrapped plays like a story**: the page opens on a card with your minutes and a **Play your Wrapped** button. The story then fills the screen with eight cards that move on by themselves: your minutes counting up from zero, how many different songs you played, your number one song with its cover, your top five songs appearing one after another, your top artist in a large circle, your top five artists, and a last card to share from. Tap the right side for the next card, the left side to go back, pause with the button at the top, or watch it again at the end. Each card has its own colours with two lights drifting behind it, and the text slides as you swipe. The picture you share is now a tall story card with your top five songs and artists on it.
+- **Downloads storage**: Settings → Downloads storage shows how much space your saved music and videos take, split by folder, and lists every file. **Delete all downloaded files** really removes them from the phone, and the trash icon next to a song deletes that one. Both ask first, because deleting music cannot be undone. **Clear finished downloads** only clears the list and leaves the files where they are.
+- **Wi-Fi only downloads**: Settings → Downloads can keep downloads off mobile data. Songs waiting for Wi-Fi say so in the list, they start on their own once you are back on Wi-Fi, and a download already running stops when you leave Wi-Fi instead of quietly using your data.
+- **Visualizer on the cover**: Settings → Cover visualizer puts bars behind the artwork that move with how loud the music is.
+- **System colours**: Settings can take its colours from your wallpaper (Android 12 and newer, where the row only appears).
+
+### Changed
+- **The loading circle on the play button is reliable**: it shows while a song or music video is really being loaded, after skipping or seeking, whether the music is playing or paused, and goes away as soon as the song is ready. Car mode shows the same circle instead of a Pause button.
+- **Settings opens without stuttering**: the size of your downloads is now measured in the background rather than while the screen is being drawn, so toggling a switch no longer reads every saved file.
+
+### Fixed
+- **The play button could stay a spinning circle for good**: pausing a song and then seeking or skipping left the circle turning forever, in Now playing, the mini player, karaoke and the YouTube player, so there was no way to press play. A song that failed to load did the same.
+- **The cover jumped when the song changed**: the sliding and fading of the artwork was applied twice, so it slid about twice as far and faded twice as fast. All cover styles are affected except Still.
+- **Deleting a download freed no space**: the file stayed on the phone while the total size dropped, so the screen said space had been freed that had not been.
+- **Downloads waiting for Wi-Fi never started**: they stayed in the list doing nothing until the app was restarted, even after joining Wi-Fi.
+- **The timeline hid where you were going**: while dragging on Now playing the elapsed time kept showing the old position instead of the time under your finger.
+- **Car mode said "Pause" while loading**: the big button showed a Pause icon when nothing was playing yet.
+- **The visualizer's bars**: the right-hand bars never moved, and the bars were drawn over the artwork instead of behind it. They also showed up in all eight pictures in the cover style picker.
+- **"Use system colours" did nothing on Android 10 and 11**: the switch was there although those versions have no wallpaper colours.
+- Fixed the pause button showing a loading circle while buffering, and search failing on mobile data (timeouts are handled better).
 
 ## [1.21.1] - 2026-12-02
 

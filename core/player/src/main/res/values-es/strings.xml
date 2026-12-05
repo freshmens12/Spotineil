@@ -24,4 +24,5 @@
     <string name="yt_converting">Convirtiendo… %1$d%%</string>
     <string name="yt_saving">Guardando…</string>
     <plurals name="yt_download_done_files"><item quantity="one">%1$d archivo guardado en %2$s</item><item quantity="many">%1$d archivos guardados en %2$s</item><item quantity="other">%1$d archivos guardados en %2$s</item></plurals>
+    <string name="yt_storage_other_folder">Otros</string>
 </resources>

@@ -271,6 +271,44 @@ class YouTubeDownloader @Inject constructor(
         update { list -> list.filterNot { it.status == DownloadStatus.Done && include(it) } }
     }
 
+    /**
+     * Deletes the saved file of [id] from the phone and takes it off the list. False when Android
+     * would not delete the file (it is then left on the list, so the screen stays honest).
+     */
+    suspend fun deleteSaved(id: String): Boolean = withContext(Dispatchers.IO) {
+        val uri = find(id)?.fileUri
+        val deleted = uri == null || deleteFile(Uri.parse(uri))
+        if (deleted) remove(id)
+        deleted
+    }
+
+    /** Deletes every saved file (of those [include] says) and clears them off the list. */
+    suspend fun deleteFinished(include: (DownloadTask) -> Boolean = { true }): Int = withContext(Dispatchers.IO) {
+        val done = _tasks.value.filter { it.status == DownloadStatus.Done && include(it) }
+        val gone = done.filter { task -> task.fileUri?.let { deleteFile(Uri.parse(it)) } ?: true }
+        val goneIds = gone.map { it.id }.toSet()
+        update { list -> list.filterNot { it.id in goneIds } }
+        gone.forEach { deleteParts(it.id) }
+        gone.size
+    }
+
+    private fun deleteFile(uri: Uri): Boolean = try {
+        if (DocumentsContract.isDocumentUri(context, uri)) {
+            DocumentsContract.deleteDocument(context.contentResolver, uri)
+        } else {
+            context.contentResolver.delete(uri, null, null) > 0
+        }
+    } catch (_: Exception) {
+        // It may have failed only because the file was already gone.
+        !fileExists(uri)
+    }
+
+    private fun fileExists(uri: Uri): Boolean = try {
+        context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
+    } catch (_: Exception) {
+        false
+    }
+
     // ------------------------------------------------------------------------------- the queue
 
     private fun find(id: String) = _tasks.value.firstOrNull { it.id == id }
@@ -302,8 +340,13 @@ class YouTubeDownloader @Inject constructor(
 
     /** Starts waiting songs (oldest first) while there are free slots. */
     private fun schedule() {
+        if (wifiOnly && !isWifi()) {
+            // Say so on the task instead of leaving it at "Queued" with no reason, so the UI
+            // explains the wait and the network callback knows what to resume.
+            holdForWifi()
+            return
+        }
         synchronized(lock) {
-            if (wifiOnly && !isWifi()) return // paused on mobile data
             val free = maxParallel - jobs.size
             if (free <= 0) return
             _tasks.value.filter { it.status == DownloadStatus.Queued && !jobs.containsKey(it.id) }
@@ -874,16 +917,49 @@ class YouTubeDownloader @Inject constructor(
         runCatching {
             cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                    if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) resumeWaiting()
+                    if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
+                    if (wifiOnly && !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                        // Left Wi-Fi: stop what is running, it will start again on Wi-Fi.
+                        pauseForWifi()
+                    } else {
+                        resumeWaiting()
+                    }
                 }
             })
         }
     }
 
     private fun resumeWaiting() {
-        if (_tasks.value.none { it.status == DownloadStatus.WaitingForNetwork }) return
-        update { list -> list.map { if (it.status == DownloadStatus.WaitingForNetwork) it.copy(status = DownloadStatus.Queued) else it } }
+        val waiting = _tasks.value.any { it.status == DownloadStatus.WaitingForNetwork }
+        if (waiting) {
+            update { list -> list.map { if (it.status == DownloadStatus.WaitingForNetwork) it.copy(status = DownloadStatus.Queued) else it } }
+        }
+        // Always schedule: songs may be sitting at Queued with no slot or no Wi-Fi before now.
         schedule()
+    }
+
+    /** Marks queued songs as waiting, so the list says why nothing is downloading. */
+    private fun holdForWifi() {
+        if (_tasks.value.none { it.status == DownloadStatus.Queued }) return
+        update { list ->
+            list.map { if (it.status == DownloadStatus.Queued) it.copy(status = DownloadStatus.WaitingForNetwork) else it }
+        }
+    }
+
+    /** Wi-Fi is gone and the setting says Wi-Fi only: stops downloads instead of using mobile data. */
+    private fun pauseForWifi() {
+        val running = _tasks.value.filter { it.status == DownloadStatus.Downloading }
+        running.forEach { jobs[it.id]?.cancel() }
+        jobs.keys.removeAll(running.map { it.id }.toSet())
+        update { list ->
+            list.map {
+                if (it.status == DownloadStatus.Downloading || it.status == DownloadStatus.Queued) {
+                    it.copy(status = DownloadStatus.WaitingForNetwork)
+                } else {
+                    it
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------------------------- messages
@@ -906,18 +982,21 @@ class YouTubeDownloader @Inject constructor(
         else context.resources.getQuantityString(text, count, count, where)
     }
 
-    /** How much space saved downloads take on the device, grouped by folder. */
-    fun storageSummary(): com.spotineil.core.model.DownloadStorageSummary {
+    /**
+     * How much space saved downloads take on the device, grouped by folder. This opens a file
+     * descriptor per download, so it must stay off the main thread.
+     */
+    suspend fun storageSummary(): com.spotineil.core.model.DownloadStorageSummary = withContext(Dispatchers.IO) {
         val done = _tasks.value.filter { it.status == DownloadStatus.Done && it.fileUri != null }
         val breakdown = mutableMapOf<String, Long>()
         var totalBytes = 0L
         done.forEach { task ->
             val size = task.fileUri?.let { uri -> runCatching { context.contentResolver.openFileDescriptor(Uri.parse(uri), "r")?.use { it.statSize } ?: 0L }.getOrDefault(0L) } ?: 0L
             totalBytes += size
-            val folder = task.folder ?: "Other"
+            val folder = task.folder ?: context.getString(R.string.yt_storage_other_folder)
             breakdown[folder] = breakdown.getOrDefault(folder, 0L) + size
         }
-        return com.spotineil.core.model.DownloadStorageSummary(
+        com.spotineil.core.model.DownloadStorageSummary(
             totalBytes = totalBytes,
             songsCount = done.count { it.video == null },
             videosCount = done.count { it.video != null },

@@ -113,20 +113,22 @@ fun LivingCover(
             else -> 0f
         },
     )
+    // Only the wrapper carries the caller's modifier. Handing the same one to the cover inside
+    // would apply its transform twice, which doubled the Now Playing song-change slide.
     Box(modifier) {
+        val inner = Modifier.fillMaxSize()
+        // Behind the cover, as the setting says.
+        if (visualizer && isPlaying) CoverVisualizer(glow, motion)
         when (style) {
-            CoverStyle.Vinyl -> VinylCover(art, isPlaying, motion, glow, modifier)
-            CoverStyle.Disc -> DiscCover(art, motion, glow, modifier)
-            CoverStyle.Beat -> BeatCover(art, motion, glow, modifier, shape)
-            CoverStyle.Tilt -> TiltCover(art, motion, modifier, shape)
-            CoverStyle.Ripples -> RippleCover(art, motion, glow, modifier, shape)
+            CoverStyle.Vinyl -> VinylCover(art, isPlaying, motion, glow, inner)
+            CoverStyle.Disc -> DiscCover(art, motion, glow, inner)
+            CoverStyle.Beat -> BeatCover(art, motion, glow, inner, shape)
+            CoverStyle.Tilt -> TiltCover(art, motion, inner, shape)
+            CoverStyle.Ripples -> RippleCover(art, motion, glow, inner, shape)
             // A moving cover would be stretched on the wide label: the picture only.
-            CoverStyle.Cassette -> CassetteCover({ m, s -> CoverArt(imageUrl, contentDescription, m, s, null, isPlaying) }, motion, glow, modifier)
-            CoverStyle.Neon -> NeonCover(art, motion, glow, modifier, shape)
-            CoverStyle.Living, CoverStyle.Still -> DriftCover(art, motion, glow, modifier, shape)
-        }
-        if (visualizer && isPlaying) {
-            CoverVisualizer(glow, motion.pulse)
+            CoverStyle.Cassette -> CassetteCover({ m, s -> CoverArt(imageUrl, contentDescription, m, s, null, isPlaying) }, motion, glow, inner)
+            CoverStyle.Neon -> NeonCover(art, motion, glow, inner, shape)
+            CoverStyle.Living, CoverStyle.Still -> DriftCover(art, motion, glow, inner, shape)
         }
     }
 }
@@ -694,16 +696,20 @@ private const val ARM_AT_REST = -8f
 private const val RING_SECONDS = 1.6f
 private const val CASSETTE_RATIO = 1.56f
 
-/** Audio-reactive bars behind the cover, pulsing with how loud the music is. */
+/**
+ * Audio-reactive bars behind the cover, pulsing with how loud the music is. [motion] is read
+ * inside the draw scope, so only this canvas redraws each frame, not the whole cover.
+ */
 @Composable
-private fun CoverVisualizer(glow: Color, pulse: Float) {
+private fun CoverVisualizer(glow: Color, motion: CoverMotion) {
     Box(
         Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(10.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Canvas(Modifier.fillMaxWidth().height(40.dp)) {
+        Canvas(Modifier.fillMaxWidth().fillMaxHeight(0.42f)) {
+            val pulse = motion.pulse
             val barCount = 12
             val width = size.width
             val barWidth = width / barCount * 0.5f
@@ -711,7 +717,8 @@ private fun CoverVisualizer(glow: Color, pulse: Float) {
             val height = size.height
             val baseColor = if (glow.alpha == 0f) Color.White.copy(alpha = 0.6f) else glow.copy(alpha = 0.7f)
             for (i in 0 until barCount) {
-                val level = AudioLevel.at(System.nanoTime() + i * 40_000_000L)
+                // Each bar trails the one before it, so the row reads as recent history.
+                val level = AudioLevel.at(System.nanoTime() - i * 40_000_000L)
                 val barHeight = (0.2f + 0.8f * level * (0.7f + 0.3f * pulse)).coerceIn(0.1f, 1f) * height
                 val x = i * (barWidth + space)
                 drawRoundRect(

@@ -116,7 +116,16 @@ private fun StyleTile(style: CoverStyle, selected: Boolean, imageUrl: String?, m
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).padding(8.dp)) {
-            LivingCover(imageUrl, null, isPlaying = true, Modifier.matchParentSize(), RoundedCornerShape(8.dp), style = style)
+            // No bars in the thumbnails: they would hide the style this tile is meant to show.
+            LivingCover(
+                imageUrl,
+                null,
+                isPlaying = true,
+                Modifier.matchParentSize(),
+                RoundedCornerShape(8.dp),
+                style = style,
+                visualizer = false,
+            )
         }
         Text(
             stringResource(style.labelRes()),

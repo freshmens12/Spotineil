@@ -178,6 +178,27 @@
     <plurals name="wrapped_plays"><item quantity="one">%1$d reproducción</item><item quantity="many">%1$d reproducciones</item><item quantity="other">%1$d reproducciones</item></plurals>
     <string name="wrapped_share">Compartir</string>
     <string name="wrapped_share_text">Mi Spotineil Wrapped: %1$d minutos de música, artista favorito %2$s.</string>
+    <string name="wrapped_play_story">Ver tu Wrapped</string>
+    <string name="wrapped_story_intro_title">Tu música,
+resumida</string>
+    <string name="wrapped_story_intro_sub">Así sonó %1$s.</string>
+    <string name="wrapped_story_tap_hint">Toca para continuar</string>
+    <string name="wrapped_story_minutes_sub">Son %1$s horas de música.</string>
+    <string name="wrapped_story_songs_title">Descubriste</string>
+    <string name="wrapped_story_songs_unit">canciones distintas</string>
+    <string name="wrapped_story_top_song">Tu canción número uno</string>
+    <string name="wrapped_story_top_songs_title">Tus canciones favoritas</string>
+    <string name="wrapped_story_top_artist">Tu artista favorito</string>
+    <string name="wrapped_story_top_artists_title">Tus artistas favoritos</string>
+    <string name="wrapped_story_outro_title">Ese es tu
+Wrapped</string>
+    <string name="wrapped_story_outro_sub">Compártelo con tus amigos.</string>
+    <string name="wrapped_close">Cerrar</string>
+    <string name="wrapped_next">Tarjeta siguiente</string>
+    <string name="wrapped_previous">Tarjeta anterior</string>
+    <string name="wrapped_pause">Pausar</string>
+    <string name="wrapped_resume">Reanudar</string>
+    <string name="wrapped_replay">Ver de nuevo</string>
     <string name="free_voice_search">Buscar por voz</string>
     <string name="free_voice_unavailable">La búsqueda por voz no está disponible en este teléfono</string>
     <string name="free_find_in_list">Buscar en esta lista</string>

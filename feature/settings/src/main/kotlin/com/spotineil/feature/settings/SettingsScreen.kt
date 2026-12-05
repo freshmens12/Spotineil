@@ -114,7 +114,7 @@ fun SettingsRoute(
     val loggedIn by viewModel.isLoggedIn.collectAsStateWithLifecycle()
     val spotifyConnected by viewModel.spotifyConnected.collectAsStateWithLifecycle()
     val spotifyName by viewModel.spotifyName.collectAsStateWithLifecycle()
-    val summary = viewModel.storageSummary()
+    val summary by viewModel.storageSummary.collectAsStateWithLifecycle()
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     val clearedMsg = stringResource(R.string.settings_cache_cleared)
     val context = LocalContext.current
@@ -190,13 +190,16 @@ fun SettingsRoute(
                 }
             }
 
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_use_system_colors)) },
-                    supportingContent = { Text(stringResource(R.string.settings_use_system_colors_desc)) },
-                    trailingContent = { Switch(settings.useSystemColors, viewModel::setUseSystemColors) },
-                    modifier = Modifier.clickable { viewModel.setUseSystemColors(!settings.useSystemColors) }.testTag("settings_use_system_colors"),
-                )
+            // Wallpaper colours are an Android 12 feature: on 10 and 11 the switch would do nothing.
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_use_system_colors)) },
+                        supportingContent = { Text(stringResource(R.string.settings_use_system_colors_desc)) },
+                        trailingContent = { Switch(settings.useSystemColors, viewModel::setUseSystemColors) },
+                        modifier = Modifier.clickable { viewModel.setUseSystemColors(!settings.useSystemColors) }.testTag("settings_use_system_colors"),
+                    )
+                }
             }
             item {
                 ListItem(
@@ -338,6 +341,7 @@ fun SettingsRoute(
                     trailingContent = {
                         Switch(settings.downloads.wifiOnly, { viewModel.setDownloadsWifiOnly(it) }, Modifier.testTag("settings_download_wifi_only"))
                     },
+                    modifier = Modifier.clickable { viewModel.setDownloadsWifiOnly(!settings.downloads.wifiOnly) },
                 )
             }
             item {

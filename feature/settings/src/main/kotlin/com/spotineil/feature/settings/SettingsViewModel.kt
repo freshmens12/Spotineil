@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -119,17 +120,28 @@ class SettingsViewModel @Inject constructor(
     /** Wi-Fi only downloads on/off. */
     fun setDownloadsWifiOnly(enabled: Boolean) = viewModelScope.launch { settings.setDownloadsWifiOnly(enabled) }
 
-    /** Total size of finished downloads on the device, grouped by folder. */
-    fun storageSummary(): com.spotineil.core.model.DownloadStorageSummary = downloader.storageSummary()
-
     /** Full list of downloads (newest first). */
     val downloads: StateFlow<List<com.spotineil.core.model.DownloadTask>> = downloader.tasks
 
-    /** Removes a download (and its file). */
+    /**
+     * Total size of finished downloads on the device, grouped by folder. Measured off the main
+     * thread and re-measured whenever the download list changes.
+     */
+    val storageSummary: StateFlow<com.spotineil.core.model.DownloadStorageSummary> = downloader.tasks
+        .map { downloader.storageSummary() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.spotineil.core.model.DownloadStorageSummary())
+
+    /** Takes a download off the list. The saved file stays on the phone. */
     fun removeDownload(id: String) = downloader.remove(id)
+
+    /** Deletes a saved download's file from the phone, then takes it off the list. */
+    fun deleteDownloadFile(id: String) = viewModelScope.launch { downloader.deleteSaved(id) }
 
     /** Clears all finished downloads from the list (files stay). */
     fun clearFinishedDownloads() = downloader.clearFinished()
+
+    /** Deletes the files of every finished download, freeing the space the screen reports. */
+    fun deleteFinishedDownloadFiles() = viewModelScope.launch { downloader.deleteFinished() }
 
     @OptIn(ExperimentalCoilApi::class)
     fun clearCache() = viewModelScope.launch {

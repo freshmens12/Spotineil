@@ -326,7 +326,13 @@ fun CarModeScreen(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 CarButton(Icons.Rounded.SkipPrevious, stringResource(R.string.player_previous), onPrevious)
-                CarButton(if (isLoading) Icons.Rounded.Pause else if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, stringResource(if (isPlaying || isLoading) R.string.player_pause else R.string.player_play), onTogglePlay, big = true)
+                CarButton(
+                    if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
+                    onTogglePlay,
+                    big = true,
+                    loading = isLoading,
+                )
                 CarButton(Icons.Rounded.SkipNext, stringResource(R.string.player_next), onNext)
             }
             if (isLiked != null) {
@@ -350,7 +356,13 @@ internal fun Modifier.blockTouches(): Modifier = pointerInput(Unit) {
 }
 
 @Composable
-private fun CarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit, big: Boolean = false) {
+private fun CarButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    big: Boolean = false,
+    loading: Boolean = false,
+) {
     val size = if (big) 120.dp else 96.dp
     androidx.compose.material3.FilledIconButton(
         onClick = onClick,
@@ -360,6 +372,14 @@ private fun CarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
             contentColor = if (big) Color.Black else Color.White,
         ),
     ) {
-        Icon(icon, label, Modifier.size(if (big) 64.dp else 48.dp))
+        if (loading) {
+            CircularProgressIndicator(
+                color = if (big) Color.Black else Color.White,
+                strokeWidth = 4.dp,
+                modifier = Modifier.size(if (big) 56.dp else 40.dp),
+            )
+        } else {
+            Icon(icon, label, Modifier.size(if (big) 64.dp else 48.dp))
+        }
     }
 }

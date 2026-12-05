@@ -24,4 +24,5 @@
     <string name="yt_converting">Kino-convert… %1$d%%</string>
     <string name="yt_saving">Sine-save…</string>
     <plurals name="yt_download_done_files"><item quantity="one">Na-save ang %1$d file sa %2$s</item><item quantity="other">Na-save ang %1$d file sa %2$s</item></plurals>
+    <string name="yt_storage_other_folder">Iba pa</string>
 </resources>

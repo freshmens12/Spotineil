@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="ds_error_rate_limited">Abala ang Spotify. Subukan muli sa loob ng %1$d s.</string>
     <string name="ds_error_offline">Offline ka. Tingnan ang iyong koneksyon.</string>
     <string name="ds_error_unavailable">Hindi ito available para sa app na ito.</string>
     <string name="ds_error_not_found">Hindi nahanap.</string>
@@ -10,4 +11,6 @@
     <string name="ds_play">I-play</string>
     <string name="ds_shuffle_play">I-shuffle at i-play</string>
     <string name="ds_back">Bumalik</string>
+    <string name="ds_error_premium">Kailangan nito ng Spotify Premium.</string>
+    <string name="ds_error_youtube_quota">Naabot na ang limitasyon ng mga paghahanap sa YouTube ngayong araw. Libreng musika muna ang ipinapakita — subukan muli ang YouTube bukas.</string>
 </resources>

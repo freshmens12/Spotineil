@@ -177,6 +177,27 @@
     <plurals name="wrapped_plays"><item quantity="one">%1$d play</item><item quantity="other">%1$d plays</item></plurals>
     <string name="wrapped_share">Share</string>
     <string name="wrapped_share_text">My Spotineil Wrapped: %1$d minutes of music, top artist %2$s.</string>
+    <string name="wrapped_play_story">Play your Wrapped</string>
+    <string name="wrapped_story_intro_title">Your music,
+wrapped</string>
+    <string name="wrapped_story_intro_sub">Here is what %1$s sounded like.</string>
+    <string name="wrapped_story_tap_hint">Tap to keep going</string>
+    <string name="wrapped_story_minutes_sub">That is %1$s hours of music.</string>
+    <string name="wrapped_story_songs_title">You explored</string>
+    <string name="wrapped_story_songs_unit">different songs</string>
+    <string name="wrapped_story_top_song">Your number one song</string>
+    <string name="wrapped_story_top_songs_title">Your top songs</string>
+    <string name="wrapped_story_top_artist">Your top artist</string>
+    <string name="wrapped_story_top_artists_title">Your top artists</string>
+    <string name="wrapped_story_outro_title">That is your
+Wrapped</string>
+    <string name="wrapped_story_outro_sub">Share it with your friends.</string>
+    <string name="wrapped_close">Close</string>
+    <string name="wrapped_next">Next card</string>
+    <string name="wrapped_previous">Previous card</string>
+    <string name="wrapped_pause">Pause</string>
+    <string name="wrapped_resume">Resume</string>
+    <string name="wrapped_replay">Watch again</string>
     <string name="free_voice_search">Search by voice</string>
     <string name="free_voice_unavailable">Voice search isn\'t available on this phone</string>
     <string name="free_find_in_list">Find in this list</string>

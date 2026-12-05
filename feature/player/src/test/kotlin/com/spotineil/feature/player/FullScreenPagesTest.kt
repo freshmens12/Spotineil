@@ -52,7 +52,20 @@ class FullScreenPagesTest {
     @Test
     fun carModeKeepsTouchesButItsButtonsWork() {
         var toggled = 0
-        show { CarModeScreen("Title", "Artist", null, true, null, {}, { toggled++ }, {}, {}, {}) }
+        show {
+            CarModeScreen(
+                title = "Title",
+                artist = "Artist",
+                imageUrl = null,
+                isPlaying = true,
+                isLiked = null,
+                onPrevious = {},
+                onTogglePlay = { toggled++ },
+                onNext = {},
+                onLike = {},
+                onClose = {},
+            )
+        }
         tapEverywhere()
         compose.runOnIdle { assertEquals(0, behind) }
 

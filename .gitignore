@@ -26,7 +26,6 @@ replay_pid*.log
 *.pem
 keystore.properties
 
-# Local assistant configs and build logs
-/CLAUDE.md
+# Build logs (CLAUDE.md is tracked on purpose: it is the guide for AI assistants)
 buildlog.txt
 

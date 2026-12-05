@@ -91,4 +91,7 @@
     <string name="ui_video_pause">I-pause</string>
     <string name="ui_video_next">Susunod</string>
     <string name="ui_video_previous">Nakaraan</string>
+    <string name="ui_no_editable_playlists">Wala pa kang playlist na pwede mong i-edit.</string>
+    <string name="ui_go_album">Pumunta sa album</string>
+    <string name="ui_free_notice">Spotify Free ang gamit mo. Ang ilang kontrol (tulad ng pagpili ng partikular na kanta o malayang pag-skip) ay limitado ng Spotify. Mag-upgrade sa Premium sa Spotify app para sa buong kontrol.</string>
 </resources>

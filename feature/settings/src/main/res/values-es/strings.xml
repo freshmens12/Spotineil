@@ -105,4 +105,22 @@
     <string name="settings_download_ask">Preguntar siempre</string>
     <string name="settings_download_ask_desc">Elige el tipo de archivo en cada descarga. El de arriba ya aparece elegido.</string>
     <string name="settings_video_ask_desc">Elige la calidad y el tipo de archivo en cada descarga. Si está desactivado, se usan directamente las opciones de arriba.</string>
+    <string name="settings_use_system_colors">Usar colores del sistema</string>
+    <string name="settings_use_system_colors_desc">Combinar con los colores del fondo de pantalla (Android 12+)</string>
+    <string name="settings_cover_visualizer">Visualizador en la portada</string>
+    <string name="settings_cover_visualizer_desc">Barras que reaccionan al audio detrás de la portada mientras suena una canción</string>
+    <string name="settings_downloads_storage">Almacenamiento de descargas</string>
+    <string name="settings_storage_total">Tamaño total</string>
+    <string name="settings_storage_breakdown">%1$d canciones, %2$d videos</string>
+    <string name="settings_storage_clear_finished">Quitar descargas terminadas de la lista</string>
+    <string name="settings_storage_folders">Carpetas</string>
+    <string name="settings_storage_files">Archivos</string>
+    <string name="settings_storage_delete">Eliminar</string>
+    <string name="settings_download_wifi_only">Descargar solo con Wi-Fi</string>
+    <string name="settings_download_wifi_only_desc">Pausar las descargas con datos móviles</string>
+    <string name="settings_storage_delete_all">Eliminar todos los archivos descargados</string>
+    <string name="settings_storage_delete_title">¿Eliminar de este teléfono?</string>
+    <string name="settings_storage_delete_one">%1$s se eliminará de este teléfono. Esto no se puede deshacer.</string>
+    <string name="settings_storage_delete_many">Se eliminarán %1$d archivos descargados de este teléfono. Esto no se puede deshacer.</string>
+    <string name="settings_storage_cancel">Cancelar</string>
 </resources>

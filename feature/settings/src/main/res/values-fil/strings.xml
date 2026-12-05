@@ -105,4 +105,22 @@
     <string name="settings_download_ask">Magtanong palagi</string>
     <string name="settings_download_ask_desc">Piliin ang uri ng file sa bawat download. Nakapili na ang nasa itaas.</string>
     <string name="settings_video_ask_desc">Piliin ang kalidad at uri ng file sa bawat download. Kapag naka-off, agad gagamitin ang mga pinili mo sa itaas.</string>
+    <string name="settings_use_system_colors">Gamitin ang kulay ng system</string>
+    <string name="settings_use_system_colors_desc">Itugma sa mga kulay ng wallpaper ng telepono (Android 12+)</string>
+    <string name="settings_cover_visualizer">Visualizer sa cover</string>
+    <string name="settings_cover_visualizer_desc">Mga bar na sumasabay sa tunog sa likod ng cover habang tumutugtog ang kanta</string>
+    <string name="settings_downloads_storage">Storage ng mga download</string>
+    <string name="settings_storage_total">Kabuuang laki</string>
+    <string name="settings_storage_breakdown">%1$d kanta, %2$d video</string>
+    <string name="settings_storage_clear_finished">Alisin sa listahan ang mga tapos nang download</string>
+    <string name="settings_storage_folders">Mga folder</string>
+    <string name="settings_storage_files">Mga file</string>
+    <string name="settings_storage_delete">I-delete</string>
+    <string name="settings_download_wifi_only">Mag-download lang sa Wi-Fi</string>
+    <string name="settings_download_wifi_only_desc">I-pause ang mga download kapag mobile data</string>
+    <string name="settings_storage_delete_all">I-delete lahat ng na-download na file</string>
+    <string name="settings_storage_delete_title">I-delete sa teleponong ito?</string>
+    <string name="settings_storage_delete_one">Ide-delete ang %1$s sa teleponong ito. Hindi na ito maibabalik.</string>
+    <string name="settings_storage_delete_many">Ide-delete ang %1$d na-download na file sa teleponong ito. Hindi na ito maibabalik.</string>
+    <string name="settings_storage_cancel">Kanselahin</string>
 </resources>

@@ -118,4 +118,9 @@
     <string name="settings_download_ask">Ask every time</string>
     <string name="settings_download_ask_desc">Choose the file type with each download. The one above is already picked.</string>
     <string name="settings_video_ask_desc">Choose the quality and file type with each download. When off, your choices above are used right away.</string>
+    <string name="settings_storage_delete_all">Delete all downloaded files</string>
+    <string name="settings_storage_delete_title">Delete from this phone?</string>
+    <string name="settings_storage_delete_one">%1$s will be deleted from this phone. This cannot be undone.</string>
+    <string name="settings_storage_delete_many">%1$d downloaded files will be deleted from this phone. This cannot be undone.</string>
+    <string name="settings_storage_cancel">Cancel</string>
 </resources>

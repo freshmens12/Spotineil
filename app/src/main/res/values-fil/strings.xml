@@ -68,4 +68,9 @@
     <string name="old_app_open">Buksan ang lumang app</string>
     <string name="old_app_uninstall">I-uninstall ang luma</string>
     <string name="old_app_later">Hindi muna</string>
+    <string name="event_premium_required">Kailangan nito ng Spotify Premium. Ang mga Spotify Free user ay pwedeng kontrolin ang pagtugtog sa Spotify app.</string>
+    <string name="event_no_device">Walang aktibong device. Buksan ang Spotify sa isang device o pumili sa Devices.</string>
+    <string name="event_spotify_missing">I-install ang Spotify app para makatugtog ng musika.</string>
+    <string name="event_spotify_logged_out">Mag-log in muna sa Spotify app.</string>
+    <string name="event_get_spotify">Kunin</string>
 </resources>

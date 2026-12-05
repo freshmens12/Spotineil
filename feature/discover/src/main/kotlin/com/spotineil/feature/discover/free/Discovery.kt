@@ -55,14 +55,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -114,6 +106,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import androidx.activity.compose.BackHandler
+import com.spotineil.feature.discover.free.wrapped.WrappedRecap
+import com.spotineil.feature.discover.free.wrapped.WrappedStory
 
 @Serializable data class YtArtistRoute(val name: String, val channelId: String? = null, val imageUrl: String? = null)
 @Serializable data class YtCollectionRoute(val browseId: String, val title: String, val subtitle: String = "", val imageUrl: String? = null)
@@ -479,11 +474,26 @@ fun WrappedScreen(nav: FreeNavigation, viewModel: WrappedViewModel = hiltViewMod
     val period by viewModel.period.collectAsStateWithLifecycle()
     val summary by viewModel.summary.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var storyOpen by remember { mutableStateOf(false) }
+    val s = summary
+    val periodLabel = stringResource(period.label)
+
+    // The story covers the whole screen, so it replaces the recap rather than sitting over it.
+    if (storyOpen && s != null && s.minutes > 0) {
+        BackHandler { storyOpen = false }
+        WrappedStory(
+            summary = s,
+            periodLabel = periodLabel,
+            onClose = { storyOpen = false },
+            onShare = { shareWrapped(context, s, periodLabel) },
+        )
+        return
+    }
+
     Column(Modifier.fillMaxSize()) {
         BackHeader(stringResource(R.string.wrapped_title), onBack = nav.onBack) {
-            val s = summary
             if (s != null && s.minutes > 0) {
-                IconButton(onClick = { shareWrapped(context, s, context.getString(period.label)) }) {
+                IconButton(onClick = { shareWrapped(context, s, periodLabel) }) {
                     Icon(Icons.Rounded.Share, stringResource(R.string.wrapped_share))
                 }
             }
@@ -493,79 +503,70 @@ fun WrappedScreen(nav: FreeNavigation, viewModel: WrappedViewModel = hiltViewMod
                 FilterChip(selected = p == period, onClick = { viewModel.select(p) }, label = { Text(stringResource(p.label)) })
             }
         }
-        val s = summary
         when {
             s == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             s.minutes == 0L -> MessageState(Icons.Rounded.AutoAwesome, stringResource(R.string.wrapped_empty), null)
-            else -> LazyColumn(contentPadding = PaddingValues(bottom = LocalBottomContentPadding.current + 16.dp)) {
-                item(key = "stats") {
-                    Box(
-                        Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF450AF5), Color(0xFFE8115B))))
-                            .padding(20.dp),
-                    ) {
-                        Column {
-                            Text(stringResource(R.string.wrapped_minutes_label), color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.titleSmall)
-                            Text("%,d".format(s.minutes), color = Color.White, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Black)
-                            Text(stringResource(R.string.wrapped_songs_count, s.songCount), color = Color.White, style = MaterialTheme.typography.bodyLarge)
-                            s.topArtists.firstOrNull()?.let {
-                                Text(stringResource(R.string.wrapped_top_artist_is, it.name), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-                            }
-                        }
-                    }
-                }
-                item(key = "songsH") { SectionTitle(stringResource(R.string.wrapped_top_songs)) }
-                itemsIndexed(s.topSongs, key = { _, st -> "ws" + st.media.mediaId }) { i, st ->
-                    RankRow(i + 1, st.media.artworkUrl, st.media.title, "${st.media.artist} • ${context.resources.getQuantityString(R.plurals.wrapped_plays, st.plays, st.plays)}", circle = false)
-                }
-                item(key = "artistsH") { SectionTitle(stringResource(R.string.wrapped_top_artists)) }
-                itemsIndexed(s.topArtists, key = { _, a -> "wa" + a.name }) { i, a ->
-                    Box(Modifier.clickable { nav.onArtist(a.name, null, null) }) {
-                        RankRow(i + 1, a.artworkUrl, a.name, context.resources.getQuantityString(R.plurals.wrapped_plays, a.plays, a.plays), circle = true)
-                    }
-                }
-            }
+            else -> WrappedRecap(
+                summary = s,
+                periodLabel = periodLabel,
+                bottomPadding = LocalBottomContentPadding.current,
+                onPlayStory = { storyOpen = true },
+                onArtist = { nav.onArtist(it.name, null, null) },
+            )
         }
     }
 }
 
-@Composable
-private fun RankRow(rank: Int, image: String?, title: String, subtitle: String, circle: Boolean) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("$rank", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.width(28.dp))
-        CoverImage(image, null, Modifier.size(48.dp), shape = if (circle) CircleShape else RoundedCornerShape(4.dp))
-        Column(Modifier.padding(start = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        }
-    }
-}
 
 /** Draws a shareable Wrapped card and opens the share sheet with it. */
 private fun shareWrapped(context: Context, s: ListeningSummary, periodLabel: String) {
     val w = 1080
-    val h = 1350
+    val h = 1920
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
-    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), Paint().apply {
-        shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), 0xFF450AF5.toInt(), 0xFFE8115B.toInt(), Shader.TileMode.CLAMP)
+    // Deep base, then two soft blobs of light: the same look as the story cards.
+    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), Paint().apply { color = 0xFF14062E.toInt() })
+    fun blob(cx: Float, cy: Float, r: Float, color: Int) {
+        c.drawCircle(cx, cy, r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.RadialGradient(cx, cy, r, color, 0x00000000, Shader.TileMode.CLAMP)
+        })
+    }
+    blob(820f, 320f, 880f, 0xCC7C3AED.toInt())
+    blob(180f, 1480f, 820f, 0xB3EC4899.toInt())
+    c.drawRect(0f, h * 0.55f, w.toFloat(), h.toFloat(), Paint().apply {
+        shader = LinearGradient(0f, h * 0.55f, 0f, h.toFloat(), 0x0014062E, 0xDD14062E.toInt(), Shader.TileMode.CLAMP)
     })
+
     val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
     fun text(t: String, x: Float, y: Float, size: Float, bold: Boolean = false, alpha: Int = 255) {
         white.textSize = size
         white.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         white.alpha = alpha
-        c.drawText(t.take(36), x, y, white)
+        c.drawText(t.take(34), x, y, white)
     }
-    text("Spotineil Wrapped", 80f, 150f, 64f, bold = true)
-    text(periodLabel, 80f, 220f, 44f, alpha = 210)
-    text(context.getString(R.string.wrapped_minutes_label), 80f, 360f, 44f, alpha = 210)
-    text("%,d".format(s.minutes), 80f, 500f, 150f, bold = true)
-    text(context.getString(R.string.wrapped_top_songs), 80f, 640f, 48f, bold = true)
-    s.topSongs.take(5).forEachIndexed { i, st -> text("${i + 1}. ${st.media.title}", 80f, 720f + i * 70f, 44f) }
-    text(context.getString(R.string.wrapped_top_artists), 80f, 1110f, 48f, bold = true)
-    text(s.topArtists.take(3).joinToString(" · ") { it.name }, 80f, 1185f, 42f)
-    text("github.com/freshmens12/Spotineil", 80f, 1290f, 34f, alpha = 180)
+
+    text(context.getString(R.string.wrapped_title).uppercase(), 90f, 190f, 46f, bold = true, alpha = 215)
+    text(periodLabel, 90f, 260f, 44f, alpha = 170)
+
+    text(context.getString(R.string.wrapped_minutes_label).uppercase(), 90f, 440f, 40f, bold = true, alpha = 200)
+    text("%,d".format(s.minutes), 90f, 610f, 170f, bold = true)
+
+    text(context.getString(R.string.wrapped_top_songs).uppercase(), 90f, 790f, 40f, bold = true, alpha = 200)
+    s.topSongs.take(5).forEachIndexed { i, st ->
+        val y = 880f + i * 86f
+        text("${i + 1}", 90f, y, 52f, bold = true, alpha = 140)
+        text(st.media.title, 170f, y, 48f, bold = true)
+        text(st.media.artist, 170f, y + 40f, 34f, alpha = 170)
+    }
+
+    text(context.getString(R.string.wrapped_top_artists).uppercase(), 90f, 1430f, 40f, bold = true, alpha = 200)
+    s.topArtists.take(5).forEachIndexed { i, a ->
+        val y = 1520f + i * 62f
+        text("${i + 1}", 90f, y, 44f, bold = true, alpha = 140)
+        text(a.name, 170f, y, 44f, bold = true)
+    }
+
+    text("github.com/freshmens12/Spotineil", 90f, 1860f, 34f, alpha = 165)
 
     val dir = File(context.cacheDir, "share").apply { mkdirs() }
     val file = File(dir, "spotineil-wrapped.png")

@@ -175,6 +175,27 @@
     <plurals name="wrapped_plays"><item quantity="one">%1$d beses</item><item quantity="other">%1$d beses</item></plurals>
     <string name="wrapped_share">I-share</string>
     <string name="wrapped_share_text">Ang Spotineil Wrapped ko: %1$d minuto ng musika, nangungunang artist si %2$s.</string>
+    <string name="wrapped_play_story">Tingnan ang Wrapped mo</string>
+    <string name="wrapped_story_intro_title">Ang musika mo,
+nakabalot</string>
+    <string name="wrapped_story_intro_sub">Ito ang tunog ng %1$s.</string>
+    <string name="wrapped_story_tap_hint">I-tap para magpatuloy</string>
+    <string name="wrapped_story_minutes_sub">Iyan ay %1$s oras ng musika.</string>
+    <string name="wrapped_story_songs_title">Nakinig ka sa</string>
+    <string name="wrapped_story_songs_unit">magkakaibang kanta</string>
+    <string name="wrapped_story_top_song">Ang numero unong kanta mo</string>
+    <string name="wrapped_story_top_songs_title">Mga nangungunang kanta mo</string>
+    <string name="wrapped_story_top_artist">Ang nangungunang artist mo</string>
+    <string name="wrapped_story_top_artists_title">Mga nangungunang artist mo</string>
+    <string name="wrapped_story_outro_title">Iyan ang
+Wrapped mo</string>
+    <string name="wrapped_story_outro_sub">I-share sa mga kaibigan mo.</string>
+    <string name="wrapped_close">Isara</string>
+    <string name="wrapped_next">Susunod na card</string>
+    <string name="wrapped_previous">Nakaraang card</string>
+    <string name="wrapped_pause">I-pause</string>
+    <string name="wrapped_resume">Ituloy</string>
+    <string name="wrapped_replay">Tingnan muli</string>
     <string name="free_voice_search">Maghanap gamit ang boses</string>
     <string name="free_voice_unavailable">Walang voice search sa teleponong ito</string>
     <string name="free_find_in_list">Hanapin sa listahang ito</string>
