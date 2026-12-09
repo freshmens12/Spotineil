@@ -108,7 +108,15 @@
     <string name="settings_use_system_colors">Usar colores del sistema</string>
     <string name="settings_use_system_colors_desc">Combinar con los colores del fondo de pantalla (Android 12+)</string>
     <string name="settings_cover_visualizer">Visualizador en la portada</string>
-    <string name="settings_cover_visualizer_desc">Barras que reaccionan al audio detrás de la portada mientras suena una canción</string>
+    <string name="settings_cover_visualizer_desc">Barras y ondas de luz que reaccionan al audio sobre la portada mientras suena una canción</string>
+    <string name="settings_diagnostics">Diagnóstico</string>
+    <string name="settings_diagnostics_report">Compartir informe</string>
+    <string name="settings_diagnostics_report_desc">Datos de la app, el último fallo y todos los hilos, como texto</string>
+    <string name="settings_diagnostics_share">Compartir informe</string>
+    <string name="settings_diagnostics_subject">Diagnóstico de Spotineil</string>
+    <string name="settings_diagnostics_refresh">Actualizar</string>
+    <string name="settings_crash_logs">Guardar registros de fallos</string>
+    <string name="settings_crash_logs_desc">Guarda un informe en este teléfono cuando la app se detiene, para que puedas leerlo o compartirlo. No se envía nada por sí solo.</string>
     <string name="settings_downloads_storage">Almacenamiento de descargas</string>
     <string name="settings_storage_total">Tamaño total</string>
     <string name="settings_storage_breakdown">%1$d canciones, %2$d videos</string>
@@ -123,4 +131,18 @@
     <string name="settings_storage_delete_one">%1$s se eliminará de este teléfono. Esto no se puede deshacer.</string>
     <string name="settings_storage_delete_many">Se eliminarán %1$d archivos descargados de este teléfono. Esto no se puede deshacer.</string>
     <string name="settings_storage_cancel">Cancelar</string>
+    <string name="eq_saved">Presets guardados</string>
+    <string name="eq_save_current">Guardar esta curva</string>
+    <string name="eq_preset_name">Nombre del preset</string>
+    <string name="eq_save">Guardar</string>
+    <string name="eq_cancel">Cancelar</string>
+    <string name="eq_delete_preset">Eliminar este preset</string>
+    <string name="eq_export">Exportar presets</string>
+    <string name="eq_export_desc">Guarda tus curvas en un archivo JSON pequeño, para compartirlas o pasarlas a otro teléfono</string>
+    <string name="eq_import">Importar presets</string>
+    <string name="eq_import_desc">Lee las curvas del archivo de presets de otro teléfono. Lo que ya tienes se queda.</string>
+    <string name="eq_export_done">Presets guardados</string>
+    <string name="eq_export_failed">No se pudieron guardar los presets</string>
+    <string name="eq_import_done">Se añadieron %1$d presets</string>
+    <string name="eq_import_failed">Ese archivo no es de presets</string>
 </resources>

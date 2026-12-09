@@ -210,6 +210,90 @@ interface FollowedPodcastDao {
     suspend fun delete(feedUrl: String)
 }
 
+/** Per-episode playback state: position, finished flag, playback speed (per-show override). */
+@Entity(tableName = "podcast_episode_states", primaryKeys = ["feedUrl", "episodeId"])
+data class PodcastEpisodeStateEntity(
+    val feedUrl: String,
+    val episodeId: String,
+    val positionMs: Long = 0,
+    val isFinished: Boolean = false,
+    val durationMs: Long = 0,
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+/** Per-show playback speed setting. */
+@Entity(tableName = "podcast_show_speeds")
+data class PodcastShowSpeedEntity(
+    @PrimaryKey val feedUrl: String,
+    val speed: Float = 1f,
+)
+
+@Dao
+interface PodcastEpisodeStateDao {
+    @Query("SELECT * FROM podcast_episode_states WHERE feedUrl = :feedUrl AND episodeId = :episodeId")
+    suspend fun get(feedUrl: String, episodeId: String): PodcastEpisodeStateEntity?
+
+    @Query("SELECT * FROM podcast_episode_states WHERE feedUrl = :feedUrl")
+    fun observeAll(feedUrl: String): Flow<List<PodcastEpisodeStateEntity>>
+
+    @Upsert
+    suspend fun upsert(entity: PodcastEpisodeStateEntity)
+
+    @Query("DELETE FROM podcast_episode_states WHERE feedUrl = :feedUrl AND episodeId = :episodeId")
+    suspend fun delete(feedUrl: String, episodeId: String)
+}
+
+@Dao
+interface PodcastShowSpeedDao {
+    @Query("SELECT * FROM podcast_show_speeds WHERE feedUrl = :feedUrl")
+    suspend fun get(feedUrl: String): PodcastShowSpeedEntity?
+
+    @Query("SELECT * FROM podcast_show_speeds WHERE feedUrl = :feedUrl")
+    fun observe(feedUrl: String): Flow<PodcastShowSpeedEntity?>
+
+    @Query("SELECT * FROM podcast_show_speeds")
+    fun observeAll(): Flow<List<PodcastShowSpeedEntity>>
+
+    @Upsert
+    suspend fun upsert(entity: PodcastShowSpeedEntity)
+
+    @Query("DELETE FROM podcast_show_speeds WHERE feedUrl = :feedUrl")
+    suspend fun delete(feedUrl: String)
+}
+
+/** Rule for auto-downloading new items from a playlist or Liked Songs. */
+@Entity(tableName = "auto_download_rules")
+data class AutoDownloadRuleEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val type: String, // LibraryItemType name
+    val enabled: Boolean = true,
+    val lastSyncMs: Long = 0,
+    val downloadFormat: String? = null, // DownloadFormat name
+    val wifiOnly: Boolean = true,
+)
+
+@Dao
+interface AutoDownloadRuleDao {
+    @Query("SELECT * FROM auto_download_rules ORDER BY id")
+    fun observeAll(): Flow<List<AutoDownloadRuleEntity>>
+
+    @Query("SELECT * FROM auto_download_rules WHERE enabled = 1")
+    suspend fun getEnabled(): List<AutoDownloadRuleEntity>
+
+    @Upsert
+    suspend fun upsert(entity: AutoDownloadRuleEntity)
+
+    @Query("UPDATE auto_download_rules SET enabled = :enabled WHERE id = :id")
+    suspend fun setEnabled(id: String, enabled: Boolean)
+
+    @Query("UPDATE auto_download_rules SET lastSyncMs = :lastSyncMs WHERE id = :id")
+    suspend fun updateLastSync(id: String, lastSyncMs: Long)
+
+    @Query("DELETE FROM auto_download_rules WHERE id = :id")
+    suspend fun delete(id: String)
+}
+
 
 /** A playlist made by the person (or saved from Spotify, then [source] is "spotify:<id>"). */
 @Entity(tableName = "user_playlists")
@@ -305,6 +389,9 @@ data class PlayLogEntity(
 data class PlayCountRow(val mediaId: String, val json: String, val plays: Int, val listenedMs: Long, val lastPlayed: Long)
 data class ArtistCountRow(val artist: String, val plays: Int, val listenedMs: Long, val json: String)
 
+/** One listen, without the song itself: enough for the listening map and year by year. */
+data class PlayRowLite(val playedAt: Long, val listenedMs: Long, val mediaId: String, val artist: String)
+
 @Dao
 interface PlayLogDao {
     @androidx.room.Insert suspend fun insert(entity: PlayLogEntity)
@@ -338,6 +425,13 @@ interface PlayLogDao {
     @Query("SELECT * FROM play_log")
     suspend fun all(): List<PlayLogEntity>
 
+    @Query("SELECT playedAt, listenedMs, mediaId, artist FROM play_log WHERE playedAt >= :since ORDER BY playedAt")
+    suspend fun playsSince(since: Long): List<PlayRowLite>
+
+    /** All distinct mediaIds that have been played (for "Never Played" smart playlist) */
+    @Query("SELECT DISTINCT mediaId FROM play_log")
+    suspend fun allPlayedMediaIds(): List<String>
+
     @androidx.room.Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
     suspend fun insertAll(entities: List<PlayLogEntity>)
 }
@@ -353,19 +447,34 @@ interface PlayLogDao {
         LikedMediaEntity::class,
         RecentItemEntity::class,
         FollowedPodcastEntity::class,
+        PodcastEpisodeStateEntity::class,
+        PodcastShowSpeedEntity::class,
+        AutoDownloadRuleEntity::class,
         UserPlaylistEntity::class,
         UserPlaylistItemEntity::class,
         PlayLogEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
+    // This database holds real user data - Liked Songs, their own playlists, history, followed
+    // podcasts, saved stations - so every version bump needs a migration. Without one Room falls
+    // back to wiping the file and the user loses the lot.
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3),
+        AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5),
+        AutoMigration(from = 5, to = 6),
+    ],
 )
 abstract class SpotineilDatabase : RoomDatabase() {
     abstract fun recentSearchDao(): RecentSearchDao
     abstract fun libraryDao(): LibraryDao
     abstract fun libraryRemoteKeyDao(): LibraryRemoteKeyDao
     abstract fun cachedResponseDao(): CachedResponseDao
+    abstract fun podcastEpisodeStateDao(): PodcastEpisodeStateDao
+    abstract fun podcastShowSpeedDao(): PodcastShowSpeedDao
+    abstract fun autoDownloadRuleDao(): AutoDownloadRuleDao
     abstract fun lyricsDao(): LyricsDao
     abstract fun favoriteStationDao(): FavoriteStationDao
     abstract fun likedMediaDao(): LikedMediaDao

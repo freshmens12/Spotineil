@@ -71,6 +71,8 @@ data class PlayableMedia(
     val isPreview: Boolean = false,
     /** Podcast episodes: no lyrics lookup. */
     val isEpisode: Boolean = false,
+    /** Podcast episodes: the show's feed, so progress and speed can be kept per show. */
+    val podcastFeedUrl: String? = null,
 )
 
 fun StreamTrack.toPlayable() = PlayableMedia(
@@ -136,6 +138,29 @@ data class PodcastDetail(
     val episodes: List<PodcastEpisode>,
 )
 
+/** Podcast episode with local playback state (position, finished flag, per-show speed). */
+/** How far the listener got into one episode. */
+data class EpisodeProgress(
+    val positionMs: Long,
+    val durationMs: Long,
+    val isFinished: Boolean,
+) {
+    val progress: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    val remainingMs: Long get() = (durationMs - positionMs).coerceAtLeast(0)
+    val started: Boolean get() = !isFinished && positionMs >= 3_000
+}
+
+data class PodcastEpisodeWithState(
+    val episode: PodcastEpisode,
+    val playedMs: Long = 0,
+    val isFinished: Boolean = false,
+    val playbackSpeed: Float = 1f,
+    val durationMs: Long = 0,
+) {
+    val progress: Float get() = if (durationMs > 0) (playedMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    val remainingMs: Long get() = (durationMs - playedMs).coerceAtLeast(0)
+}
+
 fun PodcastEpisode.toPlayable(podcast: Podcast) = PlayableMedia(
     mediaId = "episode:$id",
     uri = audioUrl,
@@ -145,6 +170,7 @@ fun PodcastEpisode.toPlayable(podcast: Podcast) = PlayableMedia(
     artworkUrl = artworkUrl ?: podcast.artworkUrl,
     durationMs = durationMs,
     isEpisode = true,
+    podcastFeedUrl = podcast.feedUrl,
 )
 
 // ---------------------------------------------------------------------------------------------

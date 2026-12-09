@@ -59,6 +59,20 @@ jobs:
       - name: Assemble debug & run unit tests (incl. Robolectric Compose UI tests)
         run: ./gradlew assembleDebug testDebugUnitTest :core:separation:test --stacktrace
 
+      # Android Lint, gated, for the modules with no known debt. core:player still carries ~85
+      # pre-existing UnsafeOptInUsageError findings (see CLAUDE.md §3), so a whole-project lint gate
+      # is not possible yet; add modules here as their debt is paid.
+      - name: Lint (modules with a clean baseline)
+        run: >
+          ./gradlew
+          :core:ui:lintDebug :feature:player:lintDebug :feature:settings:lintDebug
+          :feature:discover:lintDebug --stacktrace
+
+      # Static analysis. The rule set is small (see config/detekt/detekt.yml): only checks the code
+      # passes today, so this fails on a new problem rather than on old debt.
+      - name: Static analysis (detekt)
+        run: ./gradlew detekt --stacktrace
+
       # The optimized (R8-shrunk) build that releases use. Unsigned here: the keystore never leaves the maintainer's PC.
       - name: Assemble release (R8)
         run: ./gradlew assembleRelease --stacktrace

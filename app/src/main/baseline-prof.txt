@@ -1,0 +1,13 @@
+Lcom/spotineil/app/SpotineilApplication;
+Lcom/spotineil/app/MainActivity;
+Lcom/spotineil/app/MainViewModel;
+Lcom/spotineil/app/ui/SpotineilAppKt;
+Lcom/spotineil/app/ui/MainShellKt;
+Lcom/spotineil/core/data/repository/DataStoreSettingsRepository;
+Lcom/spotineil/core/designsystem/theme/ThemeKt;
+Lcom/spotineil/core/player/DefaultPlaybackController;
+Lcom/spotineil/core/player/local/LocalPlaybackService;
+Lcom/spotineil/core/ui/LivingCoverKt;
+Lcom/spotineil/feature/discover/free/FreeHomeKt;
+Lcom/spotineil/feature/player/PlayerHostKt;
+Lcom/spotineil/core/model/UserSettings;

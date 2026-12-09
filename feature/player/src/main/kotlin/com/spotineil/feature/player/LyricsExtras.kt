@@ -7,6 +7,7 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
@@ -42,6 +43,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -295,7 +298,10 @@ fun shareLyricLine(context: Context, line: String, title: String, artist: String
     }
 }
 
-/** Car mode: just the song and very large controls, easy to hit while driving. */
+/**
+ * Car mode and party mode: just the song and very large controls, easy to hit while driving or
+ * with the phone in the middle of a room. Party mode can lock skipping behind a passcode.
+ */
 @Composable
 fun CarModeScreen(
     title: String,
@@ -309,13 +315,28 @@ fun CarModeScreen(
     onNext: () -> Unit,
     onLike: () -> Unit,
     onClose: () -> Unit,
+    /** "Party mode" while it is party mode; null for car mode. */
+    heading: String? = null,
+    /** Skipping and pausing need the passcode first. */
+    locked: Boolean = false,
+    /** Tapping the lock (or a control while locked) asks for the passcode. Null hides the lock. */
+    onLockClick: (() -> Unit)? = null,
 ) {
     BackHandler(onBack = onClose)
     val dominant by rememberDominantColor(imageUrl, Color(0xFF202020))
     Box(Modifier.fillMaxSize().blockTouches().background(Brush.verticalGradient(listOf(lerp(dominant.copy(alpha = 1f), Color.Black, 0.5f), Color.Black)))) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.player_car_mode), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(heading ?: stringResource(R.string.player_car_mode), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (onLockClick != null) {
+                    IconButton(onClick = onLockClick, modifier = Modifier.padding(4.dp)) {
+                        Icon(
+                            if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                            stringResource(if (locked) R.string.player_party_unlock else R.string.player_party_lock),
+                            tint = Color.White,
+                        )
+                    }
+                }
                 IconButton(onClick = onClose, modifier = Modifier.padding(4.dp)) {
                     Icon(Icons.Rounded.Close, stringResource(R.string.player_collapse), tint = Color.White, modifier = Modifier.padding(4.dp))
                 }
@@ -325,15 +346,27 @@ fun CarModeScreen(
                 Text(artist, color = Color.White.copy(alpha = 0.75f), fontSize = 26.sp, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                CarButton(Icons.Rounded.SkipPrevious, stringResource(R.string.player_previous), onPrevious)
+                // Locked: every control asks for the passcode first, pause included.
+                CarButton(
+                    Icons.Rounded.SkipPrevious,
+                    stringResource(R.string.player_previous),
+                    if (locked) ({ onLockClick?.invoke(); Unit }) else onPrevious,
+                    locked = locked,
+                )
                 CarButton(
                     if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
-                    onTogglePlay,
+                    if (locked) ({ onLockClick?.invoke(); Unit }) else onTogglePlay,
                     big = true,
                     loading = isLoading,
+                    locked = locked,
                 )
-                CarButton(Icons.Rounded.SkipNext, stringResource(R.string.player_next), onNext)
+                CarButton(
+                    Icons.Rounded.SkipNext,
+                    stringResource(R.string.player_next),
+                    if (locked) ({ onLockClick?.invoke(); Unit }) else onNext,
+                    locked = locked,
+                )
             }
             if (isLiked != null) {
                 Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {
@@ -362,24 +395,39 @@ private fun CarButton(
     onClick: () -> Unit,
     big: Boolean = false,
     loading: Boolean = false,
+    /** A passcode comes first: a small lock sits on the corner, so the button still looks usable. */
+    locked: Boolean = false,
 ) {
     val size = if (big) 120.dp else 96.dp
-    androidx.compose.material3.FilledIconButton(
-        onClick = onClick,
-        modifier = Modifier.size(size),
-        colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
-            containerColor = if (big) Color.White else Color.White.copy(alpha = 0.14f),
-            contentColor = if (big) Color.Black else Color.White,
-        ),
-    ) {
-        if (loading) {
-            CircularProgressIndicator(
-                color = if (big) Color.Black else Color.White,
-                strokeWidth = 4.dp,
-                modifier = Modifier.size(if (big) 56.dp else 40.dp),
-            )
-        } else {
-            Icon(icon, label, Modifier.size(if (big) 64.dp else 48.dp))
+    Box(Modifier.size(size)) {
+        androidx.compose.material3.FilledIconButton(
+            onClick = onClick,
+            modifier = Modifier.fillMaxSize(),
+            colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
+                containerColor = if (big) Color.White else Color.White.copy(alpha = 0.14f),
+                contentColor = if (big) Color.Black else Color.White,
+            ),
+        ) {
+            if (loading) {
+                CircularProgressIndicator(
+                    color = if (big) Color.Black else Color.White,
+                    strokeWidth = 4.dp,
+                    modifier = Modifier.size(if (big) 56.dp else 40.dp),
+                )
+            } else {
+                Icon(icon, label, Modifier.size(if (big) 64.dp else 48.dp))
+            }
+        }
+        if (locked) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .size(30.dp)
+                    .background(Color.Black.copy(alpha = 0.8f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Lock, null, tint = Color.White, modifier = Modifier.size(17.dp))
+            }
         }
     }
 }

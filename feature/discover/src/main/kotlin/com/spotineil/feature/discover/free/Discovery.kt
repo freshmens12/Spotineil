@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
@@ -107,6 +108,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import androidx.activity.compose.BackHandler
+import com.spotineil.feature.discover.free.wrapped.ListeningMapScreen
 import com.spotineil.feature.discover.free.wrapped.WrappedRecap
 import com.spotineil.feature.discover.free.wrapped.WrappedStory
 
@@ -114,12 +116,14 @@ import com.spotineil.feature.discover.free.wrapped.WrappedStory
 @Serializable data class YtCollectionRoute(val browseId: String, val title: String, val subtitle: String = "", val imageUrl: String? = null)
 @Serializable data class MoodRoute(val title: String, val browseId: String, val params: String? = null)
 @Serializable data object WrappedRoute
+@Serializable data object ListeningMapRoute
 
 fun NavGraphBuilder.discoveryScreens(nav: FreeNavigation) {
     composable<YtArtistRoute> { ArtistScreen(nav) }
     composable<YtCollectionRoute> { CollectionSongsScreen(nav) }
     composable<MoodRoute> { MoodScreen(nav) }
     composable<WrappedRoute> { WrappedScreen(nav) }
+    composable<ListeningMapRoute> { ListeningMapScreen(nav) }
 }
 
 /** Loading → data or a message. */
@@ -492,6 +496,9 @@ fun WrappedScreen(nav: FreeNavigation, viewModel: WrappedViewModel = hiltViewMod
 
     Column(Modifier.fillMaxSize()) {
         BackHeader(stringResource(R.string.wrapped_title), onBack = nav.onBack) {
+            IconButton(onClick = nav.onListeningMap) {
+                Icon(Icons.Rounded.CalendarMonth, stringResource(R.string.map_title))
+            }
             if (s != null && s.minutes > 0) {
                 IconButton(onClick = { shareWrapped(context, s, periodLabel) }) {
                     Icon(Icons.Rounded.Share, stringResource(R.string.wrapped_share))

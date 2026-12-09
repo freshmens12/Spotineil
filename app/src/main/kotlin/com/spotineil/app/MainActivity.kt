@@ -110,6 +110,7 @@ class MainActivity : AppCompatActivity() {
                             com.spotineil.core.ui.LocalMusicVideos provides true,
                             com.spotineil.core.ui.LocalAnimatedArtwork provides (ready.settings.animatedArtwork && !ready.settings.dataSaver),
                             com.spotineil.core.ui.LocalVisualizerEnabled provides ready.settings.visualizerEnabled,
+                            com.spotineil.core.ui.LocalVisualizerStyle provides ready.settings.visualizerStyle,
                         ) {
                             SpotineilApp(isLoggedIn = ready.isLoggedIn, guestMode = ready.settings.guestMode, mainViewModel = viewModel)
                         }

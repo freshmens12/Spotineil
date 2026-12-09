@@ -17,6 +17,7 @@ import com.spotineil.core.data.db.UserPlaylistEntity
 import com.spotineil.core.data.db.UserPlaylistItemEntity
 import com.spotineil.core.model.AccentColor
 import com.spotineil.core.model.AppLanguage
+import com.spotineil.core.model.SavedEqPreset
 import com.spotineil.core.model.ThemeMode
 import com.spotineil.core.model.TransitionMode
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -43,6 +44,8 @@ data class SpotineilBackup(
     val playlistItems: List<PlaylistItemRow> = emptyList(),
     val settings: Map<String, String> = emptyMap(),
     val plays: List<PlayRow> = emptyList(),
+    /** Equalizer curves the listener saved. */
+    val eqPresets: List<SavedEqPreset> = emptyList(),
 ) {
     @Serializable data class Row(val key: String, val json: String = "", val time: Long)
     @Serializable data class PlaylistRow(val id: String, val name: String, val createdAt: Long, val updatedAt: Long, val source: String? = null)
@@ -85,6 +88,7 @@ class BackupRepository @Inject constructor(
             playlists = playlists.allPlaylists().map { SpotineilBackup.PlaylistRow(it.id, it.name, it.createdAt, it.updatedAt, it.source) },
             playlistItems = playlists.allItems().map { SpotineilBackup.PlaylistItemRow(it.playlistId, it.mediaId, it.position, it.json, it.addedAt) },
             plays = playLog.all().map { SpotineilBackup.PlayRow(it.mediaId, it.artist, it.json, it.playedAt, it.listenedMs) },
+            eqPresets = settings.eqPresets.first(),
             settings = mapOf(
                 "theme" to s.themeMode.name,
                 "accent" to s.accent.name,
@@ -115,6 +119,8 @@ class BackupRepository @Inject constructor(
         b.settings["language"]?.let { v -> AppLanguage.entries.firstOrNull { it.name == v } }?.let { settings.setLanguage(it) }
         b.settings["dataSaver"]?.toBooleanStrictOrNull()?.let { settings.setDataSaver(it) }
         b.settings["transition"]?.let { v -> TransitionMode.entries.firstOrNull { it.name == v } }?.let { settings.setTransition(it) }
+        // Curves already on this phone keep their place; the backup's are added.
+        if (b.eqPresets.isNotEmpty()) settings.setEqPresets(settings.eqPresets.first() + b.eqPresets)
         // Listens already on this phone (same song at the same moment) are not added twice.
         val have = playLog.all().mapTo(HashSet()) { it.mediaId to it.playedAt }
         playLog.insertAll(b.plays.filter { (it.mediaId to it.playedAt) !in have }.map { com.spotineil.core.data.db.PlayLogEntity(mediaId = it.mediaId, artist = it.artist, json = it.json, playedAt = it.playedAt, listenedMs = it.listenedMs) })

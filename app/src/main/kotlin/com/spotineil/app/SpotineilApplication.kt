@@ -14,17 +14,34 @@ import dagger.hilt.android.HiltAndroidApp
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 @HiltAndroidApp
 class SpotineilApplication : Application(), ImageLoaderFactory {
 
     @Inject lateinit var widgetUpdater: WidgetUpdater
     @Inject lateinit var youTubeDownloader: com.spotineil.core.player.youtube.YouTubeDownloader
+    @Inject lateinit var autoDownloader: com.spotineil.core.player.download.AutoDownloader
+    @Inject lateinit var settings: com.spotineil.core.data.repository.SettingsRepository
+    @Inject @com.spotineil.core.common.ApplicationScope
+    lateinit var appScope: kotlinx.coroutines.CoroutineScope
 
     override fun onCreate() {
         super.onCreate()
         CrashReporter.install(this)
+        // Arm the crash log from the setting as soon as the process starts, not only once the main
+        // screen opens. Playback runs in a service: started from a widget, Bluetooth or Android
+        // Auto, the app's screen may never open, and a crash there would otherwise go unrecorded.
+        appScope.launch {
+            settings.settings
+                .map { it.crashLogsEnabled }
+                .distinctUntilChanged()
+                .collect { CrashReporter.setEnabled(this@SpotineilApplication, it) }
+        }
         youTubeDownloader.start()
+        autoDownloader.start()
         widgetUpdater.start()
     }
 

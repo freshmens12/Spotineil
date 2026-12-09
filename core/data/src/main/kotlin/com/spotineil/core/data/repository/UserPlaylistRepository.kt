@@ -8,6 +8,7 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
@@ -38,6 +39,11 @@ class UserPlaylistRepository @Inject constructor(
     }
 
     fun songs(id: String): Flow<List<PlayableMedia>> = dao.observeItems(id).map { rows -> rows.mapNotNull { decode(it.json) } }
+
+    /** The songs in their current order (for export). */
+    suspend fun currentSongs(id: String): List<PlayableMedia> = dao.items(id).mapNotNull { decode(it.json) }
+
+    suspend fun nameOf(id: String): String? = dao.observePlaylist(id).first()?.name
 
     suspend fun create(name: String, songs: List<PlayableMedia> = emptyList(), source: String? = null): String {
         val id = UUID.randomUUID().toString()

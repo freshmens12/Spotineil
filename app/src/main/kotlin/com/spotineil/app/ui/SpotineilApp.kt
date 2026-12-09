@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,7 +66,9 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.spotineil.app.MainUiState
 import com.spotineil.app.MainViewModel
+import com.spotineil.app.collectAsStateValue
 import com.spotineil.app.R
 import com.spotineil.app.widget.WidgetLink
 import com.spotineil.app.auth.openSpotifyInPlayStore
@@ -106,6 +109,7 @@ import androidx.compose.material.icons.rounded.Explore
 import com.spotineil.feature.library.libraryScreens
 import com.spotineil.feature.library.navigateToLikedSongs
 import com.spotineil.feature.library.navigateToLocalFiles
+import com.spotineil.feature.library.navigateToSmartPlaylist
 import com.spotineil.feature.library.navigateToDownloads
 import com.spotineil.feature.player.PlayerHost
 import com.spotineil.feature.playlist.navigateToPlaylist
@@ -170,7 +174,9 @@ fun SpotineilApp(isLoggedIn: Boolean, guestMode: Boolean, mainViewModel: MainVie
         }
     }
     UpdateDialog()
-    val crashShowing = CrashReportDialog()
+    // Crash logs are opt-in: the setting decides whether a report is kept, shown and shareable.
+    val crashLogsOn = (mainViewModel.uiState.collectAsStateValue() as? MainUiState.Ready)?.settings?.crashLogsEnabled == true
+    val crashShowing = CrashReportDialog(enabled = crashLogsOn)
     val oldAppShowing = OldAppDialog(enabled = !crashShowing)
     WhatsNewDialog(enabled = !crashShowing && !oldAppShowing)
 }
@@ -188,6 +194,13 @@ private fun MainShell(mainViewModel: MainViewModel, free: Boolean) {
     var lyricsRequested by remember { mutableStateOf(false) }
     val openLyrics = remember { { lyricsRequested = true; playerExpanded = true } }
     val showMessage: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
+
+    // Opened with no connection: say so and show what still plays. It closes by itself when the
+    // phone comes back online, and "Check again" looks right away.
+    var retryKey by remember { mutableIntStateOf(0) }
+    val online = rememberOnline(retryKey)
+    var offlineOpen by rememberSaveable { mutableStateOf(!online) }
+    LaunchedEffect(online) { if (online) offlineOpen = false }
 
     // Media notification for local playback (Android 13+).
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -278,6 +291,9 @@ private fun MainShell(mainViewModel: MainViewModel, free: Boolean) {
                 onLyricsOpened = { lyricsRequested = false },
             )
         }
+        if (offlineOpen && !LocalPipState.current.isInPip) {
+            OfflineScreen(onDismiss = { offlineOpen = false }, onRetry = { retryKey++ })
+        }
     }
 }
 
@@ -367,6 +383,7 @@ private fun AppNavHost(navController: NavHostController, onMessage: (String) -> 
             onYtCollection = { id, title, subtitle, image -> navController.navigate(com.spotineil.feature.discover.free.YtCollectionRoute(id, title, subtitle, image)) },
             onMood = { navController.navigate(com.spotineil.feature.discover.free.MoodRoute(it.title, it.browseId, it.params)) },
             onWrapped = { navController.navigate(com.spotineil.feature.discover.free.WrappedRoute) },
+            onListeningMap = { navController.navigate(com.spotineil.feature.discover.free.ListeningMapRoute) },
             onSpotify = { navController.navigate(SpotifyLibraryRoute) },
             onSpotifyConnect = { navController.navigate(SpotifyConnectRoute) },
             onSpotifyPlaylist = { id, name -> navController.navigate(SpotifyPlaylistRoute(id, name)) },
@@ -398,6 +415,7 @@ private fun AppNavHost(navController: NavHostController, onMessage: (String) -> 
                 onLikedSongsClick = { navController.navigateToLikedSongs() },
                 onLocalFilesClick = { navController.navigateToLocalFiles() },
                 onMessage = onMessage,
+                onSmartPlaylistClick = { navController.navigateToSmartPlaylist(it) },
             ),
             onBack = back,
         )

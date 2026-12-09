@@ -49,6 +49,11 @@ fun PlayerHost(
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
     var karaoke by rememberSaveable { mutableStateOf(false) }
     var carMode by rememberSaveable { mutableStateOf(false) }
+    // Party mode: the big car-mode controls, with skipping behind a passcode.
+    var partyMode by rememberSaveable { mutableStateOf(false) }
+    var partyCode by rememberSaveable { mutableStateOf<String?>(null) }
+    var partyLocked by rememberSaveable { mutableStateOf(false) }
+    var passcodeAsk by rememberSaveable { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(openLyrics) {
         if (openLyrics) {
             showLyrics = true
@@ -75,6 +80,7 @@ fun PlayerHost(
         onToggleLyrics = { showLyrics = !showLyrics },
         onAddToPlaylist = state.track?.media?.takeIf { !it.isLive }?.let { { sheet = "playlist" } },
         onCarMode = { carMode = true },
+        onPartyMode = { partyMode = true; passcodeAsk = "set" },
         onArtistClick = {
             state.track?.artistUri?.substringAfterLast(':')?.let { onExpandedChange(false); onArtistClick(it) }
         },
@@ -179,6 +185,81 @@ fun PlayerHost(
             onClose = { carMode = false },
         )
     }
+    if (partyMode && expanded) {
+        CarModeScreen(
+            title = state.track?.name.orEmpty(),
+            artist = state.track?.artists.orEmpty(),
+            imageUrl = state.track?.imageUrl,
+            isPlaying = state.playback.isPlaying,
+            isLoading = state.playback.isLoading,
+            isLiked = state.isLiked.takeIf { state.canLike },
+            onPrevious = viewModel::previous,
+            onTogglePlay = viewModel::togglePlayPause,
+            onNext = viewModel::next,
+            onLike = viewModel::toggleLike,
+            // Leaving a locked party needs the passcode too, or the lock only guards skipping.
+            onClose = {
+                if (partyLocked) {
+                    passcodeAsk = "exit"
+                } else {
+                    partyMode = false
+                    partyCode = null
+                    partyLocked = false
+                }
+            },
+            heading = androidx.compose.ui.res.stringResource(R.string.player_party_mode),
+            locked = partyLocked,
+            onLockClick = {
+                when {
+                    partyCode == null -> passcodeAsk = "set"
+                    partyLocked -> passcodeAsk = "unlock"
+                    else -> partyLocked = true
+                }
+            },
+        )
+    }
+
+    when (passcodeAsk) {
+        "set" -> PasscodeDialog(
+            message = androidx.compose.ui.res.stringResource(R.string.player_party_set_code),
+            onDismiss = { passcodeAsk = null; partyLocked = partyCode != null },
+            onSubmit = { code ->
+                partyCode = code
+                partyLocked = true
+                passcodeAsk = null
+                true
+            },
+        )
+        "unlock" -> PasscodeDialog(
+            message = androidx.compose.ui.res.stringResource(R.string.player_party_enter_code),
+            onDismiss = { passcodeAsk = null },
+            onSubmit = { code ->
+                if (code != partyCode) {
+                    false
+                } else {
+                    partyLocked = false
+                    passcodeAsk = null
+                    true
+                }
+            },
+        )
+        "exit" -> PasscodeDialog(
+            message = androidx.compose.ui.res.stringResource(R.string.player_party_exit_code),
+            onDismiss = { passcodeAsk = null },
+            onSubmit = { code ->
+                if (code != partyCode) {
+                    false
+                } else {
+                    partyMode = false
+                    partyCode = null
+                    partyLocked = false
+                    passcodeAsk = null
+                    true
+                }
+            },
+        )
+    }
+
     when (sheet) {
         "queue" -> QueueSheet(viewModel) { sheet = null }
         "devices" -> DevicesSheet { sheet = null }

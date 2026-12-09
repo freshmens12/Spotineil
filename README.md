@@ -32,11 +32,12 @@ Everything below is free, with no account and no ads.
 
 ### 🎵 Music
 - **Full-length songs from YouTube Music**, played in Spotineil's own audio player, also with the screen off.
-- **Home**: Trending music for your country, Jump back in, **Continue listening** (picks up where you stopped) and made-for-you shelves: Your top artists, Because you liked… and Rediscover.
+- **Home**: Trending music for your country, Jump back in, **Continue listening** and made-for-you shelves: Your top artists, Because you liked… and Rediscover.
 - **Search** with suggestions as you type, **voice search**, recent searches, and filters for songs, albums, stations and podcasts. YouTube Music results show first, and results from other sources are added as they arrive.
 - **Moods and genres** (OPM, Chill, Workout and more), charts, **artist pages** (popular songs, albums, singles, similar artists) and **album and playlist pages**.
 - **Start radio**, **Play similar**, **playlist radio** and autoplay when the queue runs out.
 - **Spotineil Wrapped**: minutes listened, top songs and top artists for this month, this year or all time, with a card you can share. Counted on your phone only.
+- **Listening map**: a calendar of how much you listened each day, and a year-by-year list with minutes, songs and your most-played artist.
 
 ### 🎬 Music videos
 - Switch between **Song** and **Video** at the top of Now playing, or tap the cover.
@@ -54,15 +55,17 @@ Everything below is free, with no account and no ads.
 - Save to Music/Spotineil and Movies/Spotineil, or **any folder you pick**.
 - Several at once, with progress in the notification. Downloads continue after a lost connection, keep going when you leave the app, and check free space first.
 - **Downloads page**: show All, Music or Videos, watch saved videos, and **Mark all** to delete several at once.
+- **Keep downloaded**: turn it on for Liked Songs or a playlist, and songs you add later are saved by themselves.
 - **Lyrics downloads** as .lrc or .txt.
 
 ### ▶️ Player
 - **9 cover styles** that move with the music: Still, Living, Vinyl, CD, Beat, 3D tilt, Ripples, **Cassette** and **Neon**. Touch and hold the cover to change it.
 - **Apple Music animated artwork** when an album has one.
 - Swipe the cover to skip, slide between songs, mini player and queue (reorder, remove, save as playlist).
-- **Car mode** (just the song and very large buttons), **sleep timer** that fades out, and an output picker (Bluetooth, wired, cast).
+- **Car mode** (just the song and very large buttons), **party mode** (car mode with an optional 4-digit passcode so nobody can skip, pause or leave), **sleep timer** that fades out, and an output picker (Bluetooth, wired, cast).
 - Controls on the **notification, lock screen and Bluetooth**, with a like button, and **Android Auto**.
-- Songs continue where you left them.
+- Songs always start from the beginning; podcast episodes continue where you left them.
+- Close the app and open it again: your queue is still there, paused.
 
 ### 🎤 Lyrics and karaoke
 - **Synced lyrics** that follow the song, line by line (from LRCLIB).
@@ -73,30 +76,33 @@ Everything below is free, with no account and no ads.
 
 ### 🔊 Sound
 - **Crossfade** or **AutoMix** between songs, gapless within an album.
-- **Equalizer** with presets (Flat, Bass boost, Vocal, Rock, Pop, Treble) or your own 5 bands.
+- **Equalizer** with presets (Flat, Bass boost, Vocal, Rock, Pop, Treble) or your own 5 bands. Save your own curves by name, and export or import them as a small file.
 - **Volume leveling** that brings quiet songs up, **skip silence**, and **podcast speed** (0.75× to 2×).
 
 ### 📻 More free music, radio and podcasts
 - Independent artists on **Audius** and **Jamendo**, Creative Commons remixes on **ccMixter**, and live concerts and free albums from the **Internet Archive**.
 - **Thousands of live radio stations** (Radio Browser), with stations near you and your favourites.
 - **Podcasts** from the Apple Podcasts directory, with episodes from each show's own feed. Follow the shows you like.
+- Each episode shows how much is left, or **Played**, and each show can have its own speed.
 
 ### 📚 Your library
-- **Liked Songs**, **your own playlists** (create, rename, reorder, delete) and **History** of every song you played, with a filter box.
+- **Liked Songs**, **your own playlists** (create, rename, reorder, delete, export and import as .json or .m3u to move them to another phone), **smart playlists** that fill themselves (Recently added, Never played, Top this month / year / all time, Forgotten gems) and **History** of every song you played, with a filter box.
 - Followed podcasts, saved stations, and the **music files on your phone** (which you can also delete from the app).
 - **Backup & restore**: save everything to a file and bring it back on any phone.
 - Your library is kept on your phone, not on a server.
 
 ### 📱 Widgets
-- Six home-screen widgets: **Your playlists** (tap to shuffle), **Player** (2×2), **Now playing** (4×1), **Mini player** (2×1), **Quick actions** (4×1) and **Recently played** (4×2). Long-press your Home screen, tap Widgets and pick Spotineil.
+- Eight home-screen widgets: **Your playlists** (tap to shuffle), **Player** (2×2), **Now playing** (4×1), **Now playing with progress** (4×2), **Quick picks**, **Mini player** (2×1), **Quick actions** (4×1) and **Recently played** (4×2). Long-press your Home screen, tap Widgets and pick Spotineil.
 
 ### 🎨 Look and language
 - Themes: System, Light, Dark, AMOLED black and **Soft glass**, with 8 accent colours.
 - English, Spanish and Tagalog, or Automatic (follows your phone).
+- On tablets and wide screens, smart playlists open next to the list.
 
 ### 🛠️ Updates and help
 - **In-app updates**: Spotineil tells you when a new version is out and shows what changed. **What's new** appears after each update.
-- **Crash reports you control**: after a crash you can read the report and choose to send it as a GitHub issue. Nothing is sent by itself.
+- **Crash logs you control**: off at first. Turn on **Keep crash logs** in Settings and, after a crash, you can read the report and choose to send it as a GitHub issue. Nothing is sent by itself.
+- **Offline screen**: open Spotineil without internet and it lists your downloaded songs, so you can still play them.
 - Share Spotineil, About, credits for every library and service, and Support the developer.
 
 ### 🟢 Spotify (optional)

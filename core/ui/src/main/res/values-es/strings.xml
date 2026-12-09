@@ -32,6 +32,14 @@
     <string name="ui_more_options">Más opciones</string>
     <string name="ui_cover_style">Estilo de portada</string>
     <string name="ui_cover_style_hint">Consejo: mantén pulsada la portada en Reproduciendo para cambiarlo, y deslízala para saltar.</string>
+    <string name="ui_cover_all">Todo</string>
+    <string name="ui_visualizer">Visualizador en la portada</string>
+    <string name="ui_visualizer_hint">Lo que se ve sobre la portada mientras suena una canción</string>
+    <string name="ui_visualizer_off">Apagado</string>
+    <string name="ui_visualizer_bars">Barras</string>
+    <string name="ui_visualizer_waves">Ondas</string>
+    <string name="ui_visualizer_lights">Luces</string>
+    <string name="ui_visualizer_all">Todo</string>
     <string name="ui_cover_still">Quieta</string>
     <string name="ui_cover_still_desc">Una portada normal que no se mueve</string>
     <string name="ui_cover_living">Viva</string>
@@ -94,4 +102,10 @@
     <string name="ui_video_pause">Pausar</string>
     <string name="ui_video_next">Siguiente</string>
     <string name="ui_video_previous">Anterior</string>
+    <string name="ui_keep_downloaded">Mantener descargada</string>
+    <string name="ui_keep_downloaded_on">Se mantiene descargada</string>
+    <string name="ui_keep_downloaded_title">¿Mantener %1$s descargada?</string>
+    <string name="ui_keep_downloaded_body">Las canciones que se añadan se guardarán solas en el teléfono, con el tipo de archivo que elegiste en Ajustes. Solo con Wi-Fi sigue aplicándose.</string>
+    <string name="ui_keep_downloaded_confirm">Mantener descargada</string>
+    <string name="ui_keep_downloaded_cancel">Cancelar</string>
 </resources>

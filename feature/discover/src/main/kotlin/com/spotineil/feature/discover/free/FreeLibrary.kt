@@ -1,10 +1,12 @@
 package com.spotineil.feature.discover.free
 
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.DownloadDone
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
@@ -24,6 +26,7 @@ import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,6 +56,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.stateIn
 
 data class FreeLibraryUiState(
@@ -78,6 +82,8 @@ class FreeLibraryViewModel @Inject constructor(
     recents: RecentsRepository,
     private val freePlayer: FreePlayer,
     private val userPlaylists: com.spotineil.core.data.repository.UserPlaylistRepository,
+    private val transfer: com.spotineil.core.data.repository.PlaylistTransferRepository,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
     val state: StateFlow<FreeLibraryUiState> = combine(liked.liked, podcasts.followed, radio.favorites, recents.recent(50)) { l, p, s, r ->
         FreeLibraryUiState(l.size, p, s, r.filterIsInstance<RecentItem.Collection>().map { it.collection })
@@ -89,6 +95,22 @@ class FreeLibraryViewModel @Inject constructor(
 
     /** Makes an empty playlist and hands its id to [opened]. */
     fun createPlaylist(name: String, opened: (String) -> Unit) = viewModelScope.launch { opened(userPlaylists.create(name)) }
+
+    private val _message = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 2)
+
+    /** How an import went, for a short message at the bottom. */
+    val message: kotlinx.coroutines.flow.SharedFlow<String> = _message.asSharedFlow()
+
+    /** Reads a playlist file (.json or .m3u) into a new playlist and opens it. */
+    fun importPlaylist(uri: android.net.Uri, opened: (String) -> Unit) = viewModelScope.launch {
+        runCatching { transfer.import(uri) }.fold(
+            { result ->
+                _message.tryEmit(context.getString(R.string.playlist_import_done, result.added, result.name))
+                opened(result.playlistId)
+            },
+            { _message.tryEmit(context.getString(R.string.playlist_import_failed)) },
+        )
+    }
 }
 
 @Composable
@@ -106,6 +128,10 @@ fun FreeLibraryRoute(nav: FreeNavigation, viewModel: FreeLibraryViewModel = hilt
     }
     var filter by rememberSaveable { mutableStateOf(LibraryFilter.All) }
     val show = { f: LibraryFilter -> filter == LibraryFilter.All || filter == f }
+    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> uri?.let { viewModel.importPlaylist(it) { id -> nav.onUserPlaylist(id) } } }
+    LaunchedEffect(Unit) { viewModel.message.collect { nav.onMessage(it) } }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomContentPadding.current + 16.dp)) {
         item(key = "title") { ScreenTitle(stringResource(R.string.free_library_title), nav.onSettings, Modifier.statusBarsPadding()) }
@@ -125,6 +151,13 @@ fun FreeLibraryRoute(nav: FreeNavigation, viewModel: FreeLibraryViewModel = hilt
                 LibraryRow(stringResource(R.string.free_downloads), stringResource(R.string.free_downloads_desc), nav.onDownloads) { m ->
                     Box(m.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.DownloadDone, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                    }
+                }
+            }
+            item(key = "listeningMap") {
+                LibraryRow(stringResource(R.string.map_title), stringResource(R.string.map_row_desc), nav.onListeningMap) { m ->
+                    Box(m.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.CalendarMonth, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                     }
                 }
             }
@@ -161,6 +194,21 @@ fun FreeLibraryRoute(nav: FreeNavigation, viewModel: FreeLibraryViewModel = hilt
                 LibraryRow(stringResource(R.string.free_create_playlist), stringResource(R.string.free_create_playlist_desc), { naming = true }) { m ->
                     Box(m.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(28.dp))
+                    }
+                }
+            }
+            item(key = "importPlaylist") {
+                LibraryRow(
+                    stringResource(R.string.playlist_import),
+                    stringResource(R.string.playlist_import_desc),
+                    {
+                        importLauncher.launch(
+                            arrayOf("application/json", "audio/x-mpegurl", "text/plain", "application/octet-stream"),
+                        )
+                    },
+                ) { m ->
+                    Box(m.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.PlaylistAdd, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(28.dp))
                     }
                 }
             }

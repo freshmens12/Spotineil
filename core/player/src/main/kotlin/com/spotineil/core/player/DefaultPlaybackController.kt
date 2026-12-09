@@ -10,12 +10,14 @@ import com.spotify.android.appremote.api.error.CouldNotFindSpotifyApp
 import com.spotify.android.appremote.api.error.NotLoggedInException
 import com.spotineil.core.common.ApplicationScope
 import com.spotineil.core.data.repository.ConnectRepository
+import com.spotineil.core.data.repository.QueuePersistenceRepository
 import com.spotineil.core.model.Device
 import com.spotineil.core.model.LocalTrack
 import com.spotineil.core.model.PlayableMedia
 import com.spotineil.core.model.toPlayable
 import com.spotineil.core.model.PlaybackQueue
 import com.spotineil.core.model.PlaybackState
+import com.spotineil.core.model.PlaybackSource
 import com.spotineil.core.model.RemoteConnectionState
 import com.spotineil.core.model.SpotineilException
 import com.spotineil.core.network.auth.Clock
@@ -38,6 +40,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -49,6 +53,7 @@ class DefaultPlaybackController @Inject constructor(
     private val connect: ConnectEngine,
     private val local: LocalEngine,
     private val connectRepository: ConnectRepository,
+    private val queuePersistence: QueuePersistenceRepository,
     @ApplicationScope private val scope: CoroutineScope,
     private val clock: Clock,
 ) : PlaybackController {
@@ -131,6 +136,31 @@ class DefaultPlaybackController @Inject constructor(
             })
         }
         scope.launch { remote.connection.collect { updatePolling() } }
+
+        // Put the last queue back on a cold start, ready at the spot it left off — but paused.
+        // Opening the app must never start music on its own.
+        scope.launch {
+            val saved = queuePersistence.load() ?: return@launch
+            if (saved.source != PlaybackSource.Local) return@launch
+            val current = saved.queue.current?.media ?: return@launch
+            // The saved queue is the song that was playing followed by what came after it.
+            val items = listOf(current) + saved.queue.upcoming.mapNotNull { it.media }
+            local.restore(items, startIndex = 0, startPositionMs = saved.positionMs)
+            // Hand the controls to the on-device player as well. Without this the song showed in
+            // the player but route() stayed None, so play, next and previous did nothing at all.
+            localActive.value = true
+        }
+
+        // Save the queue whenever the song changes or playback pauses, position included.
+        scope.launch {
+            state.filter { it.source == PlaybackSource.Local && it.track != null }
+                .distinctUntilChangedBy { it.track?.uri to it.isPlaying }
+                .collect { s ->
+                    if (route() == Route.Local) {
+                        queuePersistence.save(PlaybackSource.Local, queue(), s.positionMs)
+                    }
+                }
+        }
     }
 
     /** Poll the Web API only when App Remote can't give us push updates. */
@@ -348,8 +378,8 @@ class DefaultPlaybackController @Inject constructor(
                             val duration = s.track?.durationMs ?: 0
                             val remaining = duration - s.estimatedPosition(clock.now())
                             if (s.track?.uri != startUri) break
-                            if (duration > 0 && remaining <= SLEEP_FADE_MS) {
-                                fadeOut((remaining - 500).coerceAtLeast(0))
+                            if (duration > 0 && remaining <= END_OF_TRACK_FADE_MS) {
+                                fadeOut(remaining.coerceAtLeast(0))
                                 break
                             }
                             delay(500)
@@ -387,3 +417,4 @@ class DefaultPlaybackController @Inject constructor(
     }
 }
 private const val SLEEP_FADE_MS = 30_000L
+private const val END_OF_TRACK_FADE_MS = 10_000L

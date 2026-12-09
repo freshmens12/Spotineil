@@ -69,6 +69,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -77,10 +78,16 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @Serializable data class UserPlaylistRoute(val id: String)
 
+/** A file name Android can save: no path separators or other characters it refuses. */
+private fun exportFileName(name: String?): String =
+    (name ?: "playlist").replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifBlank { "playlist" }.take(60)
+
 @HiltViewModel
 class UserPlaylistViewModel @Inject constructor(
     savedState: SavedStateHandle,
     private val repository: UserPlaylistRepository,
+    private val transfer: com.spotineil.core.data.repository.PlaylistTransferRepository,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val freePlayer: FreePlayer,
 ) : ViewModel() {
     val id = savedState.toRoute<UserPlaylistRoute>().id
@@ -94,6 +101,27 @@ class UserPlaylistViewModel @Inject constructor(
     fun remove(media: PlayableMedia) = viewModelScope.launch { repository.remove(id, media.mediaId) }
     fun move(from: Int, to: Int) = viewModelScope.launch { repository.move(id, from, to) }
     suspend fun radio(list: List<PlayableMedia>): Boolean = freePlayer.playRadioFrom(list)
+
+    private val _message = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 2)
+
+    /** What an export said, for a short message at the bottom. */
+    val message: kotlinx.coroutines.flow.SharedFlow<String> = _message.asSharedFlow()
+
+    fun exportJson(target: android.net.Uri) = export(target, m3u = false)
+
+    fun exportM3u(target: android.net.Uri) = export(target, m3u = true)
+
+    private fun export(target: android.net.Uri, m3u: Boolean) = viewModelScope.launch {
+        val result = runCatching {
+            if (m3u) transfer.exportM3u(target, id) else transfer.exportJson(target, id)
+        }
+        _message.tryEmit(
+            result.fold(
+                { context.getString(R.string.playlist_export_done) },
+                { context.getString(R.string.playlist_export_failed) },
+            ),
+        )
+    }
 }
 
 @Composable
@@ -103,6 +131,13 @@ fun UserPlaylistScreen(nav: FreeNavigation, viewModel: UserPlaylistViewModel = h
     var menuOpen by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<String?>(null) }
     var songMenu by remember { mutableStateOf<PlayableMedia?>(null) }
+    val jsonLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri -> uri?.let(viewModel::exportJson) }
+    val m3uLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("audio/x-mpegurl"),
+    ) { uri -> uri?.let(viewModel::exportM3u) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.message.collect { nav.onMessage(it) } }
     // Local copy while dragging, so rows move smoothly before the database catches up.
     var order by remember(songs) { mutableStateOf(songs.orEmpty()) }
 
@@ -114,11 +149,23 @@ fun UserPlaylistScreen(nav: FreeNavigation, viewModel: UserPlaylistViewModel = h
                 Text(pluralStringResource(R.plurals.playlist_song_count, order.size, order.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (order.isNotEmpty()) com.spotineil.core.ui.DownloadCollectionButton(playlist?.name.orEmpty(), order)
+            if (order.isNotEmpty()) com.spotineil.core.ui.KeepDownloadedButton(
+                com.spotineil.core.model.AutoDownloadSource.Playlist(viewModel.id),
+                playlist?.name.orEmpty(),
+            )
             if (order.isNotEmpty()) PlaylistRadioButton(nav) { viewModel.radio(order) }
             Box {
                 IconButton(onClick = { menuOpen = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.playlist_options)) }
                 DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }, containerColor = menuContainer()) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.playlist_rename)) }, onClick = { menuOpen = false; dialog = "rename" })
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.playlist_export_json)) },
+                        onClick = { menuOpen = false; jsonLauncher.launch(exportFileName(playlist?.name) + ".json") },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.playlist_export_m3u)) },
+                        onClick = { menuOpen = false; m3uLauncher.launch(exportFileName(playlist?.name) + ".m3u") },
+                    )
                     DropdownMenuItem(text = { Text(stringResource(R.string.playlist_delete)) }, onClick = { menuOpen = false; dialog = "delete" })
                 }
             }

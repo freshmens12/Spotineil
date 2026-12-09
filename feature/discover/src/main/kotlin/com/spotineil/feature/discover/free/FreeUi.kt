@@ -91,6 +91,7 @@ class FreePlayer @Inject constructor(
     private val playLog: com.spotineil.core.data.repository.PlayLogRepository,
     private val youTube: com.spotineil.core.data.repository.YouTubeRepository,
     private val lastFm: com.spotineil.core.data.repository.LastFmRepository,
+    private val podcastPlayback: com.spotineil.core.data.repository.PodcastPlaybackRepository,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
 
@@ -103,7 +104,7 @@ class FreePlayer @Inject constructor(
     fun playMedia(items: List<PlayableMedia>, index: Int) {
         if (items.isEmpty()) return
         val start = index.coerceIn(0, items.lastIndex)
-        player.playMedia(items, start, positions.resumePoint(items[start].mediaId, items[start].durationMs))
+        player.playMedia(items, start, startPoint(items[start]))
         scope.launch { recents.record(RecentItem.Song(items[start])) }
     }
 
@@ -131,7 +132,7 @@ class FreePlayer @Inject constructor(
         val i = index.coerceIn(0, list.lastIndex)
         _youTubeIndex.value = i
         val song = list[i].toPlayable()
-        player.playMedia(list.map { it.toPlayable() }, i, positions.resumePoint(song.mediaId, song.durationMs))
+        player.playMedia(list.map { it.toPlayable() }, i, startPoint(song))
         scope.launch { recents.record(RecentItem.Song(list[i].toPlayable())) }
         saveYouTubePosition(0)
     }
@@ -198,12 +199,30 @@ class FreePlayer @Inject constructor(
         return song.id to if (nearEnd) 0L else positionMs
     }
 
-    /** Stores the current song's position for [SongPositionStore]; live radio has none. */
+    /**
+     * Where to start [media] when you pick it. Songs always start from the beginning. Only
+     * podcast episodes carry on from where you stopped, since nobody wants to hear the first
+     * twenty minutes of an episode twice.
+     */
+    private fun startPoint(media: PlayableMedia): Long =
+        if (media.isEpisode) positions.resumePoint(media.mediaId, media.durationMs) else 0L
+
+    /** Stores a podcast episode's position for [SongPositionStore]; songs are not remembered. */
     private fun rememberPosition() {
         val s = player.state.value
         val track = s.track ?: return
-        if (track.durationMs <= 0 || track.isLive) return
-        positions.save(track.uri, s.estimatedPosition(System.currentTimeMillis()))
+        if (track.durationMs <= 0 || track.isLive || !track.isEpisode) return
+        val positionMs = s.estimatedPosition(System.currentTimeMillis())
+        positions.save(track.uri, positionMs)
+        // Podcasts keep their own record, so the show's episode list can say how far you got and
+        // which ones you have finished.
+        val feedUrl = track.media?.podcastFeedUrl
+        val episodeId = track.media?.mediaId?.removePrefix("episode:")
+        if (track.isEpisode && feedUrl != null && episodeId != null) {
+            scope.launch {
+                runCatching { podcastPlayback.savePosition(feedUrl, episodeId, positionMs, track.durationMs) }
+            }
+        }
     }
 
     /** Saves the queue, the song and [positionMs] (runs in the app scope, so it also works on exit). */

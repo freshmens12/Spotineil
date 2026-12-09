@@ -1,12 +1,17 @@
 package com.spotineil.core.model
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 enum class RepeatMode { Off, All, One;
     fun next(): RepeatMode = when (this) { Off -> All; All -> One; One -> Off }
 }
 
 /** Which engine is producing audio. */
+@Serializable
 enum class PlaybackSource { None, SpotifyAppRemote, SpotifyConnect, Local }
 
+@Serializable
 data class NowPlayingTrack(
     val uri: String,
     val name: String,
@@ -61,6 +66,7 @@ data class PlaybackState(
 }
 
 /** Queue entry; [index] is stable within the snapshot. */
+@Serializable
 data class QueueItem(
     val key: String,
     val uri: String,
@@ -71,6 +77,7 @@ data class QueueItem(
     val media: PlayableMedia? = null,
 )
 
+@Serializable
 data class PlaybackQueue(
     val current: QueueItem?,
     val upcoming: List<QueueItem>,

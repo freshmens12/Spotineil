@@ -40,6 +40,12 @@ internal object Leveling {
 internal class AudioEffectsController(private val player: ExoPlayer) : Player.Listener {
 
     private var settings = AudioSettings()
+
+    /**
+     * The speed the listener chose for one podcast show, or null to use the app-wide podcast
+     * speed. Set by [LocalPlaybackService] from the podcast settings on the phone.
+     */
+    var showSpeed: (feedUrl: String?) -> Float? = { null }
     private var sessionId = C.AUDIO_SESSION_ID_UNSET
     private var equalizer: Equalizer? = null
     private var leveler: DynamicsProcessing? = null
@@ -132,10 +138,17 @@ internal class AudioEffectsController(private val player: ExoPlayer) : Player.Li
     }
 
     private fun applySpeed(item: MediaItem?) {
-        val isEpisode = item?.mediaMetadata?.extras?.getBoolean(EXTRA_IS_EPISODE) == true
-        val speed = if (isEpisode) settings.podcastSpeed.coerceIn(0.5f, 3f) else 1f
+        val extras = item?.mediaMetadata?.extras
+        val isEpisode = extras?.getBoolean(EXTRA_IS_EPISODE) == true
+        // A speed set on the show itself wins over the one in Settings -> Sound.
+        val speed = if (!isEpisode) 1f else {
+            (showSpeed(extras?.getString(EXTRA_PODCAST_FEED)) ?: settings.podcastSpeed).coerceIn(0.5f, 3f)
+        }
         if (player.playbackParameters.speed != speed) player.playbackParameters = PlaybackParameters(speed)
     }
+
+    /** Re-read the speed for whatever is playing (after the listener changes a show's speed). */
+    fun refreshSpeed() = applySpeed(player.currentMediaItem)
 
     private fun releaseEffects() {
         runCatching { equalizer?.release() }

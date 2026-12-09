@@ -1,0 +1,31 @@
+# Detekt rules for Spotineil. Only the checks the code passes today are on, so `./gradlew detekt`
+# is a real gate instead of a wall of old findings. Turn more rule sets on as the debt is paid.
+build:
+  maxIssues: 0
+  weights: {}
+
+comments:
+  active: false
+complexity:
+  active: false
+coroutines:
+  active: false
+empty-blocks:
+  active: false
+exceptions:
+  active: false
+naming:
+  active: false
+performance:
+  active: false
+potential-bugs:
+  active: true
+  # Compose and Android code lean on these; not worth failing a build over today.
+  UnsafeCallOnNullableType:
+    active: false
+  UnsafeCast:
+    active: false
+  LateinitUsage:
+    active: false
+style:
+  active: false

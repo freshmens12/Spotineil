@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,6 +57,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -72,6 +74,10 @@ import com.spotineil.core.designsystem.theme.LocalBottomContentPadding
 import com.spotineil.core.model.LibraryItem
 import com.spotineil.core.model.LibraryItemType
 import com.spotineil.core.model.LibrarySort
+import com.spotineil.core.model.PlayableMedia
+import com.spotineil.core.model.SmartPlaylist
+import com.spotineil.core.ui.AdaptivePaneLayout
+import com.spotineil.core.ui.IsTwoPane
 
 data class LibraryCallbacks(
     val onPlaylistClick: (String) -> Unit,
@@ -80,31 +86,52 @@ data class LibraryCallbacks(
     val onLikedSongsClick: () -> Unit,
     val onLocalFilesClick: () -> Unit,
     val onMessage: (String) -> Unit,
+    val onSmartPlaylistClick: (SmartPlaylist) -> Unit,
 )
 
 @Composable
-fun LibraryRoute(callbacks: LibraryCallbacks, viewModel: LibraryViewModel = hiltViewModel()) {
+fun LibraryRoute(
+    callbacks: LibraryCallbacks,
+    viewModel: LibraryViewModel = hiltViewModel(),
+    smartPlaylistViewModel: SmartPlaylistViewModel = hiltViewModel(),
+) {
     val tab by viewModel.tab.collectAsStateWithLifecycle()
     val settings by viewModel.settingsState.collectAsStateWithLifecycle()
     val likedCount by viewModel.likedCount.collectAsStateWithLifecycle()
     val items = viewModel.items.collectAsLazyPagingItems()
     var showCreate by rememberSaveable { mutableStateOf(false) }
+    // On a tablet or an unfolded foldable there is room for the list and the smart playlist side
+    // by side, so picking one fills the right pane instead of opening a new screen.
+    val twoPane = IsTwoPane()
+    var pane by remember { mutableStateOf<SmartPlaylist?>(null) }
     var errorToShow by remember { mutableStateOf<Throwable?>(null) }
+    val smartPlaylists = smartPlaylistViewModel.allPlaylists
 
     LaunchedEffect(Unit) { viewModel.created.collect { callbacks.onPlaylistClick(it) } }
     LaunchedEffect(Unit) { viewModel.error.collect { errorToShow = it } }
     errorToShow?.let { val msg = errorMessage(it); LaunchedEffect(it) { callbacks.onMessage(msg); errorToShow = null } }
 
+    val content: @Composable () -> Unit = {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.library_title), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
             IconButton(onClick = { showCreate = true }) { Icon(Icons.Rounded.Add, stringResource(R.string.library_create_playlist)) }
         }
+        var showSmartPlaylists by remember { mutableStateOf(false) }
+        
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item(key = "smart") {
+                FilterChip(
+                    selected = showSmartPlaylists,
+                    onClick = { showSmartPlaylists = true },
+                    label = { Text(stringResource(R.string.library_smart_playlists)) },
+                    shape = CircleShape,
+                )
+            }
             items(LibraryItemType.entries.toList(), key = { it.name }) { type ->
                 FilterChip(
-                    selected = tab == type,
-                    onClick = { viewModel.selectTab(type) },
+                    selected = tab == type && !showSmartPlaylists,
+                    onClick = { viewModel.selectTab(type); showSmartPlaylists = false },
                     label = { Text(stringResource(type.label())) },
                     shape = CircleShape,
                 )
@@ -116,21 +143,50 @@ fun LibraryRoute(callbacks: LibraryCallbacks, viewModel: LibraryViewModel = hilt
             onSort = { viewModel.setSort(it) },
             onToggleGrid = { viewModel.setGrid(!settings.libraryGrid) },
         )
-        LibraryList(
-            items = items,
-            grid = settings.libraryGrid,
-            header = if (tab == LibraryItemType.Playlist) {
-                { PinnedEntries(likedCount, callbacks.onLikedSongsClick, callbacks.onLocalFilesClick) }
-            } else null,
-            onClick = { item ->
-                when (item.type) {
-                    LibraryItemType.Playlist -> callbacks.onPlaylistClick(item.id)
-                    LibraryItemType.Album -> callbacks.onAlbumClick(item.id)
-                    LibraryItemType.Artist -> callbacks.onArtistClick(item.id)
-                    LibraryItemType.Show -> viewModel.playShow(item.uri)
+        if (showSmartPlaylists) {
+            SmartPlaylistsList(
+                playlists = smartPlaylists,
+                onClick = { if (twoPane) pane = it else callbacks.onSmartPlaylistClick(it) },
+                grid = settings.libraryGrid,
+            )
+        } else {
+            LibraryList(
+                items = items,
+                grid = settings.libraryGrid,
+                header = if (tab == LibraryItemType.Playlist) {
+                    { PinnedEntries(likedCount, callbacks.onLikedSongsClick, callbacks.onLocalFilesClick) }
+                } else null,
+                onClick = { item ->
+                    when (item.type) {
+                        LibraryItemType.Playlist -> callbacks.onPlaylistClick(item.id)
+                        LibraryItemType.Album -> callbacks.onAlbumClick(item.id)
+                        LibraryItemType.Artist -> callbacks.onArtistClick(item.id)
+                        LibraryItemType.Show -> viewModel.playShow(item.uri)
+                    }
+                },
+            )
+        }
+    }
+    }
+
+    if (twoPane) {
+        AdaptivePaneLayout(
+            listPane = content,
+            detailPane = {
+                val chosen = pane
+                if (chosen == null) {
+                    MessageState(
+                        Icons.Rounded.LibraryMusic,
+                        stringResource(R.string.library_pick_something),
+                        null,
+                    )
+                } else {
+                    SmartPlaylistDetail(chosen, onBack = null, viewModel = smartPlaylistViewModel)
                 }
             },
         )
+    } else {
+        content()
     }
 
     if (showCreate) {
@@ -310,5 +366,86 @@ private fun ToggleRow(label: String, checked: Boolean, enabled: Boolean = true, 
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text(label, Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+    }
+}
+
+@Composable
+private fun SmartPlaylistsList(
+    playlists: List<SmartPlaylist>,
+    onClick: (SmartPlaylist) -> Unit,
+    grid: Boolean,
+) {
+    val bottom = LocalBottomContentPadding.current + 16.dp
+    if (grid) {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(150.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottom),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(playlists.size, key = { playlists[it].id }) { i ->
+                val playlist = playlists[i]
+                SmartPlaylistCard(playlist) { onClick(playlist) }
+            }
+        }
+    } else {
+        LazyColumn(contentPadding = PaddingValues(bottom = bottom)) {
+            items(playlists.size, key = { playlists[it].id }) { i ->
+                val playlist = playlists[i]
+                SmartPlaylistRow(playlist) { onClick(playlist) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmartPlaylistCard(playlist: SmartPlaylist, onClick: () -> Unit) {
+    Surface(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SmartPlaylistBadge(playlist)
+            Text(stringResource(playlist.titleRes()), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                stringResource(playlist.descriptionRes()),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SmartPlaylistRow(playlist: SmartPlaylist, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SmartPlaylistBadge(playlist)
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(stringResource(playlist.titleRes()), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                stringResource(playlist.descriptionRes()),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SmartPlaylistBadge(playlist: SmartPlaylist, size: Dp = 56.dp) {
+    Box(
+        Modifier.size(size).clip(MaterialTheme.shapes.small).background(playlist.brush()),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(playlist.icon(), null, tint = Color.White, modifier = Modifier.size(size / 2))
     }
 }

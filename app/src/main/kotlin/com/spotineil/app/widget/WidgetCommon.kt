@@ -119,8 +119,18 @@ internal fun Context.openApp(destination: String? = null): Action {
 
 // ---- What is playing ----
 
-internal class NowPlaying(val title: String?, val artist: String?, val isPlaying: Boolean, val art: Bitmap?) {
+internal class NowPlaying(
+    val title: String?,
+    val artist: String?,
+    val isPlaying: Boolean,
+    val art: Bitmap?,
+    val positionMs: Long = 0,
+    val durationMs: Long = 0,
+) {
     val hasTrack get() = title != null
+
+    /** How far into the song, 0..1. */
+    val progress: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 }
 
 /**
@@ -136,7 +146,9 @@ internal fun rememberNowPlaying(context: Context, artPx: Int): NowPlaying {
         value = url?.let { context.loadArtwork(it, artPx) }
     }
     val track = state.track
-    return NowPlaying(track?.name, track?.artists, state.isPlaying, art)
+    val duration = track?.durationMs ?: 0L
+    val position = if (duration > 0) state.estimatedPosition(System.currentTimeMillis()) else 0L
+    return NowPlaying(track?.name, track?.artists, state.isPlaying, art, position, duration)
 }
 
 /** Loads the cover of the current song into the cache, so the widget's first picture already has it. */
@@ -176,6 +188,21 @@ internal fun Context.recentSongsFlow(limit: Int): Flow<List<PlayableMedia>> =
     }
 
 internal suspend fun Context.recentSongs(limit: Int): List<PlayableMedia> = recentSongsFlow(limit).first()
+
+/** "Quick picks": your Liked Songs first, the last songs played when nothing is liked yet. */
+internal suspend fun Context.quickPicks(limit: Int): List<PlayableMedia> {
+    val liked = runCatching { entryPoint().liked().liked.first() }.getOrDefault(emptyList())
+    return liked.take(limit).ifEmpty { recentSongs(limit) }
+}
+
+/** The same list as [quickPicks], kept up to date while the widget is on screen. */
+@Composable
+internal fun rememberQuickPicks(context: Context, limit: Int, initial: List<PlayableMedia> = emptyList()): List<PlayableMedia> {
+    val liked by context.entryPoint().liked().liked.collectAsState(emptyList())
+    val recent by context.recentSongsFlow(limit).collectAsState(emptyList())
+    val picks = liked.take(limit).ifEmpty { recent }
+    return (picks.ifEmpty { initial }).take(limit)
+}
 
 /** A cover that was loaded before (null if not yet). */
 internal fun cachedArtwork(url: String, px: Int): Bitmap? = artCache.get(cacheKey(url, px))
@@ -245,3 +272,18 @@ class PlayRecentAction : ActionCallback {
 
 internal val RecentIndex = ActionParameters.Key<Int>("recent_index")
 internal const val RECENT_LIMIT = 8
+
+/** A tile of the "Quick picks" widget: plays that song and the ones after it. */
+class PlayQuickPickAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val id = parameters[QuickId] ?: return
+        // Find the tapped song by id: the list may have moved since the widget was drawn (a song
+        // liked or played in the meantime), and by position the tap would play its neighbour.
+        val picks = context.quickPicks(QUICK_LIMIT)
+        val index = picks.indexOfFirst { it.mediaId == id }
+        if (index >= 0) context.entryPoint().freePlayer().playMixed(picks, index)
+    }
+}
+
+internal val QuickId = ActionParameters.Key<String>("quick_pick_id")
+internal const val QUICK_LIMIT = 6

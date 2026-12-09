@@ -26,12 +26,20 @@ class PlayerUiTest {
 
     @get:Rule val compose = createComposeRule()
 
-    private fun uiState(isPlaying: Boolean = true, freeNotice: Boolean = false, restrictions: PlaybackRestrictions = PlaybackRestrictions()) =
+    private fun uiState(
+        isPlaying: Boolean = true,
+        freeNotice: Boolean = false,
+        restrictions: PlaybackRestrictions = PlaybackRestrictions(),
+        loading: Boolean = false,
+        buffering: Boolean = false,
+    ) =
         PlayerUiState(
             playback = PlaybackState(
                 source = PlaybackSource.SpotifyAppRemote,
                 track = TestData.nowPlaying,
                 isPlaying = isPlaying,
+                isBuffering = buffering,
+                isLoading = loading,
                 restrictions = restrictions,
             ),
             positionMs = 50_000,
@@ -77,6 +85,52 @@ class PlayerUiTest {
         compose.onNodeWithTag("like_button").performClick()
         compose.onNodeWithTag("lyrics_toggle").performClick()
         assertEquals(listOf("toggle", "next", "like", "lyrics"), calls)
+    }
+
+    /**
+     * While a song is loading the middle button shows a spinner and no Play/Pause icon. The clock
+     * is stopped first: the spinner is an endless animation and would otherwise never settle.
+     */
+    @Test
+    fun fullPlayerShowsASpinnerWhileLoading() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            TestTheme { FullPlayer(uiState(loading = true), PlayerActions(), showLyrics = false, lyricsContent = {}) }
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag("full_play_pause").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Play").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Pause").assertDoesNotExist()
+    }
+
+    @Test
+    fun miniPlayerShowsASpinnerWhileLoading() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { TestTheme { MiniPlayer(uiState(loading = true), PlayerActions()) } }
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag("mini_play_pause").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Play").assertDoesNotExist()
+    }
+
+    /** Buffering is not loading: the button still shows Pause and still stops the song. */
+    @Test
+    fun bufferingShowsPauseAndStillStops() {
+        val calls = mutableListOf<String>()
+        compose.setContent {
+            TestTheme {
+                FullPlayer(
+                    uiState(isPlaying = false, buffering = true),
+                    PlayerActions(onTogglePlay = { calls += "toggle" }),
+                    showLyrics = false,
+                    lyricsContent = {},
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Pause").assertIsDisplayed()
+        compose.onNodeWithTag("full_play_pause").performClick()
+        assertEquals(listOf("toggle"), calls)
     }
 
     @Test

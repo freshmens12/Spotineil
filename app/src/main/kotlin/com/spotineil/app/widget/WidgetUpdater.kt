@@ -3,6 +3,7 @@ package com.spotineil.app.widget
 import android.content.Context
 import androidx.glance.appwidget.updateAll
 import com.spotineil.core.common.ApplicationScope
+import com.spotineil.core.data.repository.LikedMediaRepository
 import com.spotineil.core.data.repository.RecentsRepository
 import com.spotineil.core.player.PlaybackController
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -20,6 +21,7 @@ class WidgetUpdater @Inject constructor(
     @ApplicationContext private val context: Context,
     private val controller: PlaybackController,
     private val recents: RecentsRepository,
+    private val liked: LikedMediaRepository,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
     fun start() {
@@ -32,14 +34,32 @@ class WidgetUpdater @Inject constructor(
                     runCatching { NowPlayingWidget().updateAll(context) }
                     runCatching { PlayerWidget().updateAll(context) }
                     runCatching { MiniWidget().updateAll(context) }
+                    runCatching { ScrubberWidget().updateAll(context) }
                 }
+        }
+        // The scrubber's bar moves along with the song, even while the song doesn't change.
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(15_000)
+                if (controller.state.value.isPlaying) runCatching { ScrubberWidget().updateAll(context) }
+            }
         }
         scope.launch {
             recents.recent(RECENT_LIMIT)
                 .map { items -> items.map { it.toString() } }
                 .distinctUntilChanged()
                 .debounce(500)
-                .collect { runCatching { RecentWidget().updateAll(context) } }
+                .collect {
+                    runCatching { RecentWidget().updateAll(context) }
+                    runCatching { QuickPicksWidget().updateAll(context) }
+                }
+        }
+        scope.launch {
+            liked.liked
+                .map { list -> list.map { it.mediaId } }
+                .distinctUntilChanged()
+                .debounce(500)
+                .collect { runCatching { QuickPicksWidget().updateAll(context) } }
         }
     }
 }

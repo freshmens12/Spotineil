@@ -19,6 +19,9 @@ internal const val EXTRA_IS_EPISODE = "spotineil.is_episode"
 /** Full song length (differs from the media length for 30 s previews). */
 internal const val EXTRA_DURATION_MS = "spotineil.duration_ms"
 
+/** Podcast episodes: the show's feed URL, for per-show speed and per-episode progress. */
+internal const val EXTRA_PODCAST_FEED = "spotineil.podcast_feed"
+
 internal fun LocalTrack.toMediaItem(): MediaItem = toPlayable().toMediaItem()
 
 internal fun PlayableMedia.toMediaItem(): MediaItem {
@@ -54,6 +57,7 @@ internal fun PlayableMedia.toMediaItem(): MediaItem {
                         putBoolean(EXTRA_IS_PREVIEW, isPreview)
                         putBoolean(EXTRA_IS_EPISODE, isEpisode)
                         putLong(EXTRA_DURATION_MS, durationMs)
+                        podcastFeedUrl?.let { putString(EXTRA_PODCAST_FEED, it) }
                     },
                 )
                 .build(),

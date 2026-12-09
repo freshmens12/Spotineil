@@ -22,9 +22,21 @@ data class ListeningSummary(
     val topArtists: List<ArtistStat>,
 )
 
+/** How long one day was listened to, for the listening map. */
+data class DayMinutes(val date: java.time.LocalDate, val minutes: Long)
+
+/** One year of listening, for the year-by-year comparison. */
+data class YearListening(
+    val year: Int,
+    val minutes: Long,
+    val songs: Int,
+    val topArtist: String?,
+    val topArtistPlays: Int,
+)
+
 /**
- * Every listen of at least [MIN_LISTEN_MS], kept on the phone. Feeds Wrapped and the
- * "made for you" shelves on Home (top artists, rediscover).
+ * Every listen of at least [MIN_LISTEN_MS], kept on the phone. Feeds Wrapped, the listening map
+ * and the "made for you" shelves on Home (top artists, rediscover).
  */
 @Singleton
 class PlayLogRepository @Inject constructor(
@@ -56,6 +68,38 @@ class PlayLogRepository @Inject constructor(
 
     suspend fun topArtists(sinceMs: Long, limit: Int): List<ArtistStat> = dao.topArtists(sinceMs, limit).map { row ->
         ArtistStat(row.artist, row.plays, row.listenedMs, decode(row.json)?.artworkUrl)
+    }
+
+    /** Minutes listened on each day since [sinceMs] (newest last). Days with no listening are left out. */
+    suspend fun dailyMinutes(sinceMs: Long = 0L): List<DayMinutes> {
+        val zone = java.time.ZoneId.systemDefault()
+        val totals = HashMap<java.time.LocalDate, Long>()
+        dao.playsSince(sinceMs).forEach { row ->
+            val day = java.time.Instant.ofEpochMilli(row.playedAt).atZone(zone).toLocalDate()
+            totals[day] = (totals[day] ?: 0L) + row.listenedMs
+        }
+        return totals.map { DayMinutes(it.key, it.value / 60_000) }.sortedBy { it.date }
+    }
+
+    /** Every year with listening, newest first: minutes, songs and the artist played most. */
+    suspend fun years(): List<YearListening> {
+        val zone = java.time.ZoneId.systemDefault()
+        return dao.playsSince(0L)
+            .groupBy { java.time.Instant.ofEpochMilli(it.playedAt).atZone(zone).toLocalDate().year }
+            .map { (year, rows) ->
+                val artist = rows.filter { it.artist.isNotBlank() }
+                    .groupingBy { it.artist }
+                    .eachCount()
+                    .maxByOrNull { it.value }
+                YearListening(
+                    year = year,
+                    minutes = rows.sumOf { it.listenedMs } / 60_000,
+                    songs = rows.distinctBy { it.mediaId }.size,
+                    topArtist = artist?.key,
+                    topArtistPlays = artist?.value ?: 0,
+                )
+            }
+            .sortedByDescending { it.year }
     }
 
     /** Songs you played a lot but not in the last [quietDays] days. */

@@ -19,11 +19,22 @@ object CrashReporter {
     private const val ISSUES_URL = "https://github.com/freshmens12/Spotineil/issues/new"
     private const val MAX_TRACE_LINES = 60
 
+    /** Off until crash logs are turned on in Settings → About. Nothing is written while it is off. */
+    @Volatile
+    var isEnabled = false
+        private set
+
+    /** Follows the setting; turning it off deletes the report already saved. */
+    fun setEnabled(context: Context, enabled: Boolean) {
+        isEnabled = enabled
+        if (!enabled) runCatching { File(context.filesDir, FILE_NAME).delete() }
+    }
+
     fun install(context: Context) {
         val app = context.applicationContext
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            runCatching { File(app.filesDir, FILE_NAME).writeText(report(thread, error)) }
+            if (isEnabled) runCatching { File(app.filesDir, FILE_NAME).writeText(report(thread, error)) }
             previous?.uncaughtException(thread, error)
         }
     }

@@ -143,6 +143,18 @@ class YouTubeDownloader @Inject constructor(
     fun canDownload(media: PlayableMedia): Boolean = !media.isLive && videoId(media) != null
 
     /**
+     * Of [items], the ones that can be downloaded and are not saved, queued or on their way
+     * already. Used by "keep downloaded" so a playlist is never fetched twice.
+     */
+    fun notYetSaved(items: List<PlayableMedia>): List<PlayableMedia> {
+        val known = _tasks.value.filter { it.status != DownloadStatus.Failed }.map { it.id }.toSet()
+        return items.filter { media ->
+            val id = videoId(media)
+            id != null && !media.isLive && id !in known
+        }
+    }
+
+    /**
      * Adds [media] to the downloads, as [format] (or the file type in Settings). False when it can't
      * be saved or is already on its way.
      */

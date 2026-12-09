@@ -12,6 +12,9 @@ import com.spotineil.core.data.repository.SettingsRepository
 import com.spotineil.core.data.spotifyweb.SpotifyWebAuth
 import com.spotineil.core.model.AccentColor
 import com.spotineil.core.model.AppLanguage
+import com.spotineil.core.model.EqPresetFile
+import com.spotineil.core.model.SavedEqPreset
+import com.spotineil.core.model.sanitized
 import com.spotineil.core.model.ThemeMode
 import com.spotineil.core.model.TransitionMode
 import com.spotineil.core.model.UserSettings
@@ -25,8 +28,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -68,6 +73,53 @@ class SettingsViewModel @Inject constructor(
     val state: StateFlow<UserSettings> = settings.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserSettings())
 
+    /** The equalizer curves saved on this phone. */
+    val eqPresets: StateFlow<List<SavedEqPreset>> = settings.eqPresets
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Saves the curve in use under [name]; a name that exists is replaced. */
+    fun saveEqPreset(name: String) = viewModelScope.launch {
+        val preset = SavedEqPreset(name, state.value.audio.gains).sanitized() ?: return@launch
+        settings.setEqPresets(eqPresets.value.filterNot { it.name.equals(preset.name, true) } + preset)
+    }
+
+    fun deleteEqPreset(name: String) = viewModelScope.launch {
+        settings.setEqPresets(eqPresets.value.filterNot { it.name == name })
+    }
+
+    /** Writes the saved curves (plus the one in use) to a small JSON file. */
+    fun exportEqPresets(target: android.net.Uri) = viewModelScope.launch {
+        val current = SavedEqPreset(context.getString(R.string.eq_custom), state.value.audio.gains).sanitized()
+        val all = (eqPresets.value + listOfNotNull(current)).distinctBy { it.name.lowercase() }
+        _backupMessage.tryEmit(
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val out = context.contentResolver.openOutputStream(target, "wt") ?: error("Cannot write the file")
+                    out.use { it.write(EqPresetFile.encode(all).encodeToByteArray()) }
+                }
+            }.fold({ context.getString(R.string.eq_export_done) }, { context.getString(R.string.eq_export_failed) }),
+        )
+    }
+
+    /** Reads curves from a presets file; curves already here are kept. */
+    fun importEqPresets(source: android.net.Uri) = viewModelScope.launch {
+        val text = runCatching {
+            withContext(Dispatchers.IO) {
+                context.contentResolver.openInputStream(source)?.use { it.readBytes().decodeToString() }
+                    ?: error("Cannot read the file")
+            }
+        }.getOrNull()
+        val imported = text?.let { EqPresetFile.decode(it) }
+        if (imported.isNullOrEmpty()) {
+            _backupMessage.tryEmit(context.getString(R.string.eq_import_failed))
+            return@launch
+        }
+        settings.setEqPresets(
+            eqPresets.value.filterNot { old -> imported.any { it.name.equals(old.name, true) } } + imported,
+        )
+        _backupMessage.tryEmit(context.getString(R.string.eq_import_done, imported.size))
+    }
+
     private val _cacheCleared = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val cacheCleared: SharedFlow<Unit> = _cacheCleared.asSharedFlow()
 
@@ -84,6 +136,9 @@ class SettingsViewModel @Inject constructor(
     fun setVisualizerEnabled(enabled: Boolean) = viewModelScope.launch { settings.setVisualizerEnabled(enabled) }
 
     fun setLockScreenLyrics(enabled: Boolean) = viewModelScope.launch { settings.setLockScreenLyrics(enabled) }
+
+    /** Keep a crash report on this phone so it can be read and shared (nothing is sent). */
+    fun setCrashLogs(enabled: Boolean) = viewModelScope.launch { settings.setCrashLogsEnabled(enabled) }
 
     /** A folder picked for downloads ([tree] from the folder picker), or null for Music/Spotineil. */
     fun setDownloadFolder(current: com.spotineil.core.model.DownloadSettings, tree: android.net.Uri?) = viewModelScope.launch {

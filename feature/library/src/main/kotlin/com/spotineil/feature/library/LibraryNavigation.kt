@@ -3,6 +3,7 @@ package com.spotineil.feature.library
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
 import kotlinx.serialization.Serializable
 
 @Serializable data object LibraryRoute
@@ -24,6 +25,9 @@ fun NavGraphBuilder.libraryScreens(
     }
     composable<LocalFilesRoute> { LocalFilesRoute(onBack) }
     composable<DownloadsRoute> { LocalFilesRoute(onBack, downloadsOnly = true) }
+    composable<SmartPlaylistRoute> { entry ->
+        SmartPlaylistDetailRoute(entry.toRoute<SmartPlaylistRoute>(), onBack)
+    }
 }
 
 /** Guest mode: local music as a top-level tab (no back button). */

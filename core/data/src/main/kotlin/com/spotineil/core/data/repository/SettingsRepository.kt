@@ -9,6 +9,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.spotineil.core.model.AccentColor
 import com.spotineil.core.model.AppLanguage
+import com.spotineil.core.model.EqPresetFile
+import com.spotineil.core.model.SavedEqPreset
+import com.spotineil.core.model.sanitized
 import com.spotineil.core.model.LibrarySort
 import com.spotineil.core.model.ThemeMode
 import com.spotineil.core.model.TransitionMode
@@ -38,7 +41,13 @@ interface SettingsRepository {
     suspend fun setAnimatedArtwork(enabled: Boolean)
     suspend fun setUseSystemColors(enabled: Boolean)
     suspend fun setVisualizerEnabled(enabled: Boolean)
+    suspend fun setVisualizerStyle(style: com.spotineil.core.model.VisualizerStyle)
     suspend fun setLockScreenLyrics(enabled: Boolean)
+    suspend fun setCrashLogsEnabled(enabled: Boolean)
+
+    /** Equalizer curves the listener saved (or imported from another phone). */
+    val eqPresets: Flow<List<SavedEqPreset>>
+    suspend fun setEqPresets(presets: List<SavedEqPreset>)
 }
 
 @Singleton
@@ -74,7 +83,9 @@ class DataStoreSettingsRepository @Inject constructor(
             animatedArtwork = p[ANIMATED_ARTWORK] ?: defaults.animatedArtwork,
             useSystemColors = p[USE_SYSTEM_COLORS] ?: defaults.useSystemColors,
             visualizerEnabled = p[VISUALIZER] ?: defaults.visualizerEnabled,
+            visualizerStyle = p[VISUALIZER_STYLE].toEnum(defaults.visualizerStyle),
             lockScreenLyrics = p[LOCK_SCREEN_LYRICS] ?: defaults.lockScreenLyrics,
+            crashLogsEnabled = p[CRASH_LOGS] ?: defaults.crashLogsEnabled,
             downloads = com.spotineil.core.model.DownloadSettings(
                 folderUri = p[DL_FOLDER_URI],
                 folderName = p[DL_FOLDER_NAME],
@@ -111,8 +122,19 @@ class DataStoreSettingsRepository @Inject constructor(
 
     override suspend fun setUseSystemColors(enabled: Boolean) { store.edit { it[USE_SYSTEM_COLORS] = enabled } }
     override suspend fun setVisualizerEnabled(enabled: Boolean) { store.edit { it[VISUALIZER] = enabled } }
+    override suspend fun setVisualizerStyle(style: com.spotineil.core.model.VisualizerStyle) { store.edit { it[VISUALIZER_STYLE] = style.name } }
 
     override suspend fun setLockScreenLyrics(enabled: Boolean) { store.edit { it[LOCK_SCREEN_LYRICS] = enabled } }
+    override suspend fun setCrashLogsEnabled(enabled: Boolean) { store.edit { it[CRASH_LOGS] = enabled } }
+
+    override val eqPresets: Flow<List<SavedEqPreset>> = store.data.map { p ->
+        p[EQ_SAVED]?.let { text -> EqPresetFile.decode(text) }.orEmpty()
+    }
+
+    override suspend fun setEqPresets(presets: List<SavedEqPreset>) {
+        val clean = presets.mapNotNull { it.sanitized() }.distinctBy { it.name.lowercase() }
+        store.edit { it[EQ_SAVED] = EqPresetFile.encode(clean) }
+    }
 
     override suspend fun setCoverStyle(style: com.spotineil.core.model.CoverStyle) { store.edit { it[COVER_STYLE] = style.name } }
 
@@ -170,7 +192,10 @@ class DataStoreSettingsRepository @Inject constructor(
         val ANIMATED_ARTWORK = booleanPreferencesKey("animated_artwork")
         val USE_SYSTEM_COLORS = booleanPreferencesKey("use_system_colors")
         val VISUALIZER = booleanPreferencesKey("visualizer_enabled")
+        val VISUALIZER_STYLE = stringPreferencesKey("visualizer_style")
         val LOCK_SCREEN_LYRICS = booleanPreferencesKey("lock_screen_lyrics")
+        val CRASH_LOGS = booleanPreferencesKey("crash_logs")
+        val EQ_SAVED = stringPreferencesKey("eq_saved_presets")
         val DL_FOLDER_URI = stringPreferencesKey("download_folder_uri")
         val DL_FOLDER_NAME = stringPreferencesKey("download_folder_name")
         val DL_VIDEO_QUALITY = androidx.datastore.preferences.core.intPreferencesKey("download_video_quality")

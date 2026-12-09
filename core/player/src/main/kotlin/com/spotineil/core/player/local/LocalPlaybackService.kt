@@ -83,6 +83,7 @@ class LocalPlaybackService : MediaLibraryService() {
     @Inject lateinit var recents: com.spotineil.core.data.repository.RecentsRepository
     @Inject lateinit var youTubeStreamFactory: YouTubeStreamDataSourceFactory
     @Inject lateinit var lyricsRepository: com.spotineil.core.data.repository.LyricsRepository
+    @Inject lateinit var podcastPlayback: com.spotineil.core.data.repository.PodcastPlaybackRepository
 
     private var session: MediaLibrarySession? = null
     private var transitions: TransitionController? = null
@@ -131,8 +132,13 @@ class LocalPlaybackService : MediaLibraryService() {
         // Equalizer, volume leveling, skip silence and podcast speed (Settings → Sound).
         effects = AudioEffectsController(player).also { fx ->
             fx.start()
+            fx.showSpeed = { feedUrl -> podcastPlayback.speedFor(feedUrl) }
             scope.launch {
                 settings.settings.map { it.audio }.distinctUntilChanged().collect { fx.update(it) }
+            }
+            // Changing a show's speed takes effect on the episode already playing.
+            scope.launch {
+                podcastPlayback.showSpeeds.collect { fx.refreshSpeed() }
             }
         }
 

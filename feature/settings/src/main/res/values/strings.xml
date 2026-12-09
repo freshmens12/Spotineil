@@ -12,7 +12,15 @@
     <string name="settings_use_system_colors">Use system colors</string>
     <string name="settings_use_system_colors_desc">Match your phone\'s wallpaper colors (Android 12+)</string>
     <string name="settings_cover_visualizer">Cover visualizer</string>
-    <string name="settings_cover_visualizer_desc">Audio-reactive bars behind the cover while a song plays</string>
+    <string name="settings_cover_visualizer_desc">Audio-reactive bars and light waves over the cover while a song plays</string>
+    <string name="settings_diagnostics">Diagnostics</string>
+    <string name="settings_diagnostics_report">Share report</string>
+    <string name="settings_diagnostics_report_desc">App info, the last crash and every thread, as text</string>
+    <string name="settings_diagnostics_share">Share report</string>
+    <string name="settings_diagnostics_subject">Spotineil diagnostics</string>
+    <string name="settings_diagnostics_refresh">Refresh</string>
+    <string name="settings_crash_logs">Keep crash logs</string>
+    <string name="settings_crash_logs_desc">Save a report on this phone when the app stops, so you can read it or share it. Nothing is sent by itself.</string>
     <string name="settings_data">Data &amp; storage</string>
     <string name="settings_data_saver">Data saver</string>
     <string name="settings_data_saver_desc">Load smaller images to use less data.</string>
@@ -123,4 +131,18 @@
     <string name="settings_storage_delete_one">%1$s will be deleted from this phone. This cannot be undone.</string>
     <string name="settings_storage_delete_many">%1$d downloaded files will be deleted from this phone. This cannot be undone.</string>
     <string name="settings_storage_cancel">Cancel</string>
+    <string name="eq_saved">Saved presets</string>
+    <string name="eq_save_current">Save this curve</string>
+    <string name="eq_preset_name">Preset name</string>
+    <string name="eq_save">Save</string>
+    <string name="eq_cancel">Cancel</string>
+    <string name="eq_delete_preset">Delete this preset</string>
+    <string name="eq_export">Export presets</string>
+    <string name="eq_export_desc">Save your own curves to a small JSON file, to share or to move to another phone</string>
+    <string name="eq_import">Import presets</string>
+    <string name="eq_import_desc">Read curves from another phone\'s presets file. What is here stays.</string>
+    <string name="eq_export_done">Presets saved</string>
+    <string name="eq_export_failed">Could not save the presets</string>
+    <string name="eq_import_done">Added %1$d presets</string>
+    <string name="eq_import_failed">That file is not a presets file</string>
 </resources>

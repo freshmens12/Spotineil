@@ -136,21 +136,37 @@ fun WrappedStory(
     val scope = rememberCoroutineScope()
     var paused by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
+    var advancing by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
 
     // Every card starts its own bar from empty.
     LaunchedEffect(pager.currentPage) { progress = 0f }
 
-    // The clock that fills the bar and turns the page.
-    LaunchedEffect(pager.currentPage, paused, finished) {
-        if (paused || finished) return@LaunchedEffect
+    // The clock that fills the bar and turns the page. The turn itself runs in [scope]: this
+    // effect restarts the moment currentPage changes, which happens halfway through the slide, and
+    // a slide launched here would be cancelled there, leaving two cards on screen until a tap.
+    LaunchedEffect(pager.currentPage, paused, finished, advancing) {
+        if (paused || finished || advancing) return@LaunchedEffect
         var last = withFrameMillis { it }
         while (progress < 1f) {
             val now = withFrameMillis { it }
             progress = (progress + (now - last) / PAGE_MILLIS).coerceAtMost(1f)
             last = now
         }
-        if (pager.currentPage < cards.lastIndex) pager.animateScrollToPage(pager.currentPage + 1) else finished = true
+        if (pager.currentPage < cards.lastIndex) {
+            val next = pager.currentPage + 1
+            advancing = true
+            scope.launch {
+                // Also cleared when a swipe cancels the slide, so the clock does not stop for good.
+                try {
+                    pager.animateScrollToPage(next)
+                } finally {
+                    advancing = false
+                }
+            }
+        } else {
+            finished = true
+        }
     }
 
     Box(Modifier.fillMaxSize().background(Themes[pager.currentPage % Themes.size].base)) {
@@ -164,7 +180,6 @@ fun WrappedStory(
                 periodLabel = periodLabel,
                 visible = pager.currentPage == page,
                 away = away,
-                onShare = onShare,
             )
         }
 
@@ -230,6 +245,27 @@ fun WrappedStory(
                 IconButton(onClick = onClose) {
                     Icon(Icons.Rounded.Close, stringResource(R.string.wrapped_close), tint = Color.White)
                 }
+            }
+        }
+
+        // The outro's share button lives above the tap zones: inside the card the zones would take
+        // the tap and turn the page instead of opening the share sheet.
+        val onOutro = cards.getOrNull(pager.currentPage) == StoryCardKind.Outro
+        val shareShown by animateFloatAsState(if (onOutro) 1f else 0f, tween(280), label = "shareShown")
+        if (shareShown > 0.01f) {
+            Button(
+                onClick = onShare,
+                enabled = onOutro,
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 28.dp, vertical = 32.dp)
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = shareShown },
+            ) {
+                Icon(Icons.Rounded.Share, null, Modifier.size(18.dp))
+                Text(stringResource(R.string.wrapped_share), Modifier.padding(start = 8.dp), fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -303,7 +339,6 @@ private fun StoryCard(
     periodLabel: String,
     visible: Boolean,
     away: Float,
-    onShare: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
         StoryBackdrop(theme, Modifier.fillMaxSize())
@@ -327,7 +362,7 @@ private fun StoryCard(
                     StoryCardKind.TopSongs -> TopFiveSongsCard(summary.topSongs, visible)
                     StoryCardKind.TopArtist -> summary.topArtists.firstOrNull()?.let { TopArtistCard(it, visible) }
                     StoryCardKind.TopArtists -> TopFiveArtistsCard(summary.topArtists, visible)
-                    StoryCardKind.Outro -> OutroCard(summary, visible, onShare)
+                    StoryCardKind.Outro -> OutroCard(summary, visible)
                 }
             }
         }
@@ -472,7 +507,7 @@ private fun TopFiveArtistsCard(artists: List<ArtistStat>, visible: Boolean) {
 }
 
 @Composable
-private fun OutroCard(summary: ListeningSummary, visible: Boolean, onShare: () -> Unit) {
+private fun OutroCard(summary: ListeningSummary, visible: Boolean) {
     val scale by animateFloatAsState(if (visible) 1f else 0.85f, tween(700, easing = FastOutSlowInEasing), label = "outroScale")
     Column {
         Huge(stringResource(R.string.wrapped_story_outro_title), scale)
@@ -482,15 +517,6 @@ private fun OutroCard(summary: ListeningSummary, visible: Boolean, onShare: () -
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutroStat("%,d".format(summary.minutes), stringResource(R.string.wrapped_minutes_label))
             OutroStat("%,d".format(summary.songCount), stringResource(R.string.wrapped_story_songs_unit))
-        }
-        Spacer(Modifier.height(28.dp))
-        Button(
-            onClick = onShare,
-            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Icon(Icons.Rounded.Share, null, Modifier.size(18.dp))
-            Text(stringResource(R.string.wrapped_share), Modifier.padding(start = 8.dp), fontWeight = FontWeight.Bold)
         }
     }
 }

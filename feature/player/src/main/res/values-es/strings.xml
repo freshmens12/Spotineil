@@ -53,4 +53,14 @@
     <string name="karaoke_download_cancel">Ahora no</string>
     <string name="karaoke_vocals_downloading">Descargando el quitador de voz</string>
     <string name="karaoke_vocals_preparing">Quitando la voz…</string>
+    <string name="player_party_mode">Modo fiesta</string>
+    <string name="player_party_set_code">Pon un código de 4 dígitos para que nadie salte canciones ni pause la música.</string>
+    <string name="player_party_enter_code">Escribe el código para volver a saltar canciones o pausar.</string>
+    <string name="player_party_exit_code">Escribe el código para salir del modo fiesta.</string>
+    <string name="player_party_code_hint">4 dígitos</string>
+    <string name="player_party_wrong_code">Código incorrecto</string>
+    <string name="player_party_ok">OK</string>
+    <string name="player_party_cancel">Cancelar</string>
+    <string name="player_party_lock">Bloquear saltos y pausa</string>
+    <string name="player_party_unlock">Desbloquear saltos y pausa</string>
 </resources>

@@ -4,9 +4,12 @@ import android.content.Context
 import androidx.room.Room
 import com.spotineil.core.data.auth.EncryptedTokenStore
 import com.spotineil.core.data.db.CachedResponseDao
+import com.spotineil.core.data.db.AutoDownloadRuleDao
 import com.spotineil.core.data.db.LibraryDao
 import com.spotineil.core.data.db.LibraryRemoteKeyDao
 import com.spotineil.core.data.db.LyricsDao
+import com.spotineil.core.data.db.PodcastEpisodeStateDao
+import com.spotineil.core.data.db.PodcastShowSpeedDao
 import com.spotineil.core.data.db.RecentSearchDao
 import com.spotineil.core.data.db.SpotineilDatabase
 import com.spotineil.core.data.repository.AuthRepository
@@ -58,6 +61,9 @@ object DatabaseModule {
     @Provides fun libraryDao(db: SpotineilDatabase): LibraryDao = db.libraryDao()
     @Provides fun libraryRemoteKeyDao(db: SpotineilDatabase): LibraryRemoteKeyDao = db.libraryRemoteKeyDao()
     @Provides fun cachedResponseDao(db: SpotineilDatabase): CachedResponseDao = db.cachedResponseDao()
+    @Provides fun podcastEpisodeStateDao(db: SpotineilDatabase): PodcastEpisodeStateDao = db.podcastEpisodeStateDao()
+    @Provides fun podcastShowSpeedDao(db: SpotineilDatabase): PodcastShowSpeedDao = db.podcastShowSpeedDao()
+    @Provides fun autoDownloadRuleDao(db: SpotineilDatabase): AutoDownloadRuleDao = db.autoDownloadRuleDao()
     @Provides fun lyricsDao(db: SpotineilDatabase): LyricsDao = db.lyricsDao()
     @Provides fun favoriteStationDao(db: SpotineilDatabase): com.spotineil.core.data.db.FavoriteStationDao = db.favoriteStationDao()
     @Provides fun likedMediaDao(db: SpotineilDatabase): com.spotineil.core.data.db.LikedMediaDao = db.likedMediaDao()

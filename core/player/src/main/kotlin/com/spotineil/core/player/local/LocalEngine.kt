@@ -6,6 +6,7 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.spotineil.core.common.ApplicationScope
 import com.spotineil.core.model.NowPlayingTrack
 import com.spotineil.core.model.PlayableMedia
 import com.spotineil.core.model.PlaybackRestrictions
@@ -20,10 +21,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
@@ -32,6 +35,7 @@ import kotlinx.coroutines.withContext
 class LocalEngine @Inject constructor(
     @ApplicationContext private val context: Context,
     private val clock: Clock,
+    @ApplicationScope private val scope: CoroutineScope,
 ) {
     private var controller: MediaController? = null
 
@@ -73,6 +77,23 @@ class LocalEngine @Inject constructor(
         c.prepare()
         c.play()
     }
+
+    /**
+     * Put a saved queue back, ready at the spot it left off, but paused. Used on a cold start:
+     * opening the app must never start music on its own.
+     */
+    suspend fun restore(items: List<PlayableMedia>, startIndex: Int, startPositionMs: Long) =
+        withContext(Dispatchers.Main) {
+            if (items.isEmpty()) return@withContext
+            val c = controller()
+            c.setMediaItems(
+                items.map { it.toMediaItem() },
+                startIndex.coerceIn(0, items.size - 1),
+                startPositionMs.coerceAtLeast(0L),
+            )
+            c.playWhenReady = false
+            c.prepare()
+        }
 
     suspend fun togglePlayPause() = withContext(Dispatchers.Main) {
         val c = controller()
@@ -195,6 +216,7 @@ class LocalEngine @Inject constructor(
             durationMs = extras?.getLong(EXTRA_DURATION_MS)?.takeIf { it > 0 } ?: mediaDuration,
             isPreview = extras?.getBoolean(EXTRA_IS_PREVIEW) == true,
             isEpisode = isEpisode,
+            podcastFeedUrl = extras?.getString(EXTRA_PODCAST_FEED),
         )
         _state.value = PlaybackState(
             source = PlaybackSource.Local,
@@ -242,6 +264,7 @@ class LocalEngine @Inject constructor(
             player.playbackState == Player.STATE_IDLE ||
             player.playbackState == Player.STATE_ENDED
         if (settled) _isLoading.value = false
+
     }
 }
 
@@ -260,6 +283,7 @@ internal fun androidx.media3.common.MediaItem.toPlayableMedia(): PlayableMedia {
         durationMs = extras?.getLong(EXTRA_DURATION_MS) ?: 0L,
         isPreview = extras?.getBoolean(EXTRA_IS_PREVIEW) == true,
         isEpisode = extras?.getBoolean(EXTRA_IS_EPISODE) == true,
+        podcastFeedUrl = extras?.getString(EXTRA_PODCAST_FEED),
     )
 }
 

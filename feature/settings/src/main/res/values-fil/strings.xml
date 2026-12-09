@@ -108,7 +108,15 @@
     <string name="settings_use_system_colors">Gamitin ang kulay ng system</string>
     <string name="settings_use_system_colors_desc">Itugma sa mga kulay ng wallpaper ng telepono (Android 12+)</string>
     <string name="settings_cover_visualizer">Visualizer sa cover</string>
-    <string name="settings_cover_visualizer_desc">Mga bar na sumasabay sa tunog sa likod ng cover habang tumutugtog ang kanta</string>
+    <string name="settings_cover_visualizer_desc">Mga bar at alon ng ilaw na sumasabay sa tunog sa ibabaw ng cover habang tumutugtog ang kanta</string>
+    <string name="settings_diagnostics">Diagnostics</string>
+    <string name="settings_diagnostics_report">Ibahagi ang report</string>
+    <string name="settings_diagnostics_report_desc">Impormasyon ng app, huling pag-crash at lahat ng thread, bilang teksto</string>
+    <string name="settings_diagnostics_share">Ibahagi ang report</string>
+    <string name="settings_diagnostics_subject">Diagnostics ng Spotineil</string>
+    <string name="settings_diagnostics_refresh">I-refresh</string>
+    <string name="settings_crash_logs">Itago ang crash logs</string>
+    <string name="settings_crash_logs_desc">Mag-save ng report sa teleponong ito kapag huminto ang app, para mabasa o maibahagi mo ito. Walang ipinapadala nang kusa.</string>
     <string name="settings_downloads_storage">Storage ng mga download</string>
     <string name="settings_storage_total">Kabuuang laki</string>
     <string name="settings_storage_breakdown">%1$d kanta, %2$d video</string>
@@ -123,4 +131,18 @@
     <string name="settings_storage_delete_one">Ide-delete ang %1$s sa teleponong ito. Hindi na ito maibabalik.</string>
     <string name="settings_storage_delete_many">Ide-delete ang %1$d na-download na file sa teleponong ito. Hindi na ito maibabalik.</string>
     <string name="settings_storage_cancel">Kanselahin</string>
+    <string name="eq_saved">Mga naka-save na preset</string>
+    <string name="eq_save_current">I-save ang curve na ito</string>
+    <string name="eq_preset_name">Pangalan ng preset</string>
+    <string name="eq_save">I-save</string>
+    <string name="eq_cancel">Kanselahin</string>
+    <string name="eq_delete_preset">I-delete ang preset na ito</string>
+    <string name="eq_export">I-export ang mga preset</string>
+    <string name="eq_export_desc">I-save ang sariling curves sa maliit na JSON file, para maibahagi o mailipat sa ibang telepono</string>
+    <string name="eq_import">Mag-import ng preset</string>
+    <string name="eq_import_desc">Basahin ang curves mula sa preset file ng ibang telepono. Mananatili ang nasa iyo.</string>
+    <string name="eq_export_done">Na-save ang mga preset</string>
+    <string name="eq_export_failed">Hindi ma-save ang mga preset</string>
+    <string name="eq_import_done">Nagdagdag ng %1$d preset</string>
+    <string name="eq_import_failed">Hindi preset file ang file na iyon</string>
 </resources>

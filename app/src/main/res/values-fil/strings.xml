@@ -73,4 +73,19 @@
     <string name="event_spotify_missing">I-install ang Spotify app para makatugtog ng musika.</string>
     <string name="event_spotify_logged_out">Mag-log in muna sa Spotify app.</string>
     <string name="event_get_spotify">Kunin</string>
+    <string name="widget_scrubber_name">Spotineil — Kasalukuyang tumutugtog, may progreso</string>
+    <string name="widget_scrubber_description">Cover, kanta at progress bar na masusubaybayan.</string>
+    <string name="widget_quick_picks_name">Spotineil — Mabilisang pili</string>
+    <string name="widget_quick_picks_description">Ilang kanta mula sa mga Nagustuhan mo, isang tap lang.</string>
+    <string name="widget_quick_picks_title">Mabilisang pili</string>
+    <string name="widget_quick_picks_empty">I-like ang ilang kanta at lalabas sila rito.</string>
+    <string name="offline_title">Walang koneksyon sa internet</string>
+    <string name="offline_message">Kailangan ng Spotineil ng internet para tumugtog ng kanta. Ang musikang na-download mo ay tutugtog pa rin dito.</string>
+    <string name="offline_connect">Buksan ang Wi-Fi o data</string>
+    <string name="offline_retry">Tingnan muli</string>
+    <string name="offline_downloads">Na-download na musika</string>
+    <string name="offline_downloads_empty">Wala ka pang na-download na kanta. Mag-download ng kanta sa Spotineil at tutugtog ito dito kahit walang internet.</string>
+    <string name="offline_permission">Payagan ang access sa iyong musika para makita ang mga download.</string>
+    <string name="offline_permission_allow">Payagan</string>
+    <string name="offline_close">Isara</string>
 </resources>

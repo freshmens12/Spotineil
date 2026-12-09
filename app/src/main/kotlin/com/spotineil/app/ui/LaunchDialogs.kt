@@ -43,13 +43,18 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * "Spotineil stopped last time": shown once after a crash. Returns true while it is showing, so
- * other launch dialogs wait.
+ * "Spotineil stopped last time": shown once after a crash, but only when crash logs are on
+ * (Settings → About). Returns true while it is showing, so other launch dialogs wait.
  */
 @Composable
-fun CrashReportDialog(): Boolean {
+fun CrashReportDialog(enabled: Boolean = true): Boolean {
     val context = LocalContext.current
-    var report by remember { mutableStateOf(CrashReporter.pending(context)) }
+    var report by remember { mutableStateOf<String?>(null) }
+    // The setting arrives a moment after the first frame, once Settings has been read.
+    LaunchedEffect(enabled) {
+        CrashReporter.setEnabled(context, enabled)
+        report = if (enabled) CrashReporter.pending(context) else null
+    }
     val text = report ?: return false
     val close = {
         CrashReporter.clear(context)

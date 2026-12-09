@@ -23,7 +23,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,6 +51,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -79,6 +83,9 @@ import kotlinx.serialization.Serializable
 @Serializable data object SettingsRoute
 @Serializable data object LicensesRoute
 @Serializable data object AboutRoute
+
+/** Not advertised anywhere: opened by tapping the version five times in About. */
+@Serializable data object DiagnosticsRoute
 @Serializable data object EqualizerRoute
 
 fun NavController.navigateToSettings() = navigate(SettingsRoute)
@@ -93,7 +100,14 @@ fun NavGraphBuilder.settingsScreens(
         SettingsRoute(onBack = { navController.popBackStack() }, onAbout = { navController.navigate(AboutRoute) }, onEqualizer = { navController.navigate(EqualizerRoute) }, onStorage = { navController.navigate(DownloadsStorageRoute) }, onSpotifyConnect = onSpotifyConnect, onSpotifyLibrary = onSpotifyLibrary, onMessage = onMessage)
     }
     composable<LicensesRoute> { LicensesScreen(onBack = { navController.popBackStack() }) }
-    composable<AboutRoute> { AboutScreen(onBack = { navController.popBackStack() }, onLicenses = { navController.navigate(LicensesRoute) }) }
+    composable<AboutRoute> {
+        AboutScreen(
+            onBack = { navController.popBackStack() },
+            onLicenses = { navController.navigate(LicensesRoute) },
+            onDiagnostics = { navController.navigate(DiagnosticsRoute) },
+        )
+    }
+    composable<DiagnosticsRoute> { DiagnosticsScreen(onBack = { navController.popBackStack() }) }
     composable<EqualizerRoute> { EqualizerScreen(onBack = { navController.popBackStack() }) }
     composable<DownloadsStorageRoute> { DownloadsStorageScreen(onBack = { navController.popBackStack() }) }
 }
@@ -211,10 +225,18 @@ fun SettingsRoute(
             }
             item {
                 ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_cover_visualizer)) },
+                    headlineContent = { Text(stringResource(com.spotineil.core.ui.R.string.ui_visualizer)) },
                     supportingContent = { Text(stringResource(R.string.settings_cover_visualizer_desc)) },
-                    trailingContent = { Switch(settings.visualizerEnabled, viewModel::setVisualizerEnabled) },
-                    modifier = Modifier.clickable { viewModel.setVisualizerEnabled(!settings.visualizerEnabled) }.testTag("settings_cover_visualizer"),
+                    trailingContent = {
+                        Text(
+                            stringResource(
+                                if (settings.visualizerEnabled) settings.visualizerStyle.labelRes()
+                                else com.spotineil.core.ui.R.string.ui_visualizer_off,
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    modifier = Modifier.clickable { dialog = "covervisualizer" }.testTag("settings_cover_visualizer"),
                 )
             }
             item {
@@ -583,7 +605,16 @@ fun SettingsRoute(
             },
             onDismiss = { dialog = null },
         )
-        "cover" -> com.spotineil.core.ui.CoverStyleSheet(previewImageUrl = null, onDismiss = { dialog = null })
+        "cover" -> com.spotineil.core.ui.CoverStyleSheet(
+            previewImageUrl = null,
+            onDismiss = { dialog = null },
+            initialSection = com.spotineil.core.ui.CoverSheetSection.Style,
+        )
+        "covervisualizer" -> com.spotineil.core.ui.CoverStyleSheet(
+            previewImageUrl = null,
+            onDismiss = { dialog = null },
+            initialSection = com.spotineil.core.ui.CoverSheetSection.Visualizer,
+        )
         "transition" -> ChoiceDialog(
             title = stringResource(R.string.settings_transition),
             options = TransitionMode.entries.toList(),
@@ -798,8 +829,16 @@ private const val APP_PAGE_URL = "https://github.com/freshmens12/Spotineil/relea
 /** About: the version, a link to the source code, and the open-source licenses. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AboutScreen(onBack: () -> Unit, onLicenses: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+fun AboutScreen(
+    onBack: () -> Unit,
+    onLicenses: () -> Unit,
+    onDiagnostics: () -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
     val context = LocalContext.current
+    val settings by viewModel.state.collectAsStateWithLifecycle()
+    // Diagnostics stays out of the way until someone taps the version five times.
+    var versionTaps by remember { mutableStateOf(0) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -833,6 +872,25 @@ fun AboutScreen(onBack: () -> Unit, onLicenses: () -> Unit, viewModel: SettingsV
                     headlineContent = { Text(stringResource(R.string.settings_version)) },
                     supportingContent = { Text(viewModel.appVersion) },
                     leadingContent = { Icon(Icons.Rounded.Info, null) },
+                    modifier = Modifier
+                        .clickable {
+                            versionTaps++
+                            if (versionTaps >= 5) {
+                                versionTaps = 0
+                                onDiagnostics()
+                            }
+                        }
+                        .testTag("settings_version"),
+                )
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_crash_logs)) },
+                    supportingContent = { Text(stringResource(R.string.settings_crash_logs_desc)) },
+                    trailingContent = { Switch(settings.crashLogsEnabled, { viewModel.setCrashLogs(it) }) },
+                    modifier = Modifier
+                        .clickable { viewModel.setCrashLogs(!settings.crashLogsEnabled) }
+                        .testTag("settings_crash_logs_about"),
                 )
             }
         }
@@ -888,7 +946,37 @@ private fun bandLabel(hz: Int): String = if (hz >= 1000) {
 @Composable
 fun EqualizerScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val settings by viewModel.state.collectAsStateWithLifecycle()
+    val presets by viewModel.eqPresets.collectAsStateWithLifecycle()
     val audio = settings.audio
+    var naming by remember { mutableStateOf(false) }
+    var draftName by remember { mutableStateOf("") }
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri -> uri?.let(viewModel::exportEqPresets) }
+    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> uri?.let(viewModel::importEqPresets) }
+    if (naming) {
+        AlertDialog(
+            onDismissRequest = { naming = false },
+            title = { Text(stringResource(R.string.eq_save_current)) },
+            text = {
+                OutlinedTextField(
+                    value = draftName,
+                    onValueChange = { draftName = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.eq_preset_name)) },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { viewModel.saveEqPreset(draftName); naming = false },
+                    enabled = draftName.isNotBlank(),
+                ) { Text(stringResource(R.string.eq_save)) }
+            },
+            dismissButton = { TextButton(onClick = { naming = false }) { Text(stringResource(R.string.eq_cancel)) } },
+        )
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -922,6 +1010,62 @@ fun EqualizerScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewM
                         )
                     }
                 }
+            }
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.eq_saved), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { draftName = ""; naming = true }) { Text(stringResource(R.string.eq_save_current)) }
+                }
+            }
+            if (presets.isNotEmpty()) {
+                item {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(presets, key = { it.name }) { preset ->
+                            InputChip(
+                                selected = false,
+                                onClick = {
+                                    viewModel.setAudio(
+                                        audio.copy(
+                                            eqEnabled = true,
+                                            eqPreset = com.spotineil.core.model.EqPreset.Custom,
+                                            eqCustom = preset.gains,
+                                        ),
+                                    )
+                                },
+                                label = { Text(preset.name, maxLines = 1) },
+                                trailingIcon = {
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        stringResource(R.string.eq_delete_preset),
+                                        Modifier.size(16.dp).clickable { viewModel.deleteEqPreset(preset.name) },
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.eq_export)) },
+                    supportingContent = { Text(stringResource(R.string.eq_export_desc)) },
+                    modifier = Modifier.clickable { exportLauncher.launch("spotineil-eq-presets.json") },
+                )
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.eq_import)) },
+                    supportingContent = { Text(stringResource(R.string.eq_import_desc)) },
+                    modifier = Modifier.clickable {
+                        importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                    },
+                )
             }
             items(com.spotineil.core.model.EQ_BANDS_HZ.size) { band ->
                 val gain = audio.gains[band]

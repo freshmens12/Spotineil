@@ -29,6 +29,14 @@
     <string name="ui_more_options">Iba pang opsyon</string>
     <string name="ui_cover_style">Istilo ng cover</string>
     <string name="ui_cover_style_hint">Tip: pindutin nang matagal ang cover sa Now playing para palitan ito, at i-swipe ito para lumaktaw.</string>
+    <string name="ui_cover_all">Lahat</string>
+    <string name="ui_visualizer">Visualizer sa cover</string>
+    <string name="ui_visualizer_hint">Ang nakikita sa ibabaw ng cover habang tumutugtog ang kanta</string>
+    <string name="ui_visualizer_off">Naka-off</string>
+    <string name="ui_visualizer_bars">Mga bar</string>
+    <string name="ui_visualizer_waves">Mga alon</string>
+    <string name="ui_visualizer_lights">Mga ilaw</string>
+    <string name="ui_visualizer_all">Lahat</string>
     <string name="ui_cover_still">Tahimik</string>
     <string name="ui_cover_still_desc">Karaniwang cover na hindi gumagalaw</string>
     <string name="ui_cover_living">Buhay</string>
@@ -94,4 +102,10 @@
     <string name="ui_no_editable_playlists">Wala pa kang playlist na pwede mong i-edit.</string>
     <string name="ui_go_album">Pumunta sa album</string>
     <string name="ui_free_notice">Spotify Free ang gamit mo. Ang ilang kontrol (tulad ng pagpili ng partikular na kanta o malayang pag-skip) ay limitado ng Spotify. Mag-upgrade sa Premium sa Spotify app para sa buong kontrol.</string>
+    <string name="ui_keep_downloaded">Panatilihing naka-download</string>
+    <string name="ui_keep_downloaded_on">Pinapanatiling naka-download</string>
+    <string name="ui_keep_downloaded_title">Panatilihing naka-download ang %1$s?</string>
+    <string name="ui_keep_downloaded_body">Ang mga kantang idadagdag dito ay kusang ise-save sa phone mo, sa file type na pinili mo sa Settings. Nananatili pa rin ang Wi-Fi only.</string>
+    <string name="ui_keep_downloaded_confirm">Panatilihin</string>
+    <string name="ui_keep_downloaded_cancel">Kanselahin</string>
 </resources>

@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import com.spotineil.core.designsystem.component.CoverImage
 import com.spotineil.core.designsystem.component.rememberDominantColor
 import com.spotineil.core.model.CoverStyle
+import com.spotineil.core.model.VisualizerStyle
 import com.spotineil.core.player.AudioLevel
 import kotlin.math.PI
 import kotlin.math.cos
@@ -69,6 +70,9 @@ val LocalCoverStyle = staticCompositionLocalOf { CoverStyle.Living }
 /** Whether the cover visualizer is enabled. */
 val LocalVisualizerEnabled = staticCompositionLocalOf { false }
 
+/** What the cover visualizer shows (Settings → Appearance → Cover visualizer). */
+val LocalVisualizerStyle = staticCompositionLocalOf { VisualizerStyle.All }
+
 /** True when the phone's "Remove animations" is on: covers then stay still. */
 @Composable
 internal fun rememberReducedMotion(): Boolean {
@@ -82,7 +86,8 @@ internal fun rememberReducedMotion(): Boolean {
 /**
  * The cover on the Now playing screen, brought to life in the chosen [CoverStyle] while the song
  * plays: it follows how loud the music is right now (see [AudioLevel]) and rests when paused.
- * A still cover for [CoverStyle.Still] and when the phone's "Remove animations" is on.
+ * [CoverStyle.Still] keeps the picture still but still shows the visualizer, if it is on; the
+ * phone's "Remove animations" turns both off.
  */
 @Composable
 fun LivingCover(
@@ -94,11 +99,16 @@ fun LivingCover(
     style: CoverStyle = LocalCoverStyle.current,
     /** Apple Music motion artwork for this song (see [rememberMotionArtwork]), played over the picture. */
     motionUrl: String? = null,
-    /** Show audio-reactive bars behind the cover. */
+    /** Show the audio-reactive visualizer over the cover. */
     visualizer: Boolean = LocalVisualizerEnabled.current,
+    /** What that visualizer draws. */
+    visualizerStyle: VisualizerStyle = LocalVisualizerStyle.current,
 ) {
     val reducedMotion = rememberReducedMotion()
-    if (style == CoverStyle.Still || reducedMotion) {
+    val stillCover = style == CoverStyle.Still || reducedMotion
+    // The visualizer moves, so a Still cover draws it too; only "Remove animations" keeps it off.
+    val showVisualizer = visualizer && isPlaying && !reducedMotion
+    if (stillCover && !showVisualizer) {
         CoverArt(imageUrl, contentDescription, modifier, shape, motionUrl.takeUnless { reducedMotion }, isPlaying)
         return
     }
@@ -113,12 +123,18 @@ fun LivingCover(
             else -> 0f
         },
     )
+    if (stillCover) {
+        // A flat picture, with only the visualizer moving over it.
+        Box(modifier) {
+            CoverArt(imageUrl, contentDescription, Modifier.fillMaxSize(), shape, null, isPlaying)
+            CoverVisualizer(glow = glow, motion = motion, shape = shape, style = visualizerStyle)
+        }
+        return
+    }
     // Only the wrapper carries the caller's modifier. Handing the same one to the cover inside
     // would apply its transform twice, which doubled the Now Playing song-change slide.
     Box(modifier) {
         val inner = Modifier.fillMaxSize()
-        // Behind the cover, as the setting says.
-        if (visualizer && isPlaying) CoverVisualizer(glow, motion)
         when (style) {
             CoverStyle.Vinyl -> VinylCover(art, isPlaying, motion, glow, inner)
             CoverStyle.Disc -> DiscCover(art, motion, glow, inner)
@@ -129,6 +145,16 @@ fun LivingCover(
             CoverStyle.Cassette -> CassetteCover({ m, s -> CoverArt(imageUrl, contentDescription, m, s, null, isPlaying) }, motion, glow, inner)
             CoverStyle.Neon -> NeonCover(art, motion, glow, inner, shape)
             CoverStyle.Living, CoverStyle.Still -> DriftCover(art, motion, glow, inner, shape)
+        }
+        // In front of the cover, so it is actually seen: light waves over the artwork, cut to the
+        // same outline so they read as part of it rather than as a patch on top.
+        if (visualizer && isPlaying) {
+            CoverVisualizer(
+                glow = glow,
+                motion = motion,
+                shape = if (style == CoverStyle.Vinyl || style == CoverStyle.Disc) CircleShape else shape,
+                style = visualizerStyle,
+            )
         }
     }
 }
@@ -697,38 +723,134 @@ private const val RING_SECONDS = 1.6f
 private const val CASSETTE_RATIO = 1.56f
 
 /**
- * Audio-reactive bars behind the cover, pulsing with how loud the music is. [motion] is read
- * inside the draw scope, so only this canvas redraws each frame, not the whole cover.
+ * Light over the cover, moving with the music: a row of loudness bars along the bottom, three
+ * drifting wave bands that rise and brighten with the loudness, a ring spreading from the middle on
+ * every beat, and specks of light drifting up through the artwork. Which of those show is up to
+ * [style], so the listener picks what they want over the cover. Drawn with [BlendMode.Screen], so
+ * it lights the picture instead of hiding it. [motion] is read inside the draw scope, so only this
+ * canvas redraws each frame.
  */
 @Composable
-private fun CoverVisualizer(glow: Color, motion: CoverMotion) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .padding(10.dp),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        Canvas(Modifier.fillMaxWidth().fillMaxHeight(0.42f)) {
-            val pulse = motion.pulse
-            val barCount = 12
-            val width = size.width
-            val barWidth = width / barCount * 0.5f
-            val space = width / barCount * 0.5f
-            val height = size.height
-            val baseColor = if (glow.alpha == 0f) Color.White.copy(alpha = 0.6f) else glow.copy(alpha = 0.7f)
-            for (i in 0 until barCount) {
-                // Each bar trails the one before it, so the row reads as recent history.
-                val level = AudioLevel.at(System.nanoTime() - i * 40_000_000L)
-                val barHeight = (0.2f + 0.8f * level * (0.7f + 0.3f * pulse)).coerceIn(0.1f, 1f) * height
-                val x = i * (barWidth + space)
-                drawRoundRect(
-                    color = baseColor,
-                    topLeft = Offset(x, height - barHeight),
-                    size = Size(barWidth, barHeight),
-                    cornerRadius = CornerRadius(barWidth / 2),
-                    alpha = 0.35f + 0.4f * level,
-                )
+private fun CoverVisualizer(glow: Color, motion: CoverMotion, shape: Shape, style: VisualizerStyle) {
+    val tint = if (glow.alpha == 0f) Color.White else glow
+    Canvas(Modifier.fillMaxSize().clip(shape)) {
+        val w = size.width
+        val h = size.height
+        val t = motion.seconds
+        val pulse = motion.pulse
+        val beat = motion.beat
+        val waves = style == VisualizerStyle.Waves || style == VisualizerStyle.All
+        val lights = style == VisualizerStyle.Lights || style == VisualizerStyle.All
+        val bars = style == VisualizerStyle.Bars || style == VisualizerStyle.All
+        // The crests sit higher and higher as the song gets louder.
+        val lift = h * (0.02f + 0.09f * pulse + 0.03f * beat)
+
+        fun crest(yBase: Float, amp: Float, frequency: Float, speed: Float, phase: Float): Path {
+            val path = Path()
+            val steps = 56
+            for (i in 0..steps) {
+                val u = i / steps.toFloat()
+                // Two sines at different speeds, so the line rolls instead of sliding.
+                val y = yBase +
+                    sin(u * TAU * frequency + t * speed + phase) * amp +
+                    sin(u * TAU * frequency * 2.7f - t * speed * 1.3f + phase) * amp * 0.32f
+                if (i == 0) path.moveTo(w * u, y) else path.lineTo(w * u, y)
             }
+            return path
+        }
+
+        fun band(
+            yBaseFraction: Float,
+            ampFraction: Float,
+            frequency: Float,
+            speed: Float,
+            phase: Float,
+            color: Color,
+            fillAlpha: Float,
+            lineAlpha: Float,
+        ) {
+            val yBase = h * yBaseFraction - lift
+            val amp = h * ampFraction * (0.65f + 0.7f * pulse)
+            val line = crest(yBase, amp, frequency, speed, phase)
+            val body = Path().apply {
+                addPath(line)
+                lineTo(w, h)
+                lineTo(0f, h)
+                close()
+            }
+            drawPath(
+                path = body,
+                brush = Brush.verticalGradient(
+                    colors = listOf(color.copy(alpha = fillAlpha), Color.Transparent),
+                    startY = yBase - amp,
+                    endY = h,
+                ),
+                blendMode = BlendMode.Screen,
+            )
+            drawPath(
+                path = line,
+                color = color.copy(alpha = lineAlpha),
+                style = Stroke(width = 1.5.dp.toPx()),
+                blendMode = BlendMode.Screen,
+            )
+        }
+
+        if (waves) {
+            // Back to front: a wide quiet swell, a white glint, and a bright rolling crest.
+            band(0.54f, 0.070f, 1.15f, 1.05f, 0f, tint, fillAlpha = 0.26f, lineAlpha = 0.28f)
+            band(0.65f, 0.055f, 1.60f, 1.45f, 1.7f, Color.White, fillAlpha = 0.16f, lineAlpha = 0.34f)
+            band(0.76f, 0.045f, 2.20f, 1.85f, 3.1f, tint, fillAlpha = 0.34f, lineAlpha = 0.55f)
+        }
+
+        // One ring per beat, opening out and fading as it goes.
+        if (lights && beat > 0.01f) {
+            drawCircle(
+                color = Color.White.copy(alpha = 0.26f * beat),
+                radius = size.minDimension * (0.22f + 0.42f * (1f - beat)),
+                center = Offset(w / 2, h * 0.55f),
+                style = Stroke(width = (1f + 4f * beat) * density),
+                blendMode = BlendMode.Screen,
+            )
+        }
+
+        // The bars, in front of the artwork where they can be seen: each one trails the one before
+        // it, so the row reads as recent history of the music.
+        val barCount = 12
+        val slot = w / barCount
+        val barWidth = slot * 0.5f
+        val barsFloor = h * 0.96f
+        val barsSpan = h * 0.24f
+        val barTint = if (glow.alpha == 0f) Color.White else tint
+        if (bars) for (i in 0 until barCount) {
+            val level = AudioLevel.at(System.nanoTime() - i * 40_000_000L)
+            val barHeight = (0.2f + 0.8f * level * (0.7f + 0.3f * pulse)).coerceIn(0.1f, 1f) * barsSpan
+            val left = i * slot + (slot - barWidth) / 2f
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    listOf(barTint.copy(alpha = 0.85f), Color.White.copy(alpha = 0.45f)),
+                    startY = barsFloor - barHeight,
+                    endY = barsFloor,
+                ),
+                topLeft = Offset(left, barsFloor - barHeight),
+                size = Size(barWidth, barHeight),
+                cornerRadius = CornerRadius(barWidth / 2),
+                blendMode = BlendMode.Screen,
+            )
+        }
+
+        // Specks of light drifting up through the picture, quicker while it is loud.
+        if (lights) for (i in 0 until 14) {
+            val seed = (i * 0.618f) % 1f
+            val rise = (t * (0.045f + 0.015f * (i % 4)) + seed) % 1f
+            val sway = sin(t * 0.6f + i * 1.7f) * 0.10f
+            val x = w * (((seed + sway) % 1f + 1f) % 1f)
+            val alpha = (0.10f + 0.34f * pulse) * (1f - rise) * (0.4f + 0.6f * ((i * 7) % 3) / 2f)
+            drawCircle(
+                color = Color.White.copy(alpha = alpha),
+                radius = (0.7f + 0.45f * (i % 3)) * density,
+                center = Offset(x, h * (1f - rise)),
+                blendMode = BlendMode.Screen,
+            )
         }
     }
 }

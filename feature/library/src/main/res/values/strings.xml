@@ -79,4 +79,19 @@
     <string name="library_download_no_space">Not enough free space. Free some up and tap retry, or pick a smaller size.</string>
     <string name="library_download_too_big">Too big for AVI. Try MP4 or MKV.</string>
     <string name="library_download_not_converted">This phone couldn’t make that video file. Try MKV or a smaller size.</string>
+    <string name="library_smart_playlists">Smart</string>
+    <string name="smart_playlist_songs_count">%1$d songs</string>
+    <string name="smart_recently_added">Recently added</string>
+    <string name="smart_recently_added_desc">Songs you added lately.</string>
+    <string name="smart_never_played">Never played</string>
+    <string name="smart_never_played_desc">Songs in your library you haven’t heard yet.</string>
+    <string name="smart_top_month">Top this month</string>
+    <string name="smart_top_month_desc">Your most played songs this month.</string>
+    <string name="smart_top_year">Top this year</string>
+    <string name="smart_top_year_desc">Your most played songs this year.</string>
+    <string name="smart_top_all_time">Top of all time</string>
+    <string name="smart_top_all_time_desc">Your most played songs ever.</string>
+    <string name="smart_forgotten_gems">Forgotten gems</string>
+    <string name="smart_forgotten_gems_desc">Songs you played a lot, but not lately.</string>
+    <string name="library_pick_something">Pick something on the left.</string>
 </resources>

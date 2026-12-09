@@ -4,6 +4,26 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.22.0] - 2026-12-09
+
+### Added
+- **Smart playlists**: Your Library has a **Smart** chip with six playlists that fill themselves: Recently added, Never played, Top this month, Top this year, Top of all time and Forgotten gems (songs you played a lot, but not lately).
+- **Keep downloaded**: Liked Songs and your own playlists have a **Keep downloaded** button. Songs you add later are saved to the phone by themselves, in the file type you picked in Settings. Wi-Fi only still applies.
+- **Podcasts remember where you were**: each episode shows how much is left, or **Played** once you finished it. Long-press an episode to mark it played or not played. Each show can have its own **Speed**, or follow the app setting.
+- **Tablets and wide screens**: smart playlists open next to the list instead of on a new page.
+- **Listening map**: a calendar of how much you listened each day, for any year, and a year-by-year list with minutes, songs, your most-played artist and the change from the year before. Open it from Wrapped or Your Library.
+- **Your own equalizer curves**: save a curve by name, and export your curves to a small file or import them from another phone. They are also in the backup file.
+- **Move a playlist to another phone**: export any of your playlists as a file (.json or .m3u) and import it again, without an account.
+- **Two new widgets**: **Now playing with progress** (cover, times and a progress bar) and **Quick picks** (songs from your Liked Songs, one tap to play).
+- **Party mode**: car mode's big buttons, with an optional 4-digit passcode. With the passcode set, skipping, pausing and leaving party mode ask for it, and locked buttons show a small lock.
+- **A screen for when you open Spotineil offline**: if the phone has no internet when the app starts, it says so and lists the songs you already downloaded, so you can still play them. **Turn on Wi-Fi or data** opens the phone's internet panel, **Check again** looks right away, and the screen goes away by itself when the connection comes back.
+- **Your queue comes back**: close the app and open it again, and the songs you were listening to are still there, paused, ready to play, skip forward or go back.
+- **Diagnostics**, hidden on purpose: tap the version five times in Settings → About to see app info, the last crash and every thread, and share it as text.
+
+### Changed
+- **Songs always start from the beginning**: playing a song again no longer jumps to where you stopped it last time. Podcast episodes still continue where you left them.
+- **Crash logs are now your choice**: Settings → **Keep crash logs** is off at first. While it is off, nothing is written. While it is on, a report is kept on the phone only, and nothing is ever sent by itself.
+
 ## [1.21.3] - 2026-12-05
 
 Everything below was written for 1.21.2. That version number was already taken by a release

@@ -19,7 +19,7 @@ there is no Spotineil server and no analytics.
 | GitHub | [`freshmens12/Spotineil`](https://github.com/freshmens12/Spotineil) — public, GPL-3.0 |
 | Default branch | `main` |
 | Owner / sole contributor | `freshmens12 <204819485+freshmens12@users.noreply.github.com>` |
-| Current version | **1.21.3** (versionCode 27) |
+| Current version | **1.22.0** (versionCode 28) |
 | Package | `com.spotineil.app` (debug: `com.spotineil.app.debug`) |
 | Languages | English, Spanish (`es`), Filipino/Tagalog (`fil`) |
 
@@ -104,6 +104,11 @@ What this means:
 - Lint prints only the **first** failure per module. Fixing it can reveal the next one, so use
   `--continue` and read the full report at
   `<module>/build/reports/lint-results-debug.html`.
+- **CI gates lint only for modules with no debt** — `core:ui`, `feature:player`, `feature:settings`,
+  `feature:discover` in `.github/workflows/ci.yml`. Add modules to that step as their findings are
+  fixed; a whole-project `lint` gate is impossible until `core:player`'s ~85 are dealt with.
+- **`./gradlew detekt`** is the other static gate. The rule set is small on purpose (see
+  `config/detekt/detekt.yml`); add rule sets only when the code passes them.
 
 ### Tests
 
@@ -119,14 +124,14 @@ named arguments.
 ### Release build (~13 min)
 
 ```bash
-./gradlew :app:assembleRelease -PappVersionName=1.21.3 -PappVersionCode=27
+./gradlew :app:assembleRelease -PappVersionName=1.22.0 -PappVersionCode=28
 ./gradlew --stop
 ```
 
 `-PappVersionName` / `-PappVersionCode` override the defaults in `app/build.gradle.kts`; they are
 also how you build a deliberately *older* debug APK to make the in-app Update dialog appear.
 
-**Under PowerShell, quote each one** — `"-PappVersionName=1.21.3"` — or PowerShell splits the
+**Under PowerShell, quote each one** — `"-PappVersionName=1.22.0"` — or PowerShell splits the
 argument at the `=` and Gradle fails with `Task '.21.3' not found`.
 
 ### Verify the signature before publishing
@@ -238,6 +243,10 @@ counted on the phone only from plays of 30 s or more. Opens on a hero card, then
 top five songs, top artist, top five artists, share) with a segmented progress bar, tap-left/right
 navigation, pause and replay. Shares as a tall 1080×1920 story card.
 
+**Listening map** — a calendar heatmap of minutes per day for any year with listening, plus a
+year-by-year list (minutes, songs, most-played artist, % change). Counted on the phone from the
+timestamps already in the play log. Opens from Wrapped's header and from Your Library.
+
 **Music videos** — Song/Video switch on Now playing; the song never stops while the video follows
 it, lined up by comparing both soundtracks on the phone; tap for play/pause and full screen
 (forced landscape, own controls, fill/fit); black-bar cropping; 1080p Wi-Fi / 720p mobile /
@@ -252,29 +261,59 @@ confirmation; lyrics as .lrc/.txt.
 
 **Player** — **9 cover styles** (`CoverStyle` in `core/model/.../Settings.kt`): Still, Living,
 Vinyl, Disc, Beat, Tilt, Ripples, Cassette, Neon — long-press the cover to change; Apple Music
-animated artwork; audio-reactive visualizer behind the cover; swipe to skip; mini player; queue
-(reorder, remove, save as playlist); car mode; sleep timer with fade; output picker; notification,
-lock screen, Bluetooth and Android Auto controls; resume where you left off.
+animated artwork; an audio-reactive cover visualizer (**Off, Bars, Waves, Lights, All**), picked
+from the same long-press sheet, which has a **Cover style | Cover visualizer | All** switcher and a
+live preview on every choice, or from Settings (one "Cover visualizer" row, no switch); swipe to
+skip; mini player; queue
+(reorder, remove, save as playlist); car mode; **party mode** (car mode's big controls, skipping,
+pausing and leaving it behind an optional 4-digit passcode — the locked controls show a small lock);
+sleep timer with fade; output picker; notification,
+lock screen, Bluetooth and Android Auto controls. **Songs always start from 0** (`startPoint()` in
+`FreeUi.kt`); only podcast episodes resume. After the app is closed and reopened, the last queue
+comes back paused (`QueuePersistenceRepository`, restored in `DefaultPlaybackController`, which must
+set `localActive = true` or play/next/previous do nothing).
 
 **Lyrics and karaoke** — synced line-by-line lyrics (LRCLIB); the sung line under the song name, in
 the notification and on the lock screen; translated lyrics; karaoke with on-device vocal removal;
 share a line as a picture.
 
-**Sound** — crossfade or AutoMix, gapless within an album, 5-band equalizer with presets, volume
-leveling that raises quiet songs, skip silence, podcast speed 0.75×–2×.
+**Sound** — crossfade or AutoMix, gapless within an album, 5-band equalizer with presets, own
+curves saved by name and exported / imported as a small JSON file (and carried in the backup file),
+volume leveling that raises quiet songs, skip silence, podcast speed 0.75×–2× — globally or **per
+show** (`PodcastPlaybackRepository.setShowSpeed`, applied in `AudioEffectsController.applySpeed`).
 
-**Library** — Liked Songs, own playlists, full history with a filter, followed podcasts, saved
-stations, on-device music files (deletable from the app), backup & restore to a file.
+**Podcasts** — each episode keeps its position and shows "X left" or **Played** (finished within
+30 s of the end); long-press to mark played / not played.
 
-**Widgets** — six: Your playlists, Player (2×2), Now playing (4×1), Mini player (2×1), Quick
-actions (4×1), Recently played (4×2).
+**Library** — Liked Songs, own playlists (each exportable to JSON or M3U and importable from either,
+so a playlist moves to another phone without an account), full history with a filter, followed
+podcasts, saved stations, on-device music files (deletable from the app), backup & restore to a file.
+**Smart playlists** (Recently added, Never played, Top this month / year / all time, Forgotten gems)
+built on the phone from the library and play log. **Keep downloaded** on Liked Songs and own playlists:
+`AutoDownloader` saves songs added later, following the global Wi-Fi-only setting. On screens
+600 dp and wider (`IsTwoPane()` in `core/ui/.../AdaptiveLayout.kt`) smart playlists open in a second
+pane. **Scrobbling was removed** in 1.22.0 — do not bring it back without the owner asking.
+
+**Widgets** — eight: Your playlists, Player (2×2), Now playing (4×1), Now playing with progress
+(4×2, cover + elapsed/total + progress bar), Quick picks (Liked Songs, then recently played),
+Mini player (2×1), Quick actions (4×1), Recently played (4×2).
 
 **Look** — themes System/Light/Dark/AMOLED black/Soft glass, 8 accent colours, optional wallpaper
 colours (Android 12+), three languages or Automatic.
 
+**Offline on opening** — if the phone has no connection when Spotineil starts, an offline screen says
+so, lists the songs already downloaded (tap one to play the rest), and offers **Turn on Wi-Fi or
+data** (the phone's internet panel) and **Check again**. It closes by itself when the connection
+returns, or with the close button.
+
 **Updates and help** — in-app update check against the latest GitHub release with a release-notes
-dialog; What's new after an update; crash reports the user reads and chooses to send as a GitHub
-issue (nothing is sent automatically); About with credits.
+dialog; What's new after an update; **opt-in crash logs** (off by default: while off nothing is
+written; while on, a crash report is saved on the phone only, then read, copied or sent as a GitHub
+issue by the person — never automatically); About with credits.
+
+**Diagnostics** — hidden, on purpose: tap the version five times in Settings → About. Shows the app
+and Android version, the saved crash report, a dump of every thread and its stack, and shares all
+of it through any app. Logcat is not included: Android does not let an app read the system log.
 
 **Spotify (optional)** — connect an account to read private playlists and Liked Songs and save them
 into the library; the songs themselves play from YouTube Music, so Premium is not needed.
@@ -295,10 +334,24 @@ into the library; the songs themselves play from YouTube Music, so Premium is no
 | Karaoke + car mode | `feature/player/.../LyricsExtras.kt` |
 | Wrapped story and recap | `feature/discover/.../free/wrapped/WrappedComponents.kt` |
 | Wrapped screen, VM, share card | `feature/discover/.../free/Discovery.kt` |
+| Listening map (heatmap, year by year) | `feature/discover/.../free/wrapped/ListeningMap.kt` |
+| Playlist export / import (JSON, M3U) | `core/data/.../repository/PlaylistTransferRepository.kt`, `core/model/.../PortablePlaylist.kt` |
+| Saved / shared equalizer curves | `core/model/.../Settings.kt` (`SavedEqPreset`, `EqPresetFile`) |
+| Party mode + passcode | `feature/player/.../PartyMode.kt`, `LyricsExtras.kt` (`CarModeScreen`) |
+| Widgets (Glance) | `app/src/main/kotlin/com/spotineil/app/widget/` |
 | Settings UI / VM | `feature/settings/.../SettingsScreen.kt`, `SettingsViewModel.kt` |
 | Downloads storage screen | `feature/settings/.../DownloadsStorageScreen.kt` |
 | Settings model | `core/model/.../Settings.kt` |
 | Release notes / update dialogs | `ReleaseNotesDialog`, `UpdateDialog.kt`, `LaunchDialogs.kt` |
+| Cover style / visualizer sheet | `core/ui/.../CoverStyleSheet.kt` (`CoverSheetSection`) |
+| Static analysis | `config/detekt/detekt.yml`, `.github/workflows/ci.yml` |
+| Diagnostics screen (hidden) + crash log | `feature/settings/.../DiagnosticsScreen.kt`, `app/.../CrashReporter.kt` |
+| Offline screen + connection check | `app/.../ui/OfflineScreen.kt` (`rememberOnline`) |
+| Baseline profile (cold start) | `app/src/main/baseline-prof.txt` |
+| Smart playlists | `feature/library/.../SmartPlaylist*.kt`, `core/data/.../SmartPlaylistRepository.kt` |
+| Keep downloaded | `core/player/.../download/AutoDownloader.kt`, `core/ui/.../KeepDownloaded.kt` |
+| Podcast progress + per-show speed | `core/data/.../PodcastPlaybackRepository.kt` |
+| Room database (version 6, AutoMigrations, schemas in `core/data/schemas/`) | `core/data/.../db/Database.kt` |
 
 | Path | |
 |---|---|
@@ -315,7 +368,8 @@ into the library; the songs themselves play from YouTube Music, so Premium is no
 
 | Version | Date | Highlights |
 |---|---|---|
-| **1.21.3** | 2026-12-05 | Wrapped as an eight-card story, Downloads storage with real deletion, Wi-Fi-only downloads, cover visualizer, wallpaper colours; fixed the play button spinner that never stopped, the doubled cover transition, deletions that freed nothing, downloads that never resumed on Wi-Fi, Settings stutter, the seek-bar time while dragging, car mode's false "Pause" |
+| **1.22.0** | 2026-12-09 | Smart playlists, Keep downloaded, podcast progress and per-show speed, listening map, EQ curve and playlist export/import, two new widgets, party mode with passcode, offline screen, queue restored after reopening, hidden Diagnostics, tablet two-pane for smart playlists; songs always start from the beginning, crash logs opt-in; scrobbling removed |
+| 1.21.3 | 2026-12-05 | Wrapped as an eight-card story, Downloads storage with real deletion, Wi-Fi-only downloads, cover visualizer, wallpaper colours; fixed the play button spinner that never stopped, the doubled cover transition, deletions that freed nothing, downloads that never resumed on Wi-Fi, Settings stutter, the seek-bar time while dragging, car mode's false "Pause" |
 | 1.21.1 | 2026-12-02 | Download next to the heart, redesigned Update / What's new, Cassette and Neon covers, full-screen rotation fix |
 | 1.21.0 | 2026-12-01 | Music videos on Now playing with full screen, video downloads to 4K, much faster search, search crash fix |
 | 1.20.0 | — | Lock-screen and notification lyrics, the sung line on Now playing |
@@ -419,6 +473,31 @@ Honest list. Do not claim any of these work.
 - Emulator audio gaps — cause unknown, needs a phone to judge.
 - Volume leveling judged only by ear.
 - Car mode and karaoke polish — not systematically tested.
+- Listening map and the two new widgets (Now playing with progress, Quick picks), and the
+  equalizer / playlist file import — only compiled; not yet tried on a phone. Party mode has been
+  tried on the phone (the owner's exit-passcode bug is fixed in the current build).
+- Diagnostics and the opt-in crash log — compiled and unit-tested only, never opened on a phone.
+- The owner tested the 1.22.0 debug build on their phone and reported it working, but nobody went
+  item by item through the list above, and **1.22.0 was never installed over 1.21.3**: the Room
+  migration 5→6 (adds only `auto_download_rules`, `podcast_episode_states`, `podcast_show_speeds`)
+  was checked by reading the exported schemas, not on a device.
+- Party mode locks only Spotineil's own screen; the notification, lock screen, Bluetooth and Home
+  widget controls can still skip and pause.
+- The two-pane tablet layout covers smart playlists only; other Library items open full screen.
+- The offline screen and the party-mode lock on pause — compiled and linted only, never opened on a
+  phone with the connection off.
+- Detekt runs in CI with a small rule set (only `potential-bugs`, minus three rules Compose code
+  trips on). Turning on the other rule sets means paying down the findings first; see
+  `config/detekt/detekt.yml`.
+- Local files from the phone (`LocalMediaRepository`) come back as one `List`, not Paging 3; the
+  library, Liked Songs, playlist tracks and search are paged.
+- The baseline profile is hand-written (class entries only), not recorded from a device with the
+  macrobenchmark `baselineprofile` plugin, and it only ships in **release** builds. No before/after
+  launch measurement has been taken, so no speed-up is claimed.
+- **Chromecast / DLNA (feature 19)** — roadmap only, nothing is built. The Devices sheet's Cast row
+  opens Android's own cast settings; Spotineil itself casts nothing.
+- A plain M3U written by another app only plays here when its lines are YouTube links or direct
+  audio URLs; Spotineil's own M3U keeps every song exactly.
 - Full 4K video download — never confirmed end to end.
 - Animated cover fallback behaviour — unverified.
 - PiP on a real phone — untested (the emulator drops the window).

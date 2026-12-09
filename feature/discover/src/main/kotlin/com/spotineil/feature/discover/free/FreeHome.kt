@@ -229,6 +229,8 @@ data class FreeNavigation(
     val onYtCollection: (browseId: String, title: String, subtitle: String, imageUrl: String?) -> Unit,
     val onMood: (com.spotineil.core.data.innertube.YtMood) -> Unit,
     val onWrapped: () -> Unit,
+    /** The listening map (calendar heatmap and year by year), in Wrapped and Your Library. */
+    val onListeningMap: () -> Unit = {},
     val onSpotify: () -> Unit,
     val onSpotifyConnect: () -> Unit,
     val onSpotifyPlaylist: (id: String, name: String) -> Unit,

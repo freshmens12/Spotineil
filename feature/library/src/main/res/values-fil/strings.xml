@@ -79,4 +79,19 @@
     <string name="library_download_no_space">Kulang ang libreng space. Magbakante at i-tap ang retry, o pumili ng mas maliit na size.</string>
     <string name="library_download_too_big">Masyadong malaki para sa AVI. Subukan ang MP4 o MKV.</string>
     <string name="library_download_not_converted">Hindi magawa ng phone na ito ang video file na iyon. Subukan ang MKV o mas maliit na size.</string>
+    <string name="library_smart_playlists">Smart</string>
+    <string name="smart_playlist_songs_count">%1$d na kanta</string>
+    <string name="smart_recently_added">Bagong dagdag</string>
+    <string name="smart_recently_added_desc">Mga kantang kakadagdag mo lang.</string>
+    <string name="smart_never_played">Hindi pa napakinggan</string>
+    <string name="smart_never_played_desc">Mga kanta sa library mo na hindi pa mo napakinggan.</string>
+    <string name="smart_top_month">Top ngayong buwan</string>
+    <string name="smart_top_month_desc">Mga kantang pinakamadalas mong pakinggan ngayong buwan.</string>
+    <string name="smart_top_year">Top ngayong taon</string>
+    <string name="smart_top_year_desc">Mga kantang pinakamadalas mong pakinggan ngayong taon.</string>
+    <string name="smart_top_all_time">Top sa lahat ng panahon</string>
+    <string name="smart_top_all_time_desc">Mga kantang pinakamadalas mong pakinggan kahit kailan.</string>
+    <string name="smart_forgotten_gems">Nalimutang paborito</string>
+    <string name="smart_forgotten_gems_desc">Mga kantang dati mong paulit-ulit, pero hindi na ngayon.</string>
+    <string name="library_pick_something">Pumili ng isa sa kaliwa.</string>
 </resources>

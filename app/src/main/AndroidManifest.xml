@@ -119,6 +119,28 @@
                 android:resource="@xml/recent_widget_info" />
         </receiver>
         <receiver
+            android:name=".widget.ScrubberWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_scrubber_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/scrubber_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.QuickPicksWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_quick_picks_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/quick_picks_widget_info" />
+        </receiver>
+        <receiver
             android:name=".widget.PlaylistsWidgetReceiver"
             android:exported="true"
             android:label="@string/widget_playlists_name">

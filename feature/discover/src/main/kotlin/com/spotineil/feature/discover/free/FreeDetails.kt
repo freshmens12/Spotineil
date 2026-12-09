@@ -107,6 +107,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TextButton
+import com.spotineil.core.designsystem.theme.dialogContainer
+import com.spotineil.core.designsystem.theme.menuContainer
 
 // ---------------------------------------------------------------------------------------------
 // Shared header for detail pages
@@ -189,6 +200,7 @@ private fun SourceNote(text: String) {
 class PodcastViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: PodcastRepository,
+    private val playback: com.spotineil.core.data.repository.PodcastPlaybackRepository,
     private val freePlayer: FreePlayer,
 ) : ViewModel() {
     val podcast: Podcast = savedStateHandle.toRoute<PodcastRoute>().toPodcast()
@@ -198,6 +210,21 @@ class PodcastViewModel @Inject constructor(
 
     val isFollowed = repository.isFollowed(podcast.feedUrl).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val nowPlayingId = freePlayer.nowPlayingId.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** How far the listener got into each episode of this show, by episode id. */
+    val progress: StateFlow<Map<String, com.spotineil.core.model.EpisodeProgress>> =
+        playback.progress(podcast.feedUrl)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** The speed chosen for this show, or null to use the one in Settings -> Sound. */
+    val showSpeed: StateFlow<Float?> = playback.observeShowSpeed(podcast.feedUrl)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setShowSpeed(speed: Float?) = viewModelScope.launch { playback.setShowSpeed(podcast.feedUrl, speed) }
+
+    fun setPlayed(episode: PodcastEpisode, played: Boolean) = viewModelScope.launch {
+        playback.setFinished(podcast.feedUrl, episode.id, played, episode.durationMs)
+    }
 
     init {
         load()
@@ -223,14 +250,22 @@ fun PodcastScreen(nav: FreeNavigation, viewModel: PodcastViewModel = hiltViewMod
     val state by viewModel.state.collectAsStateWithLifecycle()
     val followed by viewModel.isFollowed.collectAsStateWithLifecycle()
     val nowPlaying by viewModel.nowPlayingId.collectAsStateWithLifecycle()
+    val progress by viewModel.progress.collectAsStateWithLifecycle()
+    val showSpeed by viewModel.showSpeed.collectAsStateWithLifecycle()
     val detail = (state as? LoadState.Loaded)?.data
     val podcast = detail?.podcast ?: viewModel.podcast
+    var speedDialog by remember { mutableStateOf(false) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomContentPadding.current + 16.dp)) {
         item(key = "header") {
             DetailHeader(podcast.artworkUrl, podcast.title, podcast.author, nav.onBack, Icons.Rounded.Podcasts) {
                 OutlinedButton(onClick = viewModel::toggleFollow, modifier = Modifier.padding(start = 8.dp)) {
                     Text(stringResource(if (followed) R.string.free_following else R.string.free_follow))
+                }
+                OutlinedButton(onClick = { speedDialog = true }, modifier = Modifier.padding(start = 8.dp)) {
+                    Icon(Icons.Rounded.Speed, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(showSpeed?.let(::speedText) ?: stringResource(R.string.free_speed))
                 }
                 Spacer(Modifier.weight(1f))
                 if (detail != null && detail.episodes.isNotEmpty()) {
@@ -260,11 +295,61 @@ fun PodcastScreen(nav: FreeNavigation, viewModel: PodcastViewModel = hiltViewMod
                     )
                 }
                 itemsIndexed(s.data.episodes, key = { i, e -> "$i:${e.id}" }) { i, e ->
-                    EpisodeRow(e, nowPlaying == "episode:${e.id}") { viewModel.play(s.data, i) }
+                    EpisodeRow(
+                        episode = e,
+                        isCurrent = nowPlaying == "episode:${e.id}",
+                        progress = progress[e.id],
+                        onClick = { viewModel.play(s.data, i) },
+                        onTogglePlayed = { viewModel.setPlayed(e, it) },
+                    )
                 }
                 item(key = "note") { SourceNote(stringResource(R.string.free_source_podcast)) }
             }
         }
+    }
+
+    if (speedDialog) {
+        ShowSpeedDialog(
+            current = showSpeed,
+            onDismiss = { speedDialog = false },
+            onPick = { viewModel.setShowSpeed(it); speedDialog = false },
+        )
+    }
+}
+
+private val PODCAST_SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+
+private fun speedText(speed: Float): String =
+    (if (speed % 1f == 0f) speed.toInt().toString() else speed.toString().trimEnd('0')) + "×"
+
+/** Speed for this show only. "Use app setting" hands it back to Settings - Sound. */
+@Composable
+private fun ShowSpeedDialog(current: Float?, onDismiss: () -> Unit, onPick: (Float?) -> Unit) {
+    AlertDialog(
+        containerColor = dialogContainer(),
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.free_speed_title)) },
+        text = {
+            Column {
+                SpeedChoice(stringResource(R.string.free_speed_app_default), current == null) { onPick(null) }
+                PODCAST_SPEEDS.forEach { speed ->
+                    SpeedChoice(speedText(speed), current == speed) { onPick(speed) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.free_close)) } },
+    )
+}
+
+@Composable
+private fun SpeedChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge)
     }
 }
 
@@ -282,39 +367,79 @@ private fun ExpandableText(text: String) {
 }
 
 @Composable
-private fun EpisodeRow(episode: PodcastEpisode, isCurrent: Boolean, onClick: () -> Unit) {
+private fun EpisodeRow(
+    episode: PodcastEpisode,
+    isCurrent: Boolean,
+    progress: com.spotineil.core.model.EpisodeProgress?,
+    onClick: () -> Unit,
+    onTogglePlayed: (Boolean) -> Unit,
+) {
     val date = episode.publishedAtMs?.let { remember(it) { DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault()).format(Date(it)) } }
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                episode.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            episode.description?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            Text(
-                listOfNotNull(date, episode.durationMs.takeIf { it > 0 }?.let { formatDuration(it) }).joinToString(" • "),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
-        Box(
-            Modifier.padding(start = 12.dp).size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface),
-            contentAlignment = Alignment.Center,
+    var menu by remember { mutableStateOf(false) }
+    val played = progress?.isFinished == true
+    Box {
+        Row(
+            Modifier.fillMaxWidth()
+                .combinedClickable(onClick = onClick, onLongClick = { menu = true })
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                if (isCurrent) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow,
-                stringResource(R.string.free_play),
-                tint = MaterialTheme.colorScheme.inverseOnSurface,
+            Column(Modifier.weight(1f)) {
+                Text(
+                    episode.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = when {
+                        isCurrent -> MaterialTheme.colorScheme.primary
+                        played -> MaterialTheme.colorScheme.onSurfaceVariant
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                episode.description?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                // How far you got: "Played", or a bar and what is left.
+                if (progress?.started == true) {
+                    LinearProgressIndicator(
+                        progress = { progress.progress },
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp),
+                    )
+                }
+                Text(
+                    buildList {
+                        date?.let { add(it) }
+                        when {
+                            played -> add(stringResource(R.string.free_episode_played))
+                            progress?.started == true -> add(stringResource(R.string.free_episode_left, formatDuration(progress.remainingMs)))
+                            episode.durationMs > 0 -> add(formatDuration(episode.durationMs))
+                        }
+                    }.joinToString(" • "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Box(
+                Modifier.padding(start = 12.dp).size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    when {
+                        isCurrent -> Icons.Rounded.GraphicEq
+                        played -> Icons.Rounded.Check
+                        else -> Icons.Rounded.PlayArrow
+                    },
+                    stringResource(R.string.free_play),
+                    tint = MaterialTheme.colorScheme.inverseOnSurface,
+                )
+            }
+        }
+        DropdownMenu(containerColor = menuContainer(), expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(if (played) R.string.free_mark_unplayed else R.string.free_mark_played)) },
+                onClick = { onTogglePlayed(!played); menu = false },
             )
         }
     }
@@ -585,6 +710,10 @@ fun LikedMediaScreen(nav: FreeNavigation, viewModel: LikedMediaViewModel = hiltV
                         modifier = Modifier.padding(start = 8.dp).weight(1f),
                     )
                     if (all.isNotEmpty()) com.spotineil.core.ui.DownloadCollectionButton(stringResource(R.string.free_liked_songs), all)
+                    if (all.isNotEmpty()) com.spotineil.core.ui.KeepDownloadedButton(
+                        com.spotineil.core.model.AutoDownloadSource.LikedSongs,
+                        stringResource(R.string.free_liked_songs),
+                    )
                     if (list.isNotEmpty()) PlaylistRadioButton(nav) { viewModel.radio(list) }
                     if (list.isNotEmpty()) PlayShuffle(
                         onPlay = { if (viewModel.play(list, 0)) nav.onYouTubePlayer() },

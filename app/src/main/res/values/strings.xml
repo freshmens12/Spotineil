@@ -74,4 +74,19 @@
     <string name="old_app_open">Open old app</string>
     <string name="old_app_uninstall">Uninstall old app</string>
     <string name="old_app_later">Not now</string>
+    <string name="widget_scrubber_name">Spotineil — Now playing with progress</string>
+    <string name="widget_scrubber_description">Cover, song and a progress bar you can follow.</string>
+    <string name="widget_quick_picks_name">Spotineil — Quick picks</string>
+    <string name="widget_quick_picks_description">A few songs from your Liked Songs, one tap away.</string>
+    <string name="widget_quick_picks_title">Quick picks</string>
+    <string name="widget_quick_picks_empty">Like a few songs and they show up here.</string>
+    <string name="offline_title">No internet connection</string>
+    <string name="offline_message">Spotineil needs the internet to play songs. The music you downloaded still plays here.</string>
+    <string name="offline_connect">Turn on Wi-Fi or data</string>
+    <string name="offline_retry">Check again</string>
+    <string name="offline_downloads">Downloaded music</string>
+    <string name="offline_downloads_empty">You have no downloaded songs yet. Download songs in Spotineil and they play here without internet.</string>
+    <string name="offline_permission">Allow access to your music to see your downloads.</string>
+    <string name="offline_permission_allow">Allow</string>
+    <string name="offline_close">Close</string>
 </resources>

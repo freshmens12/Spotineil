@@ -4,6 +4,7 @@ androidGradlePlugin = "9.4.1"
 kotlin = "2.4.21"
 ksp = "2.3.14"
 compileSdk = "37"
+detekt = "1.23.8"
 targetSdk = "35"
 minSdk = "29"
 
@@ -16,6 +17,7 @@ androidxNavigation = "2.8.5"
 androidxHiltNavigationCompose = "1.2.0"
 androidxSplashscreen = "1.0.1"
 androidxDataStore = "1.1.1"
+androidxProfileinstaller = "1.4.1"
 androidxRoom = "2.8.5"
 androidxPaging = "3.3.5"
 androidxPalette = "1.0.0"
@@ -54,6 +56,7 @@ concentus = "1.0.2"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
+androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "androidxProfileinstaller" }
 androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "androidxAppCompat" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivity" }
 androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "androidxSplashscreen" }
@@ -152,6 +155,7 @@ compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 room = { id = "androidx.room", version.ref = "androidxRoom" }
+detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
 
 # Convention plugins (build-logic)
 spotineil-android-application = { id = "spotineil.android.application" }

@@ -32,6 +32,14 @@
     <string name="ui_more_options">More options</string>
     <string name="ui_cover_style">Cover style</string>
     <string name="ui_cover_style_hint">Tip: touch and hold the cover on Now playing to change it, and swipe it to skip.</string>
+    <string name="ui_cover_all">All</string>
+    <string name="ui_visualizer">Cover visualizer</string>
+    <string name="ui_visualizer_hint">What shows over the cover while a song plays</string>
+    <string name="ui_visualizer_off">Off</string>
+    <string name="ui_visualizer_bars">Bars</string>
+    <string name="ui_visualizer_waves">Waves</string>
+    <string name="ui_visualizer_lights">Lights</string>
+    <string name="ui_visualizer_all">All</string>
     <string name="ui_cover_still">Still</string>
     <string name="ui_cover_still_desc">A plain cover that does not move</string>
     <string name="ui_cover_living">Living</string>
@@ -94,4 +102,10 @@
     <string name="ui_video_pause">Pause</string>
     <string name="ui_video_next">Next</string>
     <string name="ui_video_previous">Previous</string>
+    <string name="ui_keep_downloaded">Keep downloaded</string>
+    <string name="ui_keep_downloaded_on">Keeping downloaded</string>
+    <string name="ui_keep_downloaded_title">Keep %1$s downloaded?</string>
+    <string name="ui_keep_downloaded_body">Songs added to it will be saved to your phone by themselves, in the file type you picked in Settings. Wi-Fi only still applies.</string>
+    <string name="ui_keep_downloaded_confirm">Keep downloaded</string>
+    <string name="ui_keep_downloaded_cancel">Cancel</string>
 </resources>

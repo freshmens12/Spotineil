@@ -73,4 +73,19 @@
     <string name="old_app_open">Abrir la app anterior</string>
     <string name="old_app_uninstall">Desinstalar la anterior</string>
     <string name="old_app_later">Ahora no</string>
+    <string name="widget_scrubber_name">Spotineil — Reproduciendo con progreso</string>
+    <string name="widget_scrubber_description">Carátula, canción y una barra de progreso que puedes seguir.</string>
+    <string name="widget_quick_picks_name">Spotineil — Elecciones rápidas</string>
+    <string name="widget_quick_picks_description">Unas canciones de tus Canciones que te gustan, a un toque.</string>
+    <string name="widget_quick_picks_title">Elecciones rápidas</string>
+    <string name="widget_quick_picks_empty">Marca algunas canciones como favoritas y aparecerán aquí.</string>
+    <string name="offline_title">Sin conexión a internet</string>
+    <string name="offline_message">Spotineil necesita internet para reproducir canciones. La música que descargaste se puede oír aquí.</string>
+    <string name="offline_connect">Activar Wi-Fi o datos</string>
+    <string name="offline_retry">Comprobar de nuevo</string>
+    <string name="offline_downloads">Música descargada</string>
+    <string name="offline_downloads_empty">Todavía no tienes canciones descargadas. Descarga canciones en Spotineil y se oirán aquí sin internet.</string>
+    <string name="offline_permission">Permite el acceso a tu música para ver tus descargas.</string>
+    <string name="offline_permission_allow">Permitir</string>
+    <string name="offline_close">Cerrar</string>
 </resources>

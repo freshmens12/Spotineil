@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Devices
@@ -97,6 +98,8 @@ data class PlayerActions(
     val onToggleLyrics: () -> Unit = {},
     val onAddToPlaylist: (() -> Unit)? = null,
     val onCarMode: (() -> Unit)? = null,
+    /** Opens party mode: car mode's big controls, with skipping behind an optional passcode. */
+    val onPartyMode: (() -> Unit)? = null,
     val onArtistClick: () -> Unit = {},
     val onAlbumClick: () -> Unit = {},
 )
@@ -262,6 +265,9 @@ fun FullPlayer(
                 }
                 actions.onCarMode?.let { car ->
                     IconButton(onClick = car) { Icon(Icons.Rounded.DirectionsCar, stringResource(R.string.player_car_mode)) }
+                }
+                actions.onPartyMode?.let { party ->
+                    IconButton(onClick = party) { Icon(Icons.Rounded.Celebration, stringResource(R.string.player_party_mode)) }
                 }
                 IconButton(onClick = actions.onShowSleepTimer) {
                     Icon(

@@ -53,4 +53,14 @@
     <string name="karaoke_download_cancel">Hindi muna</string>
     <string name="karaoke_vocals_downloading">Dina-download ang pang-alis ng boses</string>
     <string name="karaoke_vocals_preparing">Inaalis ang boses…</string>
+    <string name="player_party_mode">Party mode</string>
+    <string name="player_party_set_code">Maglagay ng 4-digit na passcode para walang makalipat ng kanta o makapag-pause ng musika.</string>
+    <string name="player_party_enter_code">Ilagay ang passcode para makalipat muli ng kanta o makapag-pause.</string>
+    <string name="player_party_exit_code">Ilagay ang passcode para lumabas sa party mode.</string>
+    <string name="player_party_code_hint">4 na digit</string>
+    <string name="player_party_wrong_code">Maling passcode</string>
+    <string name="player_party_ok">OK</string>
+    <string name="player_party_cancel">Kanselahin</string>
+    <string name="player_party_lock">I-lock ang paglipat at pause</string>
+    <string name="player_party_unlock">I-unlock ang paglipat at pause</string>
 </resources>

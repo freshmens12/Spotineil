@@ -445,38 +445,17 @@ fun YouTubePlayerScreen(nav: FreeNavigation, viewModel: YouTubePlayerViewModel =
                 onSeek = viewModel::seekTo,
             )
 
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = viewModel::previous, enabled = state.hasPrevious || canRestart, modifier = Modifier.size(56.dp)) {
-                    Icon(Icons.Rounded.SkipPrevious, stringResource(R.string.yt_previous), Modifier.size(36.dp))
-                }
-                FilledIconButton(
-                    onClick = viewModel::togglePlayPause,
-                    modifier = Modifier.size(64.dp).testTag("yt_play_pause"),
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.onSurface),
-                ) {
-                    if (loading) {
-                        CircularProgressIndicator(
-                            color = MaterialTheme.colorScheme.inverseOnSurface,
-                            strokeWidth = 4.dp,
-                            modifier = Modifier.size(36.dp),
-                        )
-                    } else {
-                        Icon(
-                            if (playing || buffering) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            stringResource(if (playing || buffering) R.string.yt_pause else R.string.free_play),
-                            Modifier.size(36.dp),
-                            tint = MaterialTheme.colorScheme.inverseOnSurface,
-                        )
-                    }
-                }
-                IconButton(onClick = viewModel::next, enabled = state.hasNext, modifier = Modifier.size(56.dp)) {
-                    Icon(Icons.Rounded.SkipNext, stringResource(R.string.yt_next), Modifier.size(36.dp))
-                }
-            }
+            YouTubePlaybackControls(
+                loading = loading,
+                playing = playing,
+                buffering = buffering,
+                hasPrevious = state.hasPrevious,
+                hasNext = state.hasNext,
+                canRestart = canRestart,
+                onPrevious = viewModel::previous,
+                onTogglePlayPause = viewModel::togglePlayPause,
+                onNext = viewModel::next,
+            )
 
             // Start radio (same + similar artists) and Play similar (more songs in the same style).
             Row(

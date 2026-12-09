@@ -48,6 +48,24 @@ enum class CoverStyle {
 }
 
 /**
+ * What the cover visualizer draws over the artwork on Now playing
+ * (Settings → Appearance → Cover visualizer, or the cover style sheet).
+ */
+enum class VisualizerStyle {
+    /** A row of loudness bars along the bottom. */
+    Bars,
+
+    /** Rolling bands of light that rise with the loudness. */
+    Waves,
+
+    /** A ring on every beat, and specks of light drifting up through the picture. */
+    Lights,
+
+    /** Bars, waves and lights together. */
+    All,
+}
+
+/**
  * Equalizer presets as gains in dB for 5 bands (60 Hz, 230 Hz, 910 Hz, 3.6 kHz, 14 kHz).
  * [Custom] uses the gains the person set.
  */
@@ -63,6 +81,40 @@ enum class EqPreset(val gains: List<Int>) {
 
 /** Centre frequencies (Hz) of the 5 equalizer bands shown in Settings. */
 val EQ_BANDS_HZ = listOf(60, 230, 910, 3_600, 14_000)
+
+/** An equalizer curve the listener saved, or brought in from another phone. */
+@kotlinx.serialization.Serializable
+data class SavedEqPreset(val name: String, val gains: List<Int>)
+
+/** Keeps only a usable curve: a name, and 5 bands within -10..10 dB. */
+fun SavedEqPreset.sanitized(): SavedEqPreset? {
+    val cleanName = name.trim().take(40)
+    if (cleanName.isEmpty() || gains.size != EQ_BANDS_HZ.size) return null
+    return SavedEqPreset(cleanName, gains.map { it.coerceIn(-10, 10) })
+}
+
+/**
+ * The small JSON file behind "Export presets" and "Import presets": a list of saved curves, so
+ * the file from one phone drops straight into another.
+ */
+object EqPresetFile {
+    private val json = kotlinx.serialization.json.Json {
+        ignoreUnknownKeys = true
+        prettyPrint = true
+        encodeDefaults = true
+    }
+
+    private val listSerializer =
+        kotlinx.serialization.builtins.ListSerializer(SavedEqPreset.serializer())
+
+    fun encode(presets: List<SavedEqPreset>): String =
+        json.encodeToString(listSerializer, presets.mapNotNull { it.sanitized() })
+
+    /** The curves in [text], or null when the file is not a presets file. */
+    fun decode(text: String): List<SavedEqPreset>? = runCatching {
+        json.decodeFromString(listSerializer, text.trim())
+    }.getOrNull()?.mapNotNull { it.sanitized() }?.distinctBy { it.name.lowercase() }
+}
 
 /** Sound settings, applied by the player. */
 data class AudioSettings(
@@ -104,10 +156,17 @@ data class UserSettings(
     val animatedArtwork: Boolean = true,
     /** Use Android 12+ system accent colors (Material You). */
     val useSystemColors: Boolean = false,
-    /** Audio-reactive visualizer bars behind the cover art. */
+    /** Audio-reactive visualizer over the cover art. */
     val visualizerEnabled: Boolean = false,
+    /** What that visualizer shows. */
+    val visualizerStyle: VisualizerStyle = VisualizerStyle.All,
     /** The line being sung shows in the media notification, on the lock screen and in pop-ups. */
     val lockScreenLyrics: Boolean = true,
+    /**
+     * Keep a crash report on the phone when the app stops, so it can be read and shared. Off by
+     * default: nothing is saved, and nothing is ever sent by itself either way.
+     */
+    val crashLogsEnabled: Boolean = false,
     /**
      * The free, no-account app is in use. False only on the very first launch, when the Welcome
      * screen is shown; its "Get started" button turns this on.

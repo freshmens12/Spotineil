@@ -8,11 +8,14 @@ import com.spotineil.core.data.repository.LibraryRepository
 import com.spotineil.core.data.repository.LocalMediaRepository
 import com.spotineil.core.data.repository.PlaylistRepository
 import com.spotineil.core.data.repository.SettingsRepository
+import com.spotineil.core.data.repository.SmartPlaylistRepository
 import com.spotineil.core.data.repository.UserRepository
 import com.spotineil.core.model.LibraryItem
 import com.spotineil.core.model.LibraryItemType
 import com.spotineil.core.model.LibrarySort
 import com.spotineil.core.model.LocalTrack
+import com.spotineil.core.model.PlayableMedia
+import com.spotineil.core.model.SmartPlaylist
 import com.spotineil.core.model.Track
 import com.spotineil.core.model.UserSettings
 import com.spotineil.core.player.PlayRequest
@@ -47,7 +50,9 @@ class LibraryViewModel @Inject constructor(
     val tab: StateFlow<LibraryItemType> = _tab.asStateFlow()
 
     val settingsState: StateFlow<UserSettings> =
-        settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings())
+        // Only while something shows it: this was Eagerly, which started a DataStore read on
+        // every cold start even when the Library tab was never opened.
+        settings.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserSettings())
 
     private val _likedCount = MutableStateFlow<Int?>(null)
     val likedCount: StateFlow<Int?> = _likedCount.asStateFlow()
@@ -83,6 +88,50 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun playShow(uri: String) = player.play(PlayRequest(contextUri = uri))
+}
+
+sealed interface SmartPlaylistUiState {
+    data object Loading : SmartPlaylistUiState
+    data class Loaded(val tracks: List<PlayableMedia>) : SmartPlaylistUiState
+    data class Failed(val error: Throwable) : SmartPlaylistUiState
+}
+
+/** Smart playlists: lists worked out from the library and the play history, not stored anywhere. */
+@HiltViewModel
+class SmartPlaylistViewModel @Inject constructor(
+    private val smartPlaylists: SmartPlaylistRepository,
+    private val player: PlaybackController,
+) : ViewModel() {
+
+    val allPlaylists: List<SmartPlaylist> = smartPlaylists.allPlaylists
+
+    private val _state = MutableStateFlow<SmartPlaylistUiState>(SmartPlaylistUiState.Loading)
+    val state: StateFlow<SmartPlaylistUiState> = _state.asStateFlow()
+
+    /** The media id of whatever is playing, so the list can mark the current row. */
+    val nowPlayingMediaId: StateFlow<String?> = player.state.map { it.track?.media?.mediaId }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private var loaded: SmartPlaylist? = null
+
+    fun load(playlist: SmartPlaylist, force: Boolean = false) {
+        if (!force && loaded == playlist && _state.value is SmartPlaylistUiState.Loaded) return
+        loaded = playlist
+        _state.value = SmartPlaylistUiState.Loading
+        viewModelScope.launch {
+            _state.value = runCatching { smartPlaylists.getTracks(playlist) }
+                .fold({ SmartPlaylistUiState.Loaded(it) }, { SmartPlaylistUiState.Failed(it) })
+        }
+    }
+
+    fun play(tracks: List<PlayableMedia>, index: Int) {
+        if (tracks.isNotEmpty()) player.playMedia(tracks, index.coerceIn(tracks.indices))
+    }
+
+    fun playAll(tracks: List<PlayableMedia>, shuffle: Boolean) {
+        if (tracks.isEmpty()) return
+        player.playMedia(if (shuffle) tracks.shuffled() else tracks, 0)
+    }
 }
 
 @HiltViewModel
