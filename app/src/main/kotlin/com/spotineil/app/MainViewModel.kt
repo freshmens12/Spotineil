@@ -1,10 +1,13 @@
 package com.spotineil.app
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.spotineil.core.data.panel.PanelSignIn
+import com.spotineil.core.data.panel.SignInResult
 import com.spotineil.core.data.repository.AuthRepository
 import com.spotineil.core.data.repository.SettingsRepository
 import com.spotineil.app.widget.WidgetLink
@@ -16,7 +19,9 @@ import com.spotineil.core.player.PlayerEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -37,7 +42,13 @@ class MainViewModel @Inject constructor(
     private val auth: AuthRepository,
     private val player: PlaybackController,
     private val freePlayer: FreePlayer,
+    private val panelSignIn: PanelSignIn,
 ) : ViewModel() {
+
+    val canSignInWithGoogle: Boolean get() = panelSignIn.isConfigured
+
+    private val _googleSigningIn = MutableStateFlow(false)
+    val googleSigningIn: StateFlow<Boolean> = _googleSigningIn.asStateFlow()
 
     val uiState: StateFlow<MainUiState> = combine(settings.settings, auth.isLoggedIn) { s, loggedIn ->
         MainUiState.Ready(s, loggedIn)
@@ -52,6 +63,27 @@ class MainViewModel @Inject constructor(
 
     /** Welcome screen's "Get started": open the app (remembered, so Welcome shows only once). */
     fun finishWelcome() = viewModelScope.launch { settings.setGuestMode(true) }
+
+    /** Optional Google sign-in on the Welcome screen. */
+    fun signInWithGoogle(context: Context, onMessage: (String) -> Unit) {
+        if (_googleSigningIn.value) return
+        viewModelScope.launch {
+            _googleSigningIn.value = true
+            try {
+                when (val result = panelSignIn.signIn(context)) {
+                    is SignInResult.Done -> {
+                        onMessage(context.getString(R.string.panel_sign_in_done, result.account.email))
+                        settings.setGuestMode(true)
+                    }
+                    SignInResult.BrowserOpened, SignInResult.Cancelled -> Unit
+                    SignInResult.Failed, SignInResult.NotAvailable ->
+                        onMessage(context.getString(R.string.panel_sign_in_failed))
+                }
+            } finally {
+                _googleSigningIn.value = false
+            }
+        }
+    }
 
     /** Screens a home-screen widget asked for; the navigation collects them. */
     private val _open = Channel<String>(Channel.BUFFERED)

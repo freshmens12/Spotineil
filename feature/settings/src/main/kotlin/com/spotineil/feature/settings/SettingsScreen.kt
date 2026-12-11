@@ -161,6 +161,7 @@ fun SettingsRoute(
             contentPadding = PaddingValues(bottom = LocalBottomContentPadding.current + 24.dp),
         ) {
             item { Header(stringResource(R.string.settings_account)) }
+            item { PanelAccountRow(onMessage) }
             item {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_spotify)) },

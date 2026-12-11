@@ -234,4 +234,6 @@ Wrapped mo</string>
     <string name="playlist_import_desc">Magdagdag mula sa file (.json o .m3u)</string>
     <string name="playlist_import_done">Nagdagdag ng %1$d kanta sa “%2$s”</string>
     <string name="playlist_import_failed">Hindi playlist ang file na iyon</string>
+    <string name="free_notifications">Mga abiso</string>
+    <string name="free_notifications_empty">Wala pang mensahe.</string>
 </resources>

@@ -20,8 +20,8 @@ android {
     defaultConfig {
         applicationId = "com.spotineil.app"
         // Releases bump these; -PappVersionName / -PappVersionCode override them (used to test updates).
-        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 28
-        versionName = (findProperty("appVersionName") as String?) ?: "1.22.0"
+        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 29
+        versionName = (findProperty("appVersionName") as String?) ?: "1.23.0"
 
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"${secret("SPOTIFY_CLIENT_ID") ?: ""}\"")
         buildConfigField("String", "SPOTIFY_REDIRECT_URI", "\"spotineil://callback\"")
@@ -30,6 +30,17 @@ android {
         // Optional free key from https://devportal.jamendo.com — Jamendo is hidden without it.
         buildConfigField("String", "JAMENDO_CLIENT_ID", "\"${secret("JAMENDO_CLIENT_ID") ?: ""}\"")
         buildConfigField("String", "LASTFM_API_KEY", "\"${secret("LASTFM_API_KEY") ?: ""}\"")
+        // The panel (the web app with the listeners, users and messages). The key is the same value
+        // the panel has in SPOTINEIL_API_KEY; without it the app just skips the panel.
+        buildConfigField("String", "PANEL_URL", "\"https://spotineil.vercel.app\"")
+        buildConfigField("String", "PANEL_API_KEY", "\"${secret("SPOTINEIL_API_KEY") ?: ""}\"")
+        // The panel's Google web client id. A client id is public, not a secret. The app uses it so
+        // Google's account picker can open inside the app instead of a browser.
+        buildConfigField(
+            "String",
+            "GOOGLE_WEB_CLIENT_ID",
+            "\"${secret("GOOGLE_WEB_CLIENT_ID") ?: "967617538763-ea9d41676rc4novj7fv94vpmb61lptkh.apps.googleusercontent.com"}\"",
+        )
         // Phones and emulators the app (and the karaoke voice model runtime) is built for. Old 32-bit
         // Intel phones are left out: almost none exist, and each kind adds ~8 MB of AI runtime.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }

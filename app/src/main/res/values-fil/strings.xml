@@ -48,6 +48,7 @@
     <string name="update_failed_message">Hindi ma-download ang update. Tingnan ang iyong koneksyon at subukan muli.</string>
     <string name="update_retry">Subukan muli</string>
     <string name="welcome_connect_spotify">Ikonekta ang Spotify (opsyonal)</string>
+    <string name="welcome_sign_in_google">Mag-sign in gamit ang Google (opsyonal)</string>
     <string name="widget_playlists_name">Spotineil — Mga playlist mo</string>
     <string name="widget_playlists_description">Mga Paboritong Kanta at mga playlist mo: isang tap para i-shuffle.</string>
     <string name="widget_playlists_title">Mga playlist mo</string>
@@ -88,4 +89,6 @@
     <string name="offline_permission">Payagan ang access sa iyong musika para makita ang mga download.</string>
     <string name="offline_permission_allow">Payagan</string>
     <string name="offline_close">Isara</string>
+    <string name="panel_sign_in_done">Naka-sign in bilang %1$s</string>
+    <string name="panel_sign_in_failed">Hindi natapos ang sign in. Subukan ulit.</string>
 </resources>

@@ -150,6 +150,9 @@ interface FavoriteStationDao {
 
     @Query("DELETE FROM favorite_stations WHERE id = :id")
     suspend fun delete(id: String)
+
+    @Query("DELETE FROM favorite_stations")
+    suspend fun clear()
 }
 
 /** A free/local song the listener liked ("Liked songs" without a Spotify account). [json] is a PlayableMedia. */
@@ -169,6 +172,9 @@ interface LikedMediaDao {
 
     @Query("DELETE FROM liked_media WHERE mediaId = :id")
     suspend fun delete(id: String)
+
+    @Query("DELETE FROM liked_media")
+    suspend fun clear()
 }
 
 /** "Jump back in" history. [json] is a RecentItem. */
@@ -208,6 +214,9 @@ interface FollowedPodcastDao {
 
     @Query("DELETE FROM followed_podcasts WHERE feedUrl = :feedUrl")
     suspend fun delete(feedUrl: String)
+
+    @Query("DELETE FROM followed_podcasts")
+    suspend fun clear()
 }
 
 /** Per-episode playback state: position, finished flag, playback speed (per-show override). */
@@ -372,6 +381,12 @@ interface UserPlaylistDao {
 
     @Query("DELETE FROM user_playlist_items WHERE playlistId = :id AND mediaId = :mediaId")
     suspend fun removeItem(id: String, mediaId: String)
+
+    @Query("DELETE FROM user_playlist_items")
+    suspend fun clearAllItems()
+
+    @Query("DELETE FROM user_playlists")
+    suspend fun clearPlaylists()
 }
 
 
@@ -434,6 +449,9 @@ interface PlayLogDao {
 
     @androidx.room.Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
     suspend fun insertAll(entities: List<PlayLogEntity>)
+
+    @Query("DELETE FROM play_log")
+    suspend fun clear()
 }
 
 @Database(

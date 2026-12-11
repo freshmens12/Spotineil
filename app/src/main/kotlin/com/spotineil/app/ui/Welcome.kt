@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,11 +42,16 @@ import androidx.compose.ui.unit.dp
 import com.spotineil.app.R
 
 /**
- * Shown once, the first time the app is opened: what Spotineil is, and one "Get started" button.
- * No account or sign-in is involved.
+ * Shown once, the first time the app is opened: what Spotineil is, "Get started", and optional
+ * Google / Spotify sign-in.
  */
 @Composable
-fun WelcomeScreen(onGetStarted: () -> Unit, onConnectSpotify: () -> Unit) {
+fun WelcomeScreen(
+    onGetStarted: () -> Unit,
+    onConnectSpotify: () -> Unit,
+    onSignInGoogle: (() -> Unit)? = null,
+    googleSigningIn: Boolean = false,
+) {
     Box(
         Modifier
             .fillMaxSize()
@@ -90,6 +96,19 @@ fun WelcomeScreen(onGetStarted: () -> Unit, onConnectSpotify: () -> Unit) {
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
             ) {
                 Text(stringResource(R.string.welcome_get_started), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            if (onSignInGoogle != null) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onSignInGoogle,
+                    enabled = !googleSigningIn,
+                    modifier = Modifier.fillMaxWidth().height(48.dp).padding(top = 8.dp).testTag("welcome_sign_in_google"),
+                ) {
+                    if (googleSigningIn) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text(stringResource(R.string.welcome_sign_in_google), style = MaterialTheme.typography.titleSmall)
+                    }
+                }
             }
             androidx.compose.material3.OutlinedButton(
                 onClick = onConnectSpotify,

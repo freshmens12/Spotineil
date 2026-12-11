@@ -164,11 +164,26 @@ fun SpotineilApp(isLoggedIn: Boolean, guestMode: Boolean, mainViewModel: MainVie
             AppMode.Free -> MainShell(mainViewModel, free = true)
             AppMode.Welcome -> {
                 var connecting by rememberSaveable { mutableStateOf(false) }
+                val context = LocalContext.current
+                val googleSigningIn by mainViewModel.googleSigningIn.collectAsStateWithLifecycle()
                 androidx.activity.compose.BackHandler(enabled = connecting) { connecting = false }
                 if (connecting) {
                     SpotifyConnectScreen(onDone = { connecting = false; mainViewModel.finishWelcome() }, onBack = { connecting = false })
                 } else {
-                    WelcomeScreen(onGetStarted = { mainViewModel.finishWelcome() }, onConnectSpotify = { connecting = true })
+                    WelcomeScreen(
+                        onGetStarted = { mainViewModel.finishWelcome() },
+                        onConnectSpotify = { connecting = true },
+                        onSignInGoogle = if (mainViewModel.canSignInWithGoogle) {
+                            {
+                                mainViewModel.signInWithGoogle(context) { message ->
+                                    android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        googleSigningIn = googleSigningIn,
+                    )
                 }
             }
         }
@@ -391,6 +406,7 @@ private fun AppNavHost(navController: NavHostController, onMessage: (String) -> 
             onBack = back,
             onMessage = onMessage,
             onLyrics = onOpenLyrics,
+            onNotifications = { navController.navigate(com.spotineil.feature.discover.free.NotificationsRoute) { launchSingleTop = true } },
         )
     }
 

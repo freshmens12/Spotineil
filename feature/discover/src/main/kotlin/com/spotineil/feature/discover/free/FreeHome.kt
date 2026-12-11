@@ -117,8 +117,15 @@ class FreeHomeViewModel @Inject constructor(
     private val youTube: YouTubeRepository,
     recents: RecentsRepository,
     liked: LikedMediaRepository,
+    panel: com.spotineil.core.data.panel.PanelRepository,
     val freePlayer: FreePlayer,
 ) : ViewModel() {
+
+    /** New messages waiting on the panel; shown on the bell next to the chips. */
+    val unread: kotlinx.coroutines.flow.StateFlow<Int> = panel.unread
+
+    /** Signed-in Google account, if any; shown on the top-left profile badge. */
+    val account = panel.account
 
     val countryCode: String = Locale.getDefault().country.takeIf { it.length == 2 } ?: "US"
     val countryName: String = Locale("", countryCode).displayCountry
@@ -239,6 +246,8 @@ data class FreeNavigation(
     val onMessage: (String) -> Unit,
     /** Opens the full player on its lyrics (all the lines of the song playing). */
     val onLyrics: () -> Unit = {},
+    /** Messages the owner sent from the panel. */
+    val onNotifications: () -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -292,14 +301,19 @@ fun FreeHomeRoute(nav: FreeNavigation, viewModel: FreeHomeViewModel = hiltViewMo
     PullToRefreshBox(isRefreshing = state.isRefreshing, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomContentPadding.current + 16.dp)) {
             item(key = "chips") {
-                FilterPills(
-                    options = HomeFilter.entries,
-                    selected = filter,
-                    label = { stringResource(it.label) },
-                    onSelect = { filter = it },
-                    modifier = Modifier.statusBarsPadding().padding(top = 12.dp, bottom = 8.dp),
-                    leading = { ProfileButton(nav.onSettings) },
-                )
+                val unread by viewModel.unread.collectAsStateWithLifecycle()
+                val account by viewModel.account.collectAsStateWithLifecycle()
+                Row(Modifier.statusBarsPadding().padding(top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FilterPills(
+                        options = HomeFilter.entries,
+                        selected = filter,
+                        label = { stringResource(it.label) },
+                        onSelect = { filter = it },
+                        modifier = Modifier.weight(1f),
+                        leading = { ProfileButton(nav.onSettings, initial = account?.name ?: account?.email) },
+                    )
+                    NotificationsBell(unread = unread, onClick = nav.onNotifications)
+                }
             }
             item(key = "tiles") { HomeTiles(state, filter, viewModel, nav) }
             if (music) {

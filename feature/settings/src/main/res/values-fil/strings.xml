@@ -145,4 +145,16 @@
     <string name="eq_export_failed">Hindi ma-save ang mga preset</string>
     <string name="eq_import_done">Nagdagdag ng %1$d preset</string>
     <string name="eq_import_failed">Hindi preset file ang file na iyon</string>
+    <string name="settings_google">Google account</string>
+    <string name="settings_google_sign_in">Mag-sign in gamit ang Google</string>
+    <string name="settings_google_desc">Ipinapakita ang email mo sa panel ng Spotineil, kasama ang pinapakinggan mo</string>
+    <string name="settings_google_sign_out">Mag-sign out</string>
+    <string name="settings_google_switch_account">Magpalit ng account</string>
+    <string name="settings_google_account_options">Mga opsyon ng account</string>
+    <string name="settings_google_signed_out">Naka-sign out ka na. Naiwan sa teleponong ito ang library mo.</string>
+    <string name="settings_google_signed_in">Naka-sign in bilang %1$s</string>
+    <string name="settings_google_saved">Nakasave sa account na ito ang mga playlist at history mo</string>
+    <string name="settings_google_failed">Hindi gumana ang Google sign in. Subukan ulit.</string>
+    <string name="settings_google_off">Hindi naka-set up ang panel sa build na ito.</string>
+    <string name="settings_google_no_browser">Walang browser na magbubukas ng Google page.</string>
 </resources>

@@ -54,6 +54,7 @@
     <string name="update_failed_message">The update could not be downloaded. Check your connection and try again.</string>
     <string name="update_retry">Try again</string>
     <string name="welcome_connect_spotify">Connect Spotify (optional)</string>
+    <string name="welcome_sign_in_google">Sign in with Google (optional)</string>
     <string name="widget_playlists_name">Spotineil — Your playlists</string>
     <string name="widget_playlists_description">Liked Songs and your playlists: one tap shuffles one.</string>
     <string name="widget_playlists_title">Your playlists</string>
@@ -89,4 +90,6 @@
     <string name="offline_permission">Allow access to your music to see your downloads.</string>
     <string name="offline_permission_allow">Allow</string>
     <string name="offline_close">Close</string>
+    <string name="panel_sign_in_done">Signed in as %1$s</string>
+    <string name="panel_sign_in_failed">Sign in did not finish. Try again.</string>
 </resources>

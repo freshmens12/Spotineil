@@ -42,6 +42,7 @@ import kotlinx.coroutines.launch
 class MainActivity : AppCompatActivity() {
 
     @Inject lateinit var playbackController: PlaybackController
+    @Inject lateinit var panelSync: PanelSync
 
     private val viewModel: MainViewModel by viewModels()
 
@@ -89,7 +90,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Not again after the system re-created the activity: that intent was already handled.
-        if (savedInstanceState == null) handleWidgetIntent(intent)
+        if (savedInstanceState == null) {
+            handleWidgetIntent(intent)
+            handlePanelIntent(intent)
+        }
 
         setContent {
             val state = viewModel.uiState.collectAsStateValue()
@@ -124,6 +128,36 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleWidgetIntent(intent)
+        handlePanelIntent(intent)
+    }
+
+    /**
+     * The browser came back from "Sign in with Google": the panel put a one-time code on the link.
+     * The account is then kept on the phone and shown in Settings.
+     */
+    private fun handlePanelIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        val appLink = data.scheme == "https" && data.host == "spotineil.vercel.app" &&
+            data.path == "/api/v1/auth/app"
+        if (data.scheme != "spotineil" || data.host != "panel") {
+            if (!appLink) return
+        }
+        intent.data = null
+        val code = data.getQueryParameter("code")
+        if (code == null) {
+            android.widget.Toast.makeText(this, getString(R.string.panel_sign_in_failed), android.widget.Toast.LENGTH_LONG).show()
+        } else {
+            lifecycleScope.launch {
+                val account = panelSync.completeLogin(code)
+                if (account != null) viewModel.finishWelcome()
+                android.widget.Toast.makeText(
+                    this@MainActivity,
+                    if (account != null) getString(R.string.panel_sign_in_done, account.email)
+                    else getString(R.string.panel_sign_in_failed),
+                    android.widget.Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
     }
 
     /** A home-screen widget button asked to open a screen (see WidgetLink). */

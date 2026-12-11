@@ -53,6 +53,7 @@
     <string name="update_failed_message">No se pudo descargar la actualización. Revisa tu conexión e inténtalo de nuevo.</string>
     <string name="update_retry">Reintentar</string>
     <string name="welcome_connect_spotify">Conectar Spotify (opcional)</string>
+    <string name="welcome_sign_in_google">Iniciar sesión con Google (opcional)</string>
     <string name="widget_playlists_name">Spotineil — Tus playlists</string>
     <string name="widget_playlists_description">Canciones que te gustan y tus playlists: un toque para reproducir en aleatorio.</string>
     <string name="widget_playlists_title">Tus playlists</string>
@@ -88,4 +89,6 @@
     <string name="offline_permission">Permite el acceso a tu música para ver tus descargas.</string>
     <string name="offline_permission_allow">Permitir</string>
     <string name="offline_close">Cerrar</string>
+    <string name="panel_sign_in_done">Sesión iniciada como %1$s</string>
+    <string name="panel_sign_in_failed">No se pudo iniciar sesión. Inténtalo otra vez.</string>
 </resources>

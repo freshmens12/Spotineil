@@ -237,4 +237,6 @@ Wrapped</string>
     <string name="playlist_import_desc">Añade una desde un archivo (.json o .m3u)</string>
     <string name="playlist_import_done">Se añadieron %1$d canciones a «%2$s»</string>
     <string name="playlist_import_failed">Ese archivo no es una playlist</string>
+    <string name="free_notifications">Notificaciones</string>
+    <string name="free_notifications_empty">Todavía no hay mensajes.</string>
 </resources>

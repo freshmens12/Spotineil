@@ -145,4 +145,16 @@
     <string name="eq_export_failed">Could not save the presets</string>
     <string name="eq_import_done">Added %1$d presets</string>
     <string name="eq_import_failed">That file is not a presets file</string>
+    <string name="settings_google">Google account</string>
+    <string name="settings_google_sign_in">Sign in with Google</string>
+    <string name="settings_google_desc">Shows your email in the Spotineil panel, with your listening</string>
+    <string name="settings_google_off">The panel is not set up in this build.</string>
+    <string name="settings_google_no_browser">No browser found to open the Google page.</string>
+    <string name="settings_google_sign_out">Sign out</string>
+    <string name="settings_google_switch_account">Switch account</string>
+    <string name="settings_google_account_options">Account options</string>
+    <string name="settings_google_signed_out">Signed out. Your library stays on this phone.</string>
+    <string name="settings_google_signed_in">Signed in as %1$s</string>
+    <string name="settings_google_saved">Your playlists and history are saved on this account</string>
+    <string name="settings_google_failed">Google sign in did not work. Try again.</string>
 </resources>

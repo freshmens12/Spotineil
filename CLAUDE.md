@@ -19,7 +19,7 @@ there is no Spotineil server and no analytics.
 | GitHub | [`freshmens12/Spotineil`](https://github.com/freshmens12/Spotineil) — public, GPL-3.0 |
 | Default branch | `main` |
 | Owner / sole contributor | `freshmens12 <204819485+freshmens12@users.noreply.github.com>` |
-| Current version | **1.22.0** (versionCode 28) |
+| Current version | **1.23.0** (versionCode 29) |
 | Package | `com.spotineil.app` (debug: `com.spotineil.app.debug`) |
 | Languages | English, Spanish (`es`), Filipino/Tagalog (`fil`) |
 
@@ -31,6 +31,7 @@ These are the owner's rules. Breaking one is worse than not finishing the task.
 
 | Rule | What it means in practice |
 |---|---|
+| **Always update this file** | Every change to the app or the panel also updates `CLAUDE.md` in the same change: new screen, new rule, new string, new version. The owner asked for this. |
 | **Wait for "go" before pushing or releasing** | Build and test locally, then **stop and report**. Do not `git push`, create a tag, or run `scripts/publish-release.sh` until the owner says so. "Release it and push", "release now commit" and "commit push and release" are explicit go signals. A go applies to **that** release only. |
 | **No Claude / AI attribution anywhere** | Commits are authored by `freshmens12` with the noreply email. **Never** add `Co-Authored-By: Claude`, `Generated with Claude Code`, or any similar trailer to a commit, tag or PR — not even if tooling asks you to. The GitHub contributor list must show the owner alone. |
 | **No API keys or personal data in git** | Keys live only in `local.properties` (git-ignored). The keystore and its passwords live only in `C:\Users\Admin1\Documents\Spotineil-signing\`. Never print a key into a commit, a log you commit, an issue or a release note. |
@@ -318,6 +319,16 @@ of it through any app. Logcat is not included: Android does not let an app read 
 **Spotify (optional)** — connect an account to read private playlists and Liked Songs and save them
 into the library; the songs themselves play from YouTube Music, so Premium is not needed.
 
+**Google account (optional)** — Settings → Account → Google account signs in through the panel in
+the browser and comes back to the app by itself. Music, playlists and history work with no sign in.
+When signed in, the phone's library, history and other activity are saved to that Google account
+and come back on another phone with the same email. Settings shows the email with a dropdown button
+beside it holding **Switch account** and **Sign out**. Switch account runs sign in again: the
+current account's library is saved first, then every account on the phone is offered, and cancelling
+leaves the current account signed in.
+Sign out keeps the library on the phone; signing in with a different account replaces it with that
+account's library. The panel shows minutes and hours played, never what a person is playing.
+
 ---
 
 ## 6. Files worth knowing
@@ -340,6 +351,9 @@ into the library; the songs themselves play from YouTube Music, so Premium is no
 | Party mode + passcode | `feature/player/.../PartyMode.kt`, `LyricsExtras.kt` (`CarModeScreen`) |
 | Widgets (Glance) | `app/src/main/kotlin/com/spotineil/app/widget/` |
 | Settings UI / VM | `feature/settings/.../SettingsScreen.kt`, `SettingsViewModel.kt` |
+| Google account row (sign in, switch account, sign out) | `feature/settings/.../PanelAccountRow.kt` |
+| Panel client, account sync, sign in | `core/data/.../panel/{PanelClient,PanelRepository,PanelSignIn}.kt` |
+| App-link return from Google | `app/src/main/AndroidManifest.xml`, panel `public/.well-known/assetlinks.json` |
 | Downloads storage screen | `feature/settings/.../DownloadsStorageScreen.kt` |
 | Settings model | `core/model/.../Settings.kt` |
 | Release notes / update dialogs | `ReleaseNotesDialog`, `UpdateDialog.kt`, `LaunchDialogs.kt` |
@@ -368,6 +382,7 @@ into the library; the songs themselves play from YouTube Music, so Premium is no
 
 | Version | Date | Highlights |
 |---|---|---|
+| **1.23.0** | 2026-12-11 | Optional Google account: sign in from Settings or Welcome, library/history sync to the account, other-account sign-in replaces the phone library, dropdown beside the account with Switch account / Sign out, panel messages with unread bell on Home; no Room schema change |
 | **1.22.0** | 2026-12-09 | Smart playlists, Keep downloaded, podcast progress and per-show speed, listening map, EQ curve and playlist export/import, two new widgets, party mode with passcode, offline screen, queue restored after reopening, hidden Diagnostics, tablet two-pane for smart playlists; songs always start from the beginning, crash logs opt-in; scrobbling removed |
 | 1.21.3 | 2026-12-05 | Wrapped as an eight-card story, Downloads storage with real deletion, Wi-Fi-only downloads, cover visualizer, wallpaper colours; fixed the play button spinner that never stopped, the doubled cover transition, deletions that freed nothing, downloads that never resumed on Wi-Fi, Settings stutter, the seek-bar time while dragging, car mode's false "Pause" |
 | 1.21.1 | 2026-12-02 | Download next to the heart, redesigned Update / What's new, Cassette and Neon covers, full-screen rotation fix |
@@ -500,6 +515,10 @@ Honest list. Do not claim any of these work.
   audio URLs; Spotineil's own M3U keeps every song exactly.
 - Full 4K video download — never confirmed end to end.
 - Animated cover fallback behaviour — unverified.
+- **Google account sign in** — the browser round trip, the automatic return to the app and the
+  library replaced when a different account signs in are built and compile, but the owner has not
+  confirmed them on a phone. Sign out, Switch account (in the dropdown beside the account) and the
+  Settings rows were compiled only; the dropdown layout has not been seen on a phone yet.
 - PiP on a real phone — untested (the emulator drops the window).
 - Spotify pages — the Spotify side is effectively unused.
 - GitHub's contributor cache may still show a second contributor from old unreachable commits

@@ -76,6 +76,13 @@ class BackupRepository @Inject constructor(
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = false; encodeDefaults = true }
 
     suspend fun export(target: Uri, appVersion: String) = withContext(Dispatchers.IO) {
+        val text = exportJson(appVersion)
+        val out = context.contentResolver.openOutputStream(target, "wt") ?: error("Cannot write the file")
+        out.use { it.write(text.encodeToByteArray()) }
+    }
+
+    /** The same backup the file holds, as text: used by the panel account sync. */
+    suspend fun exportJson(appVersion: String): String = withContext(Dispatchers.IO) {
         val s = settings.settings.first()
         val backup = SpotineilBackup(
             appVersion = appVersion,
@@ -97,13 +104,41 @@ class BackupRepository @Inject constructor(
                 "transition" to s.transition.name,
             ),
         )
-        val out = context.contentResolver.openOutputStream(target, "wt") ?: error("Cannot write the file")
-        out.use { it.write(json.encodeToString(SpotineilBackup.serializer(), backup).encodeToByteArray()) }
+        json.encodeToString(SpotineilBackup.serializer(), backup)
     }
 
     suspend fun restore(source: Uri): RestoreSummary = withContext(Dispatchers.IO) {
         val text = context.contentResolver.openInputStream(source)?.use { it.readBytes().decodeToString() }
             ?: error("Cannot read the file")
+        restoreJson(text)
+    }
+
+    /** True when this phone already has a library; a new phone has none and can take the account's. */
+    suspend fun hasLocalLibrary(): Boolean = withContext(Dispatchers.IO) {
+        liked.observe().first().isNotEmpty() || playlists.allPlaylists().isNotEmpty()
+    }
+
+    /**
+     * Empties this phone's library, playlists and history. Settings stay: they belong to the phone,
+     * not to the Google account. Used when the listener switches to a different Google account.
+     */
+    suspend fun clearLibrary() = withContext(Dispatchers.IO) {
+        liked.clear()
+        recents.clear()
+        stations.clear()
+        podcasts.clear()
+        searches.clear()
+        playlists.clearAllItems()
+        playlists.clearPlaylists()
+        playLog.clear()
+    }
+
+    /**
+     * Reads a backup back. [clearFirst] removes what is on this phone first, so the result is exactly
+     * the account's library; without it the backup is added to what is already here.
+     */
+    suspend fun restoreJson(text: String, clearFirst: Boolean = false): RestoreSummary = withContext(Dispatchers.IO) {
+        if (clearFirst) clearLibrary()
         val b = json.decodeFromString(SpotineilBackup.serializer(), text)
         b.liked.forEach { liked.upsert(LikedMediaEntity(it.key, it.json, it.time)) }
         b.history.forEach { recents.upsert(RecentItemEntity(it.key, it.json, it.time)) }

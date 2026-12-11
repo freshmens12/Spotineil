@@ -49,6 +49,25 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- The browser comes back here after "Sign in with Google" in the panel. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="spotineil" android:host="panel" />
+            </intent-filter>
+            <!-- The panel answers the Google sign in with this https link, so Android opens the app
+                 by itself. Chrome blocks a plain custom scheme after a redirect; an https app link
+                 it follows. The panel serves /.well-known/assetlinks.json for this check. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="spotineil.vercel.app"
+                    android:path="/api/v1/auth/app" />
+            </intent-filter>
         </activity>
 
         <!-- Shares the downloaded update APK with the system installer. -->

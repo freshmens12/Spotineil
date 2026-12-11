@@ -145,4 +145,16 @@
     <string name="eq_export_failed">No se pudieron guardar los presets</string>
     <string name="eq_import_done">Se añadieron %1$d presets</string>
     <string name="eq_import_failed">Ese archivo no es de presets</string>
+    <string name="settings_google">Cuenta de Google</string>
+    <string name="settings_google_sign_in">Iniciar sesión con Google</string>
+    <string name="settings_google_desc">Muestra tu correo en el panel de Spotineil, con lo que escuchas</string>
+    <string name="settings_google_sign_out">Cerrar sesión</string>
+    <string name="settings_google_switch_account">Cambiar de cuenta</string>
+    <string name="settings_google_account_options">Opciones de la cuenta</string>
+    <string name="settings_google_signed_out">Sesión cerrada. Tu biblioteca se queda en este teléfono.</string>
+    <string name="settings_google_signed_in">Sesión iniciada como %1$s</string>
+    <string name="settings_google_saved">Tus listas y tu historial se guardan en esta cuenta</string>
+    <string name="settings_google_failed">No funcionó el inicio de sesión con Google. Inténtalo otra vez.</string>
+    <string name="settings_google_off">El panel no está configurado en esta versión.</string>
+    <string name="settings_google_no_browser">No hay navegador para abrir la página de Google.</string>
 </resources>

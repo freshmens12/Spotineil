@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 class SpotineilApplication : Application(), ImageLoaderFactory {
 
     @Inject lateinit var widgetUpdater: WidgetUpdater
+    @Inject lateinit var panelSync: PanelSync
     @Inject lateinit var youTubeDownloader: com.spotineil.core.player.youtube.YouTubeDownloader
     @Inject lateinit var autoDownloader: com.spotineil.core.player.download.AutoDownloader
     @Inject lateinit var settings: com.spotineil.core.data.repository.SettingsRepository
@@ -43,6 +44,7 @@ class SpotineilApplication : Application(), ImageLoaderFactory {
         youTubeDownloader.start()
         autoDownloader.start()
         widgetUpdater.start()
+        panelSync.start()
     }
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
@@ -63,6 +65,16 @@ object AppModule {
         scopes = SpotifyAppConfig.SCOPES,
         appVersion = BuildConfig.VERSION_NAME,
     )
+
+    @Provides
+    @Singleton
+    fun panelConfig(): com.spotineil.core.common.PanelConfig =
+        com.spotineil.core.common.PanelConfig(
+            baseUrl = BuildConfig.PANEL_URL,
+            apiKey = BuildConfig.PANEL_API_KEY,
+            appVersion = BuildConfig.VERSION_NAME,
+            googleClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID,
+        )
 
     @Provides
     @Singleton

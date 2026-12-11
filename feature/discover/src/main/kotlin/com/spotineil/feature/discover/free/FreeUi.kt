@@ -377,14 +377,24 @@ class FreePlayer @Inject constructor(
 // Spotui-style building blocks
 // ---------------------------------------------------------------------------------------------
 
-/** Round profile button (opens Settings) — there's no account, so it shows a person icon. */
+/** Round profile button (opens Settings); shows the account initial when signed in with Google. */
 @Composable
-internal fun ProfileButton(onClick: () -> Unit) {
+internal fun ProfileButton(onClick: () -> Unit, initial: String? = null) {
     Box(
         Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Rounded.Person, stringResource(R.string.free_settings), tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))
+        val letter = initial?.trim()?.firstOrNull()?.uppercaseChar()
+        if (letter != null) {
+            Text(
+                letter.toString(),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimary,
+            )
+        } else {
+            Icon(Icons.Rounded.Person, stringResource(R.string.free_settings), tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))
+        }
     }
 }
 

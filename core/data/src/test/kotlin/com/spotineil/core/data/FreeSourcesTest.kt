@@ -36,6 +36,7 @@ private class FakeFavoriteDao : FavoriteStationDao {
     override fun observe(): Flow<List<FavoriteStationEntity>> = rows.map { r -> r.sortedByDescending { it.addedAt } }
     override suspend fun upsert(entity: FavoriteStationEntity) { rows.value = rows.value.filterNot { it.id == entity.id } + entity }
     override suspend fun delete(id: String) { rows.value = rows.value.filterNot { it.id == id } }
+    override suspend fun clear() { rows.value = emptyList() }
 }
 
 class FreeSourcesTest {

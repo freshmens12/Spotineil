@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.23.0] - 2026-12-11
+
+### Added
+- **Google account (optional)**: Settings → Account has **Sign in with Google**, and the first Welcome screen has one too. It opens Google's account picker in the app when it can, or the Google page in the browser, and comes back by itself. Your playlists, Liked Songs and history are saved to that account and come back on another phone with the same email. The panel shows minutes and hours played, never what a person is playing. Music works with no sign-in.
+- **Switch account**: the dropdown button beside your email in Settings holds **Switch account** and **Sign out**. Switching saves this phone's library to the account you are leaving first, then offers every account on the phone. Sign out keeps your library on the phone; signing in with a different account puts that account's library on the phone.
+- **Messages**: Home has a bell for messages sent from the panel, with a count of the ones you have not read. Open the bell to read them.
+
 ## [1.22.0] - 2026-12-09
 
 ### Added
