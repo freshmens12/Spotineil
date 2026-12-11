@@ -59,6 +59,21 @@ private class FakeUsers(product: Product) : UserRepository {
     override suspend fun user(id: String) = currentUser.value!!
 }
 
+private class FakeCatalog : com.spotineil.core.data.innertube.InnerTubeCatalogRepository {
+    override suspend fun search(query: String) = Result.success(com.spotineil.core.model.SearchResults())
+    override suspend fun searchSongs(query: String) = Result.success(emptyList<com.spotineil.core.model.YouTubeVideo>())
+    override suspend fun charts() = Result.success(emptyList<com.spotineil.core.model.YouTubeVideo>())
+    override suspend fun resolveStream(videoId: String): Result<com.spotineil.core.data.innertube.ResolvedYouTubeStream> =
+        Result.failure(UnsupportedOperationException("not used in tests"))
+    override suspend fun findArtist(name: String) = Result.success(null)
+    override suspend fun artist(channelId: String): Result<com.spotineil.core.data.innertube.YtArtistPage> =
+        Result.failure(UnsupportedOperationException("not used in tests"))
+    override suspend fun collectionSongs(browseId: String) = Result.success(emptyList<com.spotineil.core.model.YouTubeVideo>())
+    override suspend fun moods() = Result.success(emptyList<com.spotineil.core.data.innertube.YtMood>())
+    override suspend fun moodPlaylists(mood: com.spotineil.core.data.innertube.YtMood) =
+        Result.success(emptyList<com.spotineil.core.model.Playlist>())
+}
+
 class PlayerViewModelTest {
 
     @get:Rule val mainRule = MainDispatcherRule()
@@ -70,7 +85,7 @@ class PlayerViewModelTest {
     @Test
     fun `like state is loaded for the current track and can be toggled`() = runTest {
         val library = FakeLibrary()
-        val vm = PlayerViewModel(player, library, FakeLikedMedia(), FakeUsers(Product.Premium), { error("not used") })
+        val vm = PlayerViewModel(player, library, FakeLikedMedia(), FakeUsers(Product.Premium), { error("not used") }, FakeCatalog())
         vm.uiState.test {
             var state = awaitItem()
             while (state.isLiked == null) state = awaitItem()
@@ -94,7 +109,7 @@ class PlayerViewModelTest {
             )
         }
         val liked = FakeLikedMedia()
-        val vm = PlayerViewModel(local, FakeLibrary(), liked, FakeUsers(Product.Free), { error("not used") })
+        val vm = PlayerViewModel(local, FakeLibrary(), liked, FakeUsers(Product.Free), { error("not used") }, FakeCatalog())
         vm.uiState.test {
             var state = awaitItem()
             while (state.isLiked == null) state = awaitItem()
@@ -110,7 +125,7 @@ class PlayerViewModelTest {
     @Test
     fun `free accounts see the friendly notice`() = runTest {
         player.canPlayOnDemand.value = null
-        val vm = PlayerViewModel(player, FakeLibrary(), FakeLikedMedia(), FakeUsers(Product.Free), { error("not used") })
+        val vm = PlayerViewModel(player, FakeLibrary(), FakeLikedMedia(), FakeUsers(Product.Free), { error("not used") }, FakeCatalog())
         vm.uiState.test {
             var state = awaitItem()
             while (!state.showFreeNotice) state = awaitItem()
@@ -121,7 +136,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `controls are forwarded to the playback controller`() {
-        val vm = PlayerViewModel(player, FakeLibrary(), FakeLikedMedia(), FakeUsers(Product.Premium), { error("not used") })
+        val vm = PlayerViewModel(player, FakeLibrary(), FakeLikedMedia(), FakeUsers(Product.Premium), { error("not used") }, FakeCatalog())
         vm.togglePlayPause(); vm.next(); vm.previous(); vm.seekTo(1234); vm.toggleShuffle(); vm.cycleRepeat()
         assertEquals(listOf("toggle", "next", "previous", "seek:1234", "shuffle", "repeat"), player.commands)
     }

@@ -16,6 +16,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,7 +28,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.spotineil.core.designsystem.theme.menuContainer
 import com.spotineil.core.data.panel.PanelRepository
@@ -102,8 +102,11 @@ class PanelAccountViewModel @Inject constructor(
 
 @Composable
 fun PanelAccountRow(onMessage: (String) -> Unit, viewModel: PanelAccountViewModel = hiltViewModel()) {
-    val account by viewModel.account.collectAsStateWithLifecycle()
-    val busy by viewModel.busy.collectAsStateWithLifecycle()
+    // Plain collectAsState on purpose: collectAsStateWithLifecycle pauses while Google's picker
+    // or the browser tab covers this screen, and the row could come back stale (still showing
+    // "Sign in with Google") until the user navigated away and back.
+    val account by viewModel.account.collectAsState()
+    val busy by viewModel.busy.collectAsState()
     val context = LocalContext.current
     val signedIn = account
     var menuOpen by remember { mutableStateOf(false) }

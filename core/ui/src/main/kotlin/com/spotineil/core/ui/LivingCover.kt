@@ -725,7 +725,8 @@ private const val CASSETTE_RATIO = 1.56f
 /**
  * Light over the cover, moving with the music: a row of loudness bars along the bottom, three
  * drifting wave bands that rise and brighten with the loudness, a ring spreading from the middle on
- * every beat, and specks of light drifting up through the artwork. Which of those show is up to
+ * every beat, specks of light drifting up through the artwork, and a row of dots bouncing along the
+ * bottom. Which of those show is up to
  * [style], so the listener picks what they want over the cover. Drawn with [BlendMode.Screen], so
  * it lights the picture instead of hiding it. [motion] is read inside the draw scope, so only this
  * canvas redraws each frame.
@@ -742,6 +743,7 @@ private fun CoverVisualizer(glow: Color, motion: CoverMotion, shape: Shape, styl
         val waves = style == VisualizerStyle.Waves || style == VisualizerStyle.All
         val lights = style == VisualizerStyle.Lights || style == VisualizerStyle.All
         val bars = style == VisualizerStyle.Bars || style == VisualizerStyle.All
+        val dots = style == VisualizerStyle.Dots || style == VisualizerStyle.All
         // The crests sit higher and higher as the song gets louder.
         val lift = h * (0.02f + 0.09f * pulse + 0.03f * beat)
 
@@ -834,6 +836,19 @@ private fun CoverVisualizer(glow: Color, motion: CoverMotion, shape: Shape, styl
                 topLeft = Offset(left, barsFloor - barHeight),
                 size = Size(barWidth, barHeight),
                 cornerRadius = CornerRadius(barWidth / 2),
+                blendMode = BlendMode.Screen,
+            )
+        }
+
+        // The dots: the same recent loudness as the bars, as bouncing balls instead of bars.
+        // Alternating the cover's glow colour with white keeps the row readable on any artwork.
+        if (dots) for (i in 0 until barCount) {
+            val level = AudioLevel.at(System.nanoTime() - i * 40_000_000L)
+            val heightFrac = (0.18f + 0.82f * level * (0.7f + 0.3f * pulse)).coerceIn(0.12f, 1f)
+            drawCircle(
+                color = (if (i % 2 == 0) tint else Color.White).copy(alpha = 0.35f + 0.55f * heightFrac),
+                radius = slot * (0.13f + 0.10f * heightFrac),
+                center = Offset(i * slot + slot / 2f, barsFloor - heightFrac * barsSpan * 0.72f),
                 blendMode = BlendMode.Screen,
             )
         }

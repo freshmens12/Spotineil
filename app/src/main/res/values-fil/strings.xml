@@ -91,4 +91,21 @@
     <string name="offline_close">Isara</string>
     <string name="panel_sign_in_done">Naka-sign in bilang %1$s</string>
     <string name="panel_sign_in_failed">Hindi natapos ang sign in. Subukan ulit.</string>
+    <string name="shared_link_failed">Hindi maplay ang link na iyon dito. Tingnan ang koneksyon mo at subukan ulit.</string>
+    <string name="banned_title">Nasuspinde ang Access</string>
+    <string name="banned_body">Na-ban ang device na ito sa Spotineil.\n\nHindi na pinagagana sa device na ito ang lahat ng feature ng Spotineil — kasama ang pagplay ng musika, mga download, at pag-sync ng account.\n\nKung sa tingin mo ay pagkakamali ito, o gusto mong humingi ulit ng access, makipag-ugnayan sa developer sa pamamagitan ng Spotineil Support.</string>
+    <string name="banned_contact_support">Makipag-ugnayan sa Support</string>
+    <string name="banned_copy_device_id">Kopyahin ang Device ID</string>
+    <string name="banned_copied">Nakopya</string>
+    <string name="banned_device_id">Device ID: %1$s</string>
+    <string name="widget_lyrics_name">Spotineil — Lyrics</string>
+    <string name="widget_lyrics_description">Ang linyang kinakanta ngayon.</string>
+    <string name="shortcut_liked">Mga gustong kanta</string>
+    <string name="shortcut_liked_long">Buksan ang Mga gustong kanta</string>
+    <string name="shortcut_downloads">Mga download</string>
+    <string name="shortcut_downloads_long">Buksan ang Mga download</string>
+    <string name="shortcut_wrapped">Wrapped</string>
+    <string name="shortcut_wrapped_long">Buksan ang Wrapped mo</string>
+    <string name="shortcut_shuffle">I-shuffle ang mga gusto</string>
+    <string name="shortcut_shuffle_long">I-play nang naka-shuffle ang Mga gustong kanta</string>
 </resources>

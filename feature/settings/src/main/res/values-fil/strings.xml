@@ -108,7 +108,7 @@
     <string name="settings_use_system_colors">Gamitin ang kulay ng system</string>
     <string name="settings_use_system_colors_desc">Itugma sa mga kulay ng wallpaper ng telepono (Android 12+)</string>
     <string name="settings_cover_visualizer">Visualizer sa cover</string>
-    <string name="settings_cover_visualizer_desc">Mga bar at alon ng ilaw na sumasabay sa tunog sa ibabaw ng cover habang tumutugtog ang kanta</string>
+    <string name="settings_cover_visualizer_desc">Mga bar, alon, ilaw at tuldok na sumasabay sa tunog sa ibabaw ng cover habang tumutugtog ang kanta</string>
     <string name="settings_diagnostics">Diagnostics</string>
     <string name="settings_diagnostics_report">Ibahagi ang report</string>
     <string name="settings_diagnostics_report_desc">Impormasyon ng app, huling pag-crash at lahat ng thread, bilang teksto</string>
@@ -126,6 +126,12 @@
     <string name="settings_storage_delete">I-delete</string>
     <string name="settings_download_wifi_only">Mag-download lang sa Wi-Fi</string>
     <string name="settings_download_wifi_only_desc">I-pause ang mga download kapag mobile data</string>
+    <string name="settings_download_limit">Limit sa storage ng mga download</string>
+    <string name="settings_download_limit_desc">Ang mga na-save na kanta at episode na lampas dito ay aalisin, simula sa pinakakaunti nang natugtog. Hindi gagalawin ang mga video.</string>
+    <string name="settings_download_cap_off">Walang limit</string>
+    <string name="settings_download_cap_gb">%1$d GB</string>
+    <string name="settings_podcast_auto_download">I-download ang mga bagong episode ng podcast</string>
+    <string name="settings_podcast_auto_download_desc">Ang mga bagong episode ng sinundang palabas ay mase-save nang kusa. Mananatili ang panuntunan ng Wi-Fi lang.</string>
     <string name="settings_storage_delete_all">I-delete lahat ng na-download na file</string>
     <string name="settings_storage_delete_title">I-delete sa teleponong ito?</string>
     <string name="settings_storage_delete_one">Ide-delete ang %1$s sa teleponong ito. Hindi na ito maibabalik.</string>

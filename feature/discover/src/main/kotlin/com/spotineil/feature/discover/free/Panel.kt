@@ -23,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -55,8 +57,9 @@ class NotificationsViewModel @Inject constructor(
     private val panel: PanelRepository,
 ) : ViewModel() {
 
-    private val _messages = MutableStateFlow<List<PanelMessage>>(emptyList())
-    val messages: StateFlow<List<PanelMessage>> = _messages.asStateFlow()
+    // The repository's own list, live: a revoke arriving on the next poll (or a read tap)
+    // shows here without reopening the screen.
+    val messages: StateFlow<List<PanelMessage>> = panel.messages
 
     private val _loading = MutableStateFlow(true)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
@@ -64,14 +67,21 @@ class NotificationsViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             runCatching { panel.refreshMessages() }
-            _messages.value = panel.messages.value
             _loading.value = false
-            panel.markMessagesSeen()
         }
+    }
+
+    /** The person opened this message: its unread dot goes away. */
+    fun openMessage(message: PanelMessage) {
+        panel.markRead(message.id)
+    }
+
+    fun markAllRead() {
+        panel.markAllRead()
     }
 }
 
-/** Bell for the Home top row; shows how many messages are new. */
+/** Bell for the Home top row; shows how many messages are unread (red, like the unread dots). */
 @Composable
 internal fun NotificationsBell(unread: Int, onClick: () -> Unit) {
     Box(Modifier.padding(end = 8.dp)) {
@@ -86,14 +96,14 @@ internal fun NotificationsBell(unread: Int, onClick: () -> Unit) {
             Text(
                 if (unread > 9) "9+" else unread.toString(),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimary,
+                color = MaterialTheme.colorScheme.onError,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .offset(x = (-2).dp, y = 6.dp)
                     .size(18.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
+                    .background(MaterialTheme.colorScheme.error)
                     .padding(top = 2.dp),
                 textAlign = TextAlign.Center,
             )
@@ -114,6 +124,13 @@ fun NotificationsScreen(nav: FreeNavigation, viewModel: NotificationsViewModel =
                 navigationIcon = {
                     IconButton(onClick = nav.onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) }
                 },
+                actions = {
+                    if (messages.any { !it.read }) {
+                        TextButton(onClick = { viewModel.markAllRead() }) {
+                            Text(stringResource(R.string.free_notifications_mark_all_read))
+                        }
+                    }
+                },
             )
         },
     ) { padding ->
@@ -128,16 +145,42 @@ fun NotificationsScreen(nav: FreeNavigation, viewModel: NotificationsViewModel =
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                else -> LazyColumn(contentPadding = PaddingValues(bottom = LocalBottomContentPadding.current + 16.dp)) {
+                else -> LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = LocalBottomContentPadding.current + 16.dp),
+                ) {
                     items(messages, key = { it.id }) { message ->
-                        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        Row(
+                            Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            // Red dot while unread; an invisible spacer of the same size once
+                            // read, so the cards stay aligned either way.
+                            Box(
+                                Modifier
+                                    .padding(top = 18.dp, end = 10.dp)
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (message.read) Color.Transparent else MaterialTheme.colorScheme.error,
+                                    ),
+                            )
                             androidx.compose.material3.Surface(
-                                modifier = Modifier.fillMaxWidth().clickable { nav.onMessage(message.body) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        viewModel.openMessage(message)
+                                        nav.onMessage(message.body)
+                                    },
                                 shape = MaterialTheme.shapes.medium,
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             ) {
                                 Column(Modifier.padding(14.dp)) {
-                                    Text(message.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        message.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = if (message.read) FontWeight.Medium else FontWeight.Bold,
+                                    )
                                     Text(
                                         message.body,
                                         style = MaterialTheme.typography.bodyMedium,

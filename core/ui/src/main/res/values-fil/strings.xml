@@ -36,6 +36,7 @@
     <string name="ui_visualizer_bars">Mga bar</string>
     <string name="ui_visualizer_waves">Mga alon</string>
     <string name="ui_visualizer_lights">Mga ilaw</string>
+    <string name="ui_visualizer_dots">Mga tuldok</string>
     <string name="ui_visualizer_all">Lahat</string>
     <string name="ui_cover_still">Tahimik</string>
     <string name="ui_cover_still_desc">Karaniwang cover na hindi gumagalaw</string>

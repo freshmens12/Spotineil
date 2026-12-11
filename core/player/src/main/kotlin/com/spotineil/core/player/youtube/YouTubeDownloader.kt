@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
@@ -27,13 +28,17 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
+import com.spotineil.core.common.BanGate
 import com.spotineil.core.data.innertube.InnerTubeCatalogRepository
+import com.spotineil.core.data.repository.PlayLogRepository
 import com.spotineil.core.data.repository.SettingsRepository
 import com.spotineil.core.model.DownloadFormat
 import com.spotineil.core.model.DownloadProblem
 import com.spotineil.core.model.DownloadStatus
 import com.spotineil.core.model.DownloadTask
 import com.spotineil.core.model.PlayableMedia
+import com.spotineil.core.model.Podcast
+import com.spotineil.core.model.PodcastEpisode
 import com.spotineil.core.model.VideoChoice
 import com.spotineil.core.model.VideoFileFormat
 import com.spotineil.core.model.YOUTUBE_MEDIA_PREFIX
@@ -46,6 +51,10 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLDecoder
+import java.net.URLEncoder
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -85,6 +94,7 @@ class YouTubeDownloader @Inject constructor(
     private val streams: YouTubeStreamDataSourceFactory,
     private val settings: SettingsRepository,
     private val catalog: InnerTubeCatalogRepository,
+    private val playLog: PlayLogRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
@@ -104,6 +114,9 @@ class YouTubeDownloader @Inject constructor(
     @Volatile private var format = DownloadFormat.Automatic
     /** Only download on Wi-Fi; paused on mobile data. */
     @Volatile private var wifiOnly = false
+    /** Most space saved songs + episodes may take (Settings); 0 = no limit. */
+    @Volatile private var storageCapBytes = 0L
+    private val capLock = Mutex()
     /** The folder picked in Settings (storage-access tree), or null for Music/Spotineil. */
     @Volatile private var folderUri: String? = null
     /** The folder picked for music videos, or null for Movies/Spotineil. */
@@ -133,7 +146,9 @@ class YouTubeDownloader @Inject constructor(
                 folderUri = it.folderUri
                 videoFolderUri = it.video.folderUri
                 wifiOnly = it.wifiOnly
+                storageCapBytes = it.storageCapGb.coerceAtLeast(0) * 1024L * 1024L * 1024L
                 schedule()
+                if (storageCapBytes > 0) scope.launch { enforceStorageCap() }
             }
         }
         watchNetwork()
@@ -159,6 +174,7 @@ class YouTubeDownloader @Inject constructor(
      * be saved or is already on its way.
      */
     fun download(media: PlayableMedia, format: DownloadFormat? = null): Boolean {
+        if (BanGate.banned.value) return false
         start()
         val id = videoId(media) ?: return false
         if (media.isLive) return false
@@ -182,12 +198,48 @@ class YouTubeDownloader @Inject constructor(
         return true
     }
 
+    /** The task id a podcast episode is downloaded under (file-safe). */
+    private fun episodeTaskId(episodeId: String): String =
+        "podcast-" + URLEncoder.encode(episodeId, "UTF-8")
+
+    /**
+     * Saves one podcast episode from its own feed address, into the show's folder. Used by the
+     * automatic podcast downloads; manual episode downloads can use it too. False when the
+     * episode is already saved or on its way.
+     */
+    fun downloadEpisode(podcast: Podcast, episode: PodcastEpisode): Boolean {
+        if (BanGate.banned.value) return false
+        start()
+        if (episode.audioUrl.isBlank()) return false
+        val id = episodeTaskId(episode.id)
+        val existing = find(id)
+        // A failed episode is not retried by the next automatic pass (the Downloads list can
+        // retry it by hand); otherwise a broken feed address would be fetched every pass.
+        if (existing != null && (existing.isActive || existing.status == DownloadStatus.Paused || existing.status == DownloadStatus.Done || existing.status == DownloadStatus.Failed)) {
+            return false
+        }
+        deleteParts(id)
+        val task = DownloadTask(
+            id = id,
+            title = episode.title,
+            artist = podcast.title,
+            artworkUrl = episode.artworkUrl ?: podcast.artworkUrl,
+            addedAt = System.currentTimeMillis(),
+            folder = folderName(podcast.title),
+            url = episode.audioUrl,
+        )
+        update { list -> listOf(task) + list.filter { it.id != id } }
+        schedule()
+        return true
+    }
+
     /**
      * Downloads a whole album or playlist into its own folder ([name], inside the downloads folder),
      * numbered in its order, with a playlist file (.m3u8) so music players show it as one.
      * Returns how many songs were added (songs already on their way are left as they are).
      */
     fun downloadCollection(name: String, items: List<PlayableMedia>, format: DownloadFormat? = null): Int {
+        if (BanGate.banned.value) return 0
         start()
         val folder = folderName(name)
         val now = System.currentTimeMillis()
@@ -224,6 +276,7 @@ class YouTubeDownloader @Inject constructor(
      * same one is already on its way.
      */
     fun downloadVideo(media: PlayableMedia, choice: VideoChoice): Boolean {
+        if (BanGate.banned.value) return false
         start()
         // The same video can be saved in several sizes and kinds.
         val id = "video-${choice.videoId}-${choice.size.quality}-${choice.format.extension}"
@@ -304,6 +357,80 @@ class YouTubeDownloader @Inject constructor(
         gone.size
     }
 
+    /**
+     * Enforces the storage limit (Settings → Downloads): while saved songs and episodes take
+     * more than the limit, delete the least recently played (never played counts from when it
+     * was downloaded). Videos are never tidied away by this, and a file that will not delete
+     * keeps its place and stops the tidy for that pass.
+     */
+    private suspend fun enforceStorageCap() {
+        if (storageCapBytes <= 0) return
+        capLock.withLock {
+            val saved = _tasks.value.filter { it.status == DownloadStatus.Done && it.video == null }
+            if (saved.isEmpty()) return@withLock
+            val sizes = saved.associate { it.id to savedFileSize(it) }
+            var total = sizes.values.sum()
+            if (total <= storageCapBytes) return@withLock
+            val lastPlayed = runCatching { playLog.lastPlayedAt() }.getOrDefault(emptyMap())
+            val candidates = saved.sortedBy { task -> lastPlayed[playedMediaId(task)] ?: task.addedAt }
+            for (task in candidates) {
+                if (total <= storageCapBytes) break
+                if (find(task.id)?.status != DownloadStatus.Done) continue
+                if (deleteCappedFile(task)) {
+                    total -= sizes[task.id] ?: 0L
+                    remove(task.id)
+                }
+            }
+        }
+    }
+
+    /** The media id this task is logged under in the play history. */
+    private fun playedMediaId(task: DownloadTask): String =
+        if (task.url != null) {
+            "episode:" + runCatching { URLDecoder.decode(task.id.removePrefix("podcast-"), "UTF-8") }.getOrDefault(task.id)
+        } else {
+            YOUTUBE_MEDIA_PREFIX + task.id
+        }
+
+    /** Where a saved song or episode actually is: its kept uri, or its MediaStore row by name. */
+    private fun savedFileUri(task: DownloadTask): Uri? {
+        task.fileUri?.let { return runCatching { Uri.parse(it) }.getOrNull() }
+        val name = task.fileName ?: return null
+        val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val folder = task.folder
+        val selection = if (folder != null) {
+            "${MediaStore.Audio.Media.DISPLAY_NAME} = ? AND ${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ?"
+        } else {
+            "${MediaStore.Audio.Media.DISPLAY_NAME} = ?"
+        }
+        val args = if (folder != null) arrayOf(name, "%$folder%") else arrayOf(name)
+        return runCatching {
+            context.contentResolver.query(
+                collection,
+                arrayOf(MediaStore.Audio.Media._ID),
+                selection,
+                args,
+                null,
+            )?.use { c -> if (c.moveToFirst()) ContentUris.withAppendedId(collection, c.getLong(0)) else null }
+        }.getOrNull()
+    }
+
+    private fun savedFileSize(task: DownloadTask): Long {
+        savedFileUri(task)?.let { uri ->
+            runCatching { context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: 0L }
+                .getOrDefault(0L)
+                ?.takeIf { it > 0 }?.let { return it }
+        }
+        return task.totalBytes ?: task.bytesDone
+    }
+
+    private fun deleteCappedFile(task: DownloadTask): Boolean {
+        // A file we cannot find (e.g. in a picked folder MediaStore does not index) must not
+        // count as freed space: leave the task, and the loop moves on to the next candidate.
+        val uri = savedFileUri(task) ?: return false
+        return deleteFile(uri)
+    }
+
     private fun deleteFile(uri: Uri): Boolean = try {
         if (DocumentsContract.isDocumentUri(context, uri)) {
             DocumentsContract.deleteDocument(context.contentResolver, uri)
@@ -350,8 +477,14 @@ class YouTubeDownloader @Inject constructor(
         }
     }
 
+    /** Pauses everything on its way (used when the panel bans this device/account). */
+    fun pauseAllActive() {
+        _tasks.value.filter { it.isActive }.forEach { pause(it.id) }
+    }
+
     /** Starts waiting songs (oldest first) while there are free slots. */
     private fun schedule() {
+        if (BanGate.banned.value) return
         if (wifiOnly && !isWifi()) {
             // Say so on the task instead of leaving it at "Queued" with no reason, so the UI
             // explains the wait and the network callback knows what to resume.
@@ -383,7 +516,7 @@ class YouTubeDownloader @Inject constructor(
         val part = partFile(id)
         try {
             val choice = task.video
-            if (choice != null) fetchVideo(task, choice) else fetch(task, part)
+            if (choice != null) fetchVideo(task, choice) else if (task.url != null) fetchDirect(task, part) else fetch(task, part)
             updateTask(id) { it.copy(status = DownloadStatus.Converting, converted = null) }
             val name: String
             var uri: Uri? = null
@@ -402,6 +535,7 @@ class YouTubeDownloader @Inject constructor(
             }
             updateTask(id) { it.copy(status = DownloadStatus.Done, fileName = name, fileUri = uri?.toString()) }
             task.folder?.let { writePlaylistWhenComplete(it) }
+            if (storageCapBytes > 0) enforceStorageCap()
         } catch (e: CancellationException) {
             throw e // paused or removed
         } catch (e: Throwable) {
@@ -507,6 +641,79 @@ class YouTubeDownloader @Inject constructor(
     }
 
     // ------------------------------------------------------------------------------- music videos
+
+    /**
+     * Fetches a podcast episode straight from its feed address into [part], continuing with a
+     * Range request after what is already there when the server allows it.
+     */
+    private suspend fun fetchDirect(task: DownloadTask, part: File) {
+        val url = task.url ?: throw IOException("No address for this download")
+        dir.mkdirs()
+        var done = part.length()
+        var total = task.totalBytes
+        var failures = 0
+        while (true) {
+            coroutineContext.ensureActive()
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = true
+                    connectTimeout = 20_000
+                    readTimeout = 30_000
+                    setRequestProperty("User-Agent", "Spotineil (Android)")
+                    if (done > 0) setRequestProperty("Range", "bytes=$done-")
+                }
+                val code = conn.responseCode
+                if (code == 416 && total != null && done >= total) return
+                if (code != 200 && code != 206) throw IOException("HTTP $code")
+                val append = code == 206 && done > 0
+                if (!append) {
+                    part.delete()
+                    done = 0
+                }
+                if (code == 206) {
+                    conn.getHeaderField("Content-Range")?.substringAfterLast('/')
+                        ?.toLongOrNull()?.takeIf { it > 0 }?.let { total = it }
+                } else {
+                    conn.contentLengthLong.takeIf { it > 0 }?.let { total = it }
+                }
+                total?.let { t -> updateTask(task.id) { it.copy(totalBytes = t, bytesDone = done) } }
+                conn.inputStream.use { input ->
+                    FileOutputStream(part, append).use { out ->
+                        val buffer = ByteArray(64 * 1024)
+                        var lastReport = done
+                        while (true) {
+                            coroutineContext.ensureActive()
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            out.write(buffer, 0, n)
+                            done += n
+                            if (done - lastReport >= 128 * 1024) {
+                                lastReport = done
+                                val d = done
+                                updateTask(task.id, persist = false) { it.copy(bytesDone = d) }
+                            }
+                        }
+                    }
+                }
+                val d = done
+                updateTask(task.id) { it.copy(bytesDone = d, totalBytes = total) }
+                if (total == null || done >= total) return
+                throw IOException("Short read")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                val d = done
+                updateTask(task.id) { it.copy(bytesDone = d) }
+                if (!isOnline()) throw e
+                failures++
+                if (failures > 3) throw e
+                delay(2_000L * failures)
+            } finally {
+                conn?.disconnect()
+            }
+        }
+    }
 
     private class NoSpaceException : IOException("Not enough space")
 
@@ -745,6 +952,8 @@ class YouTubeDownloader @Inject constructor(
                         }
                     mime == MediaFormat.MIMETYPE_AUDIO_AAC ->
                         if (remux(part, work, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)) Triple(work, "m4a", "audio/mp4") else Triple(part, "m4a", "audio/mp4")
+                    // A podcast episode usually arrives as MP3 already: keep it as it is.
+                    mime == MediaFormat.MIMETYPE_AUDIO_MPEG -> Triple(part, "mp3", "audio/mpeg")
                     else -> throw ConversionException("Unsupported audio: $mime")
                 }
             } catch (e: CancellationException) {

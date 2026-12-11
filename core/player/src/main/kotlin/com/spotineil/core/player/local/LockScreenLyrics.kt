@@ -10,6 +10,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import com.spotineil.core.common.BanGate
 import com.spotineil.core.data.repository.LyricsQuery
 import com.spotineil.core.data.repository.LyricsRepository
 import com.spotineil.core.model.Lyrics
@@ -47,6 +48,56 @@ internal class LyricsSessionPlayer(player: Player) : ForwardingPlayer(player) {
     }
 
     override fun getMediaMetadata(): MediaMetadata = withLyricLine(super.getMediaMetadata(), line)
+
+    // ---- Party-mode lock and panel ban -------------------------------------------------
+    // Every outside control (media notification, lock screen, Bluetooth, Android Auto, and the
+    // app's own controller) reaches the player through this session player, so refusing the
+    // transport commands here locks them all at once. The player itself keeps playing, songs
+    // still advance on their own, and crossfade moves the real players directly, so none of
+    // that is affected. Unlocking is done on the player screen, which clears PartyGate first.
+    // A ban (BanGate) blocks the same commands; pause stays allowed under a ban so playback
+    // can always be stopped, just never (re)started, skipped or seeked.
+
+    private val transportBlocked: Boolean
+        get() = PartyGate.locked.value || BanGate.banned.value
+
+    override fun pause() {
+        // Pause stays allowed under a ban (it is how playback stops); only the party lock stops it.
+        if (!PartyGate.locked.value) super.pause()
+    }
+
+    override fun play() {
+        if (!transportBlocked) super.play()
+    }
+
+    override fun setPlayWhenReady(playWhenReady: Boolean) {
+        if (!transportBlocked) super.setPlayWhenReady(playWhenReady)
+    }
+
+    override fun seekToNextMediaItem() {
+        if (!transportBlocked) super.seekToNextMediaItem()
+    }
+
+    override fun seekToPreviousMediaItem() {
+        if (!transportBlocked) super.seekToPreviousMediaItem()
+    }
+
+    // Queue jumps arrive here as seekTo(index, position): Media3 1.5 has no seekToMediaItem.
+    override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
+        if (!transportBlocked) super.seekTo(mediaItemIndex, positionMs)
+    }
+
+    override fun seekTo(positionMs: Long) {
+        if (!transportBlocked) super.seekTo(positionMs)
+    }
+
+    override fun seekBack() {
+        if (!transportBlocked) super.seekBack()
+    }
+
+    override fun seekForward() {
+        if (!transportBlocked) super.seekForward()
+    }
 
     fun showLine(text: String?) {
         if (text == line) return

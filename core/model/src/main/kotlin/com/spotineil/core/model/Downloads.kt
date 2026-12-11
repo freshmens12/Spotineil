@@ -19,6 +19,8 @@ data class DownloadTask(
     val fileName: String? = null,
     /** Where a saved music video is, to open or delete it. */
     val fileUri: String? = null,
+    /** Direct address to fetch from (a podcast episode); null for YouTube songs. */
+    val url: String? = null,
     val addedAt: Long = 0,
     /** The album or playlist folder it goes into (with the others of it), or null for a single song. */
     val folder: String? = null,

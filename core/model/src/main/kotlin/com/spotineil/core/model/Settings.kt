@@ -61,7 +61,10 @@ enum class VisualizerStyle {
     /** A ring on every beat, and specks of light drifting up through the picture. */
     Lights,
 
-    /** Bars, waves and lights together. */
+    /** A row of dots along the bottom, bouncing with the music. */
+    Dots,
+
+    /** Bars, waves, lights and dots together. */
     All,
 }
 
@@ -197,6 +200,13 @@ data class DownloadSettings(
     val folderName: String? = null,
     /** Only download on Wi-Fi; paused on mobile data. */
     val wifiOnly: Boolean = false,
+    /**
+     * Keep downloaded songs (and podcast episodes) under this many GB; 0 = no limit. When the
+     * limit is passed, the least recently played downloads are deleted first.
+     */
+    val storageCapGb: Int = 0,
+    /** Save new episodes of followed podcasts by themselves (the Wi-Fi rule still applies). */
+    val autoDownloadPodcasts: Boolean = false,
     val video: VideoDownloadSettings = VideoDownloadSettings(),
 ) {
     companion object {

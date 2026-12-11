@@ -6,10 +6,14 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.spotineil.core.data.innertube.InnerTubeCatalogRepository
+import com.spotineil.core.data.panel.PanelRepository
 import com.spotineil.core.data.panel.PanelSignIn
 import com.spotineil.core.data.panel.SignInResult
 import com.spotineil.core.data.repository.AuthRepository
+import com.spotineil.core.data.repository.LikedMediaRepository
 import com.spotineil.core.data.repository.SettingsRepository
+import com.spotineil.core.model.YouTubeVideo
 import com.spotineil.app.widget.WidgetLink
 import com.spotineil.core.model.UserSettings
 import com.spotineil.core.model.YOUTUBE_MEDIA_PREFIX
@@ -43,7 +47,19 @@ class MainViewModel @Inject constructor(
     private val player: PlaybackController,
     private val freePlayer: FreePlayer,
     private val panelSignIn: PanelSignIn,
+    private val catalog: InnerTubeCatalogRepository,
+    private val liked: LikedMediaRepository,
+    private val panel: PanelRepository,
 ) : ViewModel() {
+
+    /** The panel ban, if any: the root lock screen shows while this is non-null. */
+    val ban = panel.ban
+    val deviceId: String get() = panel.deviceId
+
+    /** The signed-in Google email, for the ban lock screen's support link. */
+    val accountEmail: StateFlow<String?> = panel.account
+        .map { it?.email }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val canSignInWithGoogle: Boolean get() = panelSignIn.isConfigured
 
@@ -104,8 +120,62 @@ class MainViewModel @Inject constructor(
                     }
                 }
                 WidgetLink.PLAYER -> _open.send(if (isPlayingYouTube()) WidgetLink.PLAYER else WidgetLink.EXPAND)
+                WidgetLink.SHUFFLE_LIKED -> {
+                    if (panel.isBanned()) return@launch
+                    val songs = liked.liked.first()
+                    if (songs.isEmpty()) {
+                        _open.send(WidgetLink.LIKED)
+                    } else {
+                        freePlayer.playMedia(songs.shuffled(), 0)
+                        _open.send(WidgetLink.EXPAND)
+                    }
+                }
                 else -> _open.send(destination)
             }
+        }
+    }
+
+    /**
+     * A YouTube link the app was opened with: play it audio-only here, then show the player.
+     * A playlist starts at the linked video when the link carries one. [onDone] reports whether
+     * anything could be played, so the caller can tell the person plainly when it could not.
+     */
+    fun openYouTubeLink(link: YouTubeLink, onDone: (Boolean) -> Unit) {
+        if (panel.isBanned()) {
+            onDone(false)
+            return
+        }
+        viewModelScope.launch {
+            val ok = runCatching {
+                // A playlist that cannot be read (YouTube "Mix" lists, "RD…", or private ones) falls
+                // back to the video in the same link instead of failing.
+                val songs = link.browseId?.let { catalog.collectionSongs(it).getOrNull() }.orEmpty()
+                when {
+                    songs.isNotEmpty() -> {
+                        val start = songs.indexOfFirst { it.id == link.videoId }.takeIf { it >= 0 } ?: 0
+                        freePlayer.playYouTube(songs, start)
+                        true
+                    }
+                    link.videoId != null -> {
+                        val video = catalog.videoById(link.videoId).getOrNull() ?: YouTubeVideo(
+                            id = link.videoId,
+                            title = "",
+                            channel = "",
+                            thumbnailUrl = "https://i.ytimg.com/vi/${link.videoId}/hqdefault.jpg",
+                            durationMs = 0L,
+                        )
+                        freePlayer.playYouTube(listOf(video), 0)
+                        true
+                    }
+                    link.channelId != null -> {
+                        _open.send("artist:${link.channelId}")
+                        true
+                    }
+                    else -> false
+                }
+            }.getOrDefault(false)
+            if (ok && link.channelId == null) _open.send(WidgetLink.PLAYER)
+            onDone(ok)
         }
     }
 

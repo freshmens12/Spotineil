@@ -35,6 +35,7 @@ class WidgetUpdater @Inject constructor(
                     runCatching { PlayerWidget().updateAll(context) }
                     runCatching { MiniWidget().updateAll(context) }
                     runCatching { ScrubberWidget().updateAll(context) }
+                    runCatching { LyricsWidget().updateAll(context) }
                 }
         }
         // The scrubber's bar moves along with the song, even while the song doesn't change.
@@ -42,6 +43,13 @@ class WidgetUpdater @Inject constructor(
             while (true) {
                 kotlinx.coroutines.delay(15_000)
                 if (controller.state.value.isPlaying) runCatching { ScrubberWidget().updateAll(context) }
+            }
+        }
+        // The lyrics line changes every few seconds while a song plays.
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(4_000)
+                if (controller.state.value.isPlaying) runCatching { LyricsWidget().updateAll(context) }
             }
         }
         scope.launch {

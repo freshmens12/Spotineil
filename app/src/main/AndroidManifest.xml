@@ -36,10 +36,13 @@
         android:theme="@style/Theme.Spotineil"
         tools:targetApi="34">
 
+        <!-- singleTask: Google sign in comes back here from a browser tab. With singleTop a second
+             copy of the app opened on top of that tab, so the screen you started from never showed
+             the new account until you left it. singleTask reuses this one and closes the tab. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:supportsPictureInPicture="true"
             android:resizeableActivity="true"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
@@ -67,6 +70,38 @@
                     android:scheme="https"
                     android:host="spotineil.vercel.app"
                     android:path="/api/v1/auth/app" />
+            </intent-filter>
+            <!-- A YouTube or YouTube Music link tapped in a browser: play it here, audio-only. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="youtube.com" />
+                <data android:host="www.youtube.com" />
+                <data android:host="m.youtube.com" />
+                <data android:host="music.youtube.com" />
+                <!-- Only the kinds of link YouTubeLinks.parse can play; other YouTube pages
+                     (@channels, search, comments) stay with the browser or the YouTube app. -->
+                <data android:pathPrefix="/watch" />
+                <data android:pathPrefix="/playlist" />
+                <data android:pathPrefix="/shorts/" />
+                <data android:pathPrefix="/live/" />
+                <data android:pathPrefix="/embed/" />
+                <data android:pathPrefix="/channel/" />
+            </intent-filter>
+            <!-- youtu.be short links: every path is a video id. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="youtu.be" />
+            </intent-filter>
+            <!-- A link shared to Spotineil from another app (the text may have words around it). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 
@@ -158,6 +193,17 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/quick_picks_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.LyricsWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_lyrics_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lyrics_widget_info" />
         </receiver>
         <receiver
             android:name=".widget.PlaylistsWidgetReceiver"

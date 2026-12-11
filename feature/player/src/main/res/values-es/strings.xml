@@ -54,6 +54,10 @@
     <string name="karaoke_vocals_downloading">Descargando el quitador de voz</string>
     <string name="karaoke_vocals_preparing">Quitando la voz…</string>
     <string name="player_party_mode">Modo fiesta</string>
+    <string name="player_voice_search">Búsqueda por voz</string>
+    <string name="player_voice_prompt">Di una canción o un artista</string>
+    <string name="player_voice_not_found">No se encontró ninguna canción para eso.</string>
+    <string name="player_voice_unavailable">La búsqueda por voz no está disponible en este teléfono.</string>
     <string name="player_party_set_code">Pon un código de 4 dígitos para que nadie salte canciones ni pause la música.</string>
     <string name="player_party_enter_code">Escribe el código para volver a saltar canciones o pausar.</string>
     <string name="player_party_exit_code">Escribe el código para salir del modo fiesta.</string>

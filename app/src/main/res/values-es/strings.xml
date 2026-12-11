@@ -91,4 +91,21 @@
     <string name="offline_close">Cerrar</string>
     <string name="panel_sign_in_done">Sesión iniciada como %1$s</string>
     <string name="panel_sign_in_failed">No se pudo iniciar sesión. Inténtalo otra vez.</string>
+    <string name="shared_link_failed">Ese enlace no se pudo reproducir aquí. Revisa tu conexión e inténtalo otra vez.</string>
+    <string name="banned_title">Acceso suspendido</string>
+    <string name="banned_body">Este dispositivo ha sido bloqueado en Spotineil.\n\nTodas las funciones de Spotineil — incluida la reproducción de música, las descargas y la sincronización de la cuenta — se han desactivado en este dispositivo.\n\nSi crees que fue un error, o quieres solicitar acceso de nuevo, contacta con el desarrollador a través de Spotineil Support.</string>
+    <string name="banned_contact_support">Contactar con soporte</string>
+    <string name="banned_copy_device_id">Copiar ID del dispositivo</string>
+    <string name="banned_copied">Copiado</string>
+    <string name="banned_device_id">ID del dispositivo: %1$s</string>
+    <string name="widget_lyrics_name">Spotineil — Letras</string>
+    <string name="widget_lyrics_description">La línea que se está cantando ahora.</string>
+    <string name="shortcut_liked">Canciones favoritas</string>
+    <string name="shortcut_liked_long">Abrir las canciones favoritas</string>
+    <string name="shortcut_downloads">Descargas</string>
+    <string name="shortcut_downloads_long">Abrir las descargas</string>
+    <string name="shortcut_wrapped">Wrapped</string>
+    <string name="shortcut_wrapped_long">Abrir tu resumen Wrapped</string>
+    <string name="shortcut_shuffle">Mezclar favoritas</string>
+    <string name="shortcut_shuffle_long">Reproducir las favoritas en aleatorio</string>
 </resources>

@@ -321,6 +321,8 @@ fun CarModeScreen(
     locked: Boolean = false,
     /** Tapping the lock (or a control while locked) asks for the passcode. Null hides the lock. */
     onLockClick: (() -> Unit)? = null,
+    /** Voice search ("play <song>"): the microphone button. Null hides it. While locked it asks for the passcode instead. */
+    onVoiceClick: (() -> Unit)? = null,
 ) {
     BackHandler(onBack = onClose)
     val dominant by rememberDominantColor(imageUrl, Color(0xFF202020))
@@ -328,6 +330,11 @@ fun CarModeScreen(
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(heading ?: stringResource(R.string.player_car_mode), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (onVoiceClick != null) {
+                    IconButton(onClick = { if (locked) onLockClick?.invoke() else onVoiceClick() }, modifier = Modifier.padding(4.dp)) {
+                        Icon(Icons.Rounded.Mic, stringResource(R.string.player_voice_search), tint = Color.White, modifier = Modifier.padding(4.dp))
+                    }
+                }
                 if (onLockClick != null) {
                     IconButton(onClick = onLockClick, modifier = Modifier.padding(4.dp)) {
                         Icon(

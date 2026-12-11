@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,6 +67,14 @@ data class FreeLibraryUiState(
     /** Albums/concerts opened recently (there's no "save album" without an account). */
     val collections: List<ArchiveCollection> = emptyList(),
 )
+
+/** What the second pane on a tablet/wide screen can show (screens embeddable without route args). */
+private sealed interface LibraryPane {
+    data object Liked : LibraryPane
+    data object History : LibraryPane
+    data object Wrapped : LibraryPane
+    data object ListeningMap : LibraryPane
+}
 
 enum class LibraryFilter(val label: Int) {
     All(R.string.free_filter_all),
@@ -132,20 +141,27 @@ fun FreeLibraryRoute(nav: FreeNavigation, viewModel: FreeLibraryViewModel = hilt
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri -> uri?.let { viewModel.importPlaylist(it) { id -> nav.onUserPlaylist(id) } } }
     LaunchedEffect(Unit) { viewModel.message.collect { nav.onMessage(it) } }
+    // On a tablet or an unfolded foldable, the rows that can be shown without navigation
+    // arguments (Liked Songs, History, Wrapped, the listening map) fill the right pane
+    // instead of opening a new screen; everything else still navigates as before.
+    val twoPane = com.spotineil.core.ui.IsTwoPane()
+    var pane by remember { mutableStateOf<LibraryPane?>(null) }
+    val paneNav = nav.copy(onBack = { pane = null })
 
+    val content: @Composable () -> Unit = {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomContentPadding.current + 16.dp)) {
         item(key = "title") { ScreenTitle(stringResource(R.string.free_library_title), nav.onSettings, Modifier.statusBarsPadding()) }
         item(key = "filters") {
-            FilterPills(LibraryFilter.entries, filter, { stringResource(it.label) }, { filter = it }, Modifier.padding(bottom = 8.dp))
+            FilterPills(LibraryFilter.entries, filter, { stringResource(it.label) }, { filter = it; pane = null }, Modifier.padding(bottom = 8.dp))
         }
         if (filter == LibraryFilter.All) {
             item(key = "liked") {
-                LibraryRow(stringResource(R.string.free_liked_songs), androidx.compose.ui.res.pluralStringResource(R.plurals.free_liked_count, state.likedCount, state.likedCount), nav.onLikedSongs) { m ->
+                LibraryRow(stringResource(R.string.free_liked_songs), androidx.compose.ui.res.pluralStringResource(R.plurals.free_liked_count, state.likedCount, state.likedCount), { if (twoPane) pane = LibraryPane.Liked else nav.onLikedSongs() }) { m ->
                     LikedArt(m)
                 }
             }
             item(key = "history") {
-                LibraryRow(stringResource(R.string.free_history), stringResource(R.string.free_history_desc), nav.onHistory) { m -> HistoryArt(m) }
+                LibraryRow(stringResource(R.string.free_history), stringResource(R.string.free_history_desc), { if (twoPane) pane = LibraryPane.History else nav.onHistory() }) { m -> HistoryArt(m) }
             }
             item(key = "downloads") {
                 LibraryRow(stringResource(R.string.free_downloads), stringResource(R.string.free_downloads_desc), nav.onDownloads) { m ->
@@ -155,14 +171,14 @@ fun FreeLibraryRoute(nav: FreeNavigation, viewModel: FreeLibraryViewModel = hilt
                 }
             }
             item(key = "listeningMap") {
-                LibraryRow(stringResource(R.string.map_title), stringResource(R.string.map_row_desc), nav.onListeningMap) { m ->
+                LibraryRow(stringResource(R.string.map_title), stringResource(R.string.map_row_desc), { if (twoPane) pane = LibraryPane.ListeningMap else nav.onListeningMap() }) { m ->
                     Box(m.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.CalendarMonth, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                     }
                 }
             }
             item(key = "wrapped") {
-                LibraryRow(stringResource(R.string.wrapped_title), stringResource(R.string.wrapped_row_desc), nav.onWrapped) { m ->
+                LibraryRow(stringResource(R.string.wrapped_title), stringResource(R.string.wrapped_row_desc), { if (twoPane) pane = LibraryPane.Wrapped else nav.onWrapped() }) { m ->
                     Box(m.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.Color(0xFF450AF5), androidx.compose.ui.graphics.Color(0xFFE8115B)))), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.AutoAwesome, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(28.dp))
                     }
@@ -244,5 +260,27 @@ fun FreeLibraryRoute(nav: FreeNavigation, viewModel: FreeLibraryViewModel = hilt
         if (nothing || (filter == LibraryFilter.All && state.podcasts.isEmpty() && state.stations.isEmpty() && state.collections.isEmpty() && state.likedCount == 0)) {
             item(key = "empty") { MessageState(Icons.Rounded.LibraryMusic, stringResource(R.string.free_library_empty), null) }
         }
+    }
+    }
+
+    if (twoPane) {
+        com.spotineil.core.ui.AdaptivePaneLayout(
+            listPane = content,
+            detailPane = {
+                when (pane) {
+                    LibraryPane.Liked -> LikedMediaScreen(paneNav)
+                    LibraryPane.History -> HistoryScreen(paneNav)
+                    LibraryPane.Wrapped -> WrappedScreen(paneNav)
+                    LibraryPane.ListeningMap -> com.spotineil.feature.discover.free.wrapped.ListeningMapScreen(paneNav)
+                    null -> MessageState(
+                        Icons.Rounded.LibraryMusic,
+                        stringResource(R.string.free_library_pick_something),
+                        null,
+                    )
+                }
+            },
+        )
+    } else {
+        content()
     }
 }

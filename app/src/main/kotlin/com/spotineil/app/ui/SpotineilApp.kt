@@ -158,6 +158,13 @@ fun SpotineilApp(isLoggedIn: Boolean, guestMode: Boolean, mainViewModel: MainVie
         guestMode -> AppMode.Free
         else -> AppMode.Welcome
     }
+    // A panel ban replaces the whole app (Welcome included) until a later check clears it.
+    val ban by mainViewModel.ban.collectAsStateWithLifecycle()
+    val accountEmail by mainViewModel.accountEmail.collectAsStateWithLifecycle()
+    if (ban != null) {
+        BannedScreen(deviceId = mainViewModel.deviceId, email = accountEmail, supportUrl = ban?.supportUrl)
+        return
+    }
     AnimatedContent(mode, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "auth") { m ->
         when (m) {
             AppMode.Spotify -> MainShell(mainViewModel, free = false)
@@ -249,13 +256,20 @@ private fun MainShell(mainViewModel: MainViewModel, free: Boolean) {
     LaunchedEffect(navController, free) {
         if (!free) return@LaunchedEffect
         mainViewModel.openRequests.collect { destination ->
-            when (destination) {
-                WidgetLink.SEARCH -> navController.switchTab(FreeSearchTab)
-                WidgetLink.LIBRARY -> navController.switchTab(FreeLibraryTab)
-                WidgetLink.LIKED -> navController.navigate(LikedMediaRoute) { launchSingleTop = true }
-                WidgetLink.HISTORY -> navController.navigate(HistoryRoute) { launchSingleTop = true }
-                WidgetLink.PLAYER -> navController.navigate(YouTubePlayerRoute) { launchSingleTop = true }
-                WidgetLink.EXPAND -> playerExpanded = true
+            when {
+                destination.startsWith("artist:") ->
+                    navController.navigate(
+                        com.spotineil.feature.discover.free.YtArtistRoute(destination.removePrefix("artist:")),
+                    ) { launchSingleTop = true }
+                destination == WidgetLink.SEARCH -> navController.switchTab(FreeSearchTab)
+                destination == WidgetLink.LIBRARY -> navController.switchTab(FreeLibraryTab)
+                destination == WidgetLink.LIKED -> navController.navigate(LikedMediaRoute) { launchSingleTop = true }
+                destination == WidgetLink.HISTORY -> navController.navigate(HistoryRoute) { launchSingleTop = true }
+                destination == WidgetLink.DOWNLOADS -> navController.navigateToDownloads()
+                destination == WidgetLink.WRAPPED ->
+                    navController.navigate(com.spotineil.feature.discover.free.WrappedRoute) { launchSingleTop = true }
+                destination == WidgetLink.PLAYER -> navController.navigate(YouTubePlayerRoute) { launchSingleTop = true }
+                destination == WidgetLink.EXPAND -> playerExpanded = true
             }
         }
     }

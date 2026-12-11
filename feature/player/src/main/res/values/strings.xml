@@ -54,6 +54,10 @@
     <string name="karaoke_vocals_downloading">Downloading the voice remover</string>
     <string name="karaoke_vocals_preparing">Taking the voice out…</string>
     <string name="player_party_mode">Party mode</string>
+    <string name="player_voice_search">Voice search</string>
+    <string name="player_voice_prompt">Say a song or artist</string>
+    <string name="player_voice_not_found">No song found for that.</string>
+    <string name="player_voice_unavailable">Voice search is not available on this phone.</string>
     <string name="player_party_set_code">Set a 4-digit passcode so nobody can skip songs or pause the music.</string>
     <string name="player_party_enter_code">Enter the passcode to skip songs or pause again.</string>
     <string name="player_party_exit_code">Enter the passcode to leave party mode.</string>

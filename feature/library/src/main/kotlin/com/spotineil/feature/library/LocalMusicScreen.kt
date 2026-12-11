@@ -67,6 +67,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.collectAsLazyPagingItems
 import com.spotineil.core.designsystem.component.MediaCard
 import com.spotineil.core.designsystem.component.MessageState
 import com.spotineil.core.designsystem.component.TrackRow
@@ -113,6 +116,12 @@ fun LocalFilesRoute(onBack: (() -> Unit)?, downloadsOnly: Boolean = false, viewM
     BackHandler(enabled = openGroup != null) { openGroup = null }
 
     val tracks = (state as? LocalFilesUiState.Loaded)?.tracks.orEmpty()
+    // The Songs tab pages through MediaStore; Albums/Artists load every track only on demand.
+    val pagedTracks = if (downloadsOnly) null else viewModel.pagedTracks.collectAsLazyPagingItems()
+    val groupTracks by viewModel.groups.collectAsStateWithLifecycle()
+    LaunchedEffect(tab) {
+        if (tab > 0 && !downloadsOnly) viewModel.ensureGroups()
+    }
     val downloadTasks by viewModel.downloads.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf(DownloadsFilter.All) }
     val shown = DownloadsList(filter, downloadTasks, tracks, (state as? LocalFilesUiState.Loaded)?.videos.orEmpty())
@@ -259,7 +268,10 @@ fun LocalFilesRoute(onBack: (() -> Unit)?, downloadsOnly: Boolean = false, viewM
                     if (back != null) IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) }
                 },
                 actions = {
-                    val list = openGroup?.tracks ?: if (downloadsOnly) shown.tracks else tracks
+                    val list = openGroup?.tracks
+                        ?: if (downloadsOnly) shown.tracks
+                        else if (tab == 0) pagedTracks?.itemSnapshotList?.items?.filterNotNull().orEmpty()
+                        else tracks
                     if (list.isNotEmpty()) {
                         IconButton(onClick = { viewModel.play(list.shuffled(), 0) }) { Icon(Icons.Rounded.Shuffle, stringResource(R.string.library_shuffle)) }
                         IconButton(onClick = { viewModel.play(list, 0) }) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.library_play)) }
@@ -292,7 +304,6 @@ fun LocalFilesRoute(onBack: (() -> Unit)?, downloadsOnly: Boolean = false, viewM
                         onMark = { marked = it },
                         onDeleteMarked = { deleteMarked = true },
                     )
-                    s.tracks.isEmpty() -> MessageState(Icons.Rounded.FolderOff, stringResource(if (downloadsOnly) R.string.library_no_downloads else R.string.library_no_local), null)
                     openGroup != null -> SongList(openGroup!!.tracks, ::askDelete) { i -> viewModel.play(openGroup!!.tracks, i) }
                     else -> Column {
                         PrimaryTabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
@@ -307,9 +318,31 @@ fun LocalFilesRoute(onBack: (() -> Unit)?, downloadsOnly: Boolean = false, viewM
                             }
                         }
                         when (tab) {
-                            0 -> SongList(s.tracks, ::askDelete) { i -> viewModel.play(s.tracks, i) }
-                            1 -> GroupGrid(remember(s.tracks) { s.tracks.albums() }, circle = false) { openGroup = it }
-                            else -> GroupGrid(remember(s.tracks) { s.tracks.artists() }, circle = true) { openGroup = it }
+                            0 -> {
+                                val paged = pagedTracks
+                                if (paged == null) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                                } else if (paged.itemCount == 0 && paged.loadState.refresh !is LoadState.Loading) {
+                                    MessageState(Icons.Rounded.FolderOff, stringResource(R.string.library_no_local), null)
+                                } else {
+                                    PagedSongList(paged, ::askDelete) { track ->
+                                        val items = paged.itemSnapshotList.items.filterNotNull()
+                                        viewModel.play(items, items.indexOfFirst { it.id == track.id }.coerceAtLeast(0))
+                                    }
+                                }
+                            }
+                            else -> {
+                                val g = groupTracks
+                                if (g == null) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                                } else if (g.isEmpty()) {
+                                    MessageState(Icons.Rounded.FolderOff, stringResource(R.string.library_no_local), null)
+                                } else if (tab == 1) {
+                                    GroupGrid(remember(g) { g.albums() }, circle = false) { openGroup = it }
+                                } else {
+                                    GroupGrid(remember(g) { g.artists() }, circle = true) { openGroup = it }
+                                }
+                            }
                         }
                     }
                 }
@@ -326,6 +359,21 @@ private fun SongList(tracks: List<LocalTrack>, onDelete: (LocalTrack) -> Unit, o
                 t.title, "${t.artist} • ${formatDuration(t.durationMs)}", onClick = { onPlay(i) }, imageUrl = t.albumArtUri,
                 onMore = { onDelete(t) }, moreContentDescription = stringResource(R.string.library_delete),
             )
+        }
+    }
+}
+
+/** One window of the Songs tab at a time; tapping plays from the songs loaded so far. */
+@Composable
+private fun PagedSongList(paged: LazyPagingItems<LocalTrack>, onDelete: (LocalTrack) -> Unit, onPlay: (LocalTrack) -> Unit) {
+    LazyColumn(contentPadding = PaddingValues(bottom = LocalBottomContentPadding.current + 16.dp)) {
+        items(paged.itemCount, key = { paged.peek(it)?.id ?: it }) { i ->
+            paged[i]?.let { t ->
+                TrackRow(
+                    t.title, "${t.artist} • ${formatDuration(t.durationMs)}", onClick = { onPlay(t) }, imageUrl = t.albumArtUri,
+                    onMore = { onDelete(t) }, moreContentDescription = stringResource(R.string.library_delete),
+                )
+            }
         }
     }
 }

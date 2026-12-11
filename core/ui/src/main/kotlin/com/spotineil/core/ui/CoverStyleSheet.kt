@@ -305,6 +305,7 @@ fun VisualizerStyle.labelRes(): Int = when (this) {
     VisualizerStyle.Bars -> R.string.ui_visualizer_bars
     VisualizerStyle.Waves -> R.string.ui_visualizer_waves
     VisualizerStyle.Lights -> R.string.ui_visualizer_lights
+    VisualizerStyle.Dots -> R.string.ui_visualizer_dots
     VisualizerStyle.All -> R.string.ui_visualizer_all
 }
 

@@ -102,6 +102,9 @@ class LocalEngine @Inject constructor(
 
     suspend fun pause() = withContext(Dispatchers.Main) { controller?.pause(); Unit }
 
+    /** Stops playback and goes idle (used when the panel bans this device/account). */
+    suspend fun stop() = withContext(Dispatchers.Main) { controller()?.stop(); Unit }
+
     /** Volume of the on-device player, 0..1 (used for the sleep timer fade-out). */
     suspend fun setVolume(volume: Float) = withContext(Dispatchers.Main) { controller?.volume = volume.coerceIn(0f, 1f); Unit }
     // Skipping and seeking show the spinner on the play button until the new song (or music

@@ -79,6 +79,13 @@ import com.spotineil.core.model.SmartPlaylist
 import com.spotineil.core.ui.AdaptivePaneLayout
 import com.spotineil.core.ui.IsTwoPane
 
+/** What the second pane on a wide screen can show (screens embeddable without route args). */
+private sealed interface LibraryPane {
+    data class Smart(val playlist: SmartPlaylist) : LibraryPane
+    data object Liked : LibraryPane
+    data object Local : LibraryPane
+}
+
 data class LibraryCallbacks(
     val onPlaylistClick: (String) -> Unit,
     val onAlbumClick: (String) -> Unit,
@@ -100,10 +107,10 @@ fun LibraryRoute(
     val likedCount by viewModel.likedCount.collectAsStateWithLifecycle()
     val items = viewModel.items.collectAsLazyPagingItems()
     var showCreate by rememberSaveable { mutableStateOf(false) }
-    // On a tablet or an unfolded foldable there is room for the list and the smart playlist side
-    // by side, so picking one fills the right pane instead of opening a new screen.
+    // On a tablet or an unfolded foldable there is room for the list and a detail side by
+    // side, so picking something fills the right pane instead of opening a new screen.
     val twoPane = IsTwoPane()
-    var pane by remember { mutableStateOf<SmartPlaylist?>(null) }
+    var pane by remember { mutableStateOf<LibraryPane?>(null) }
     var errorToShow by remember { mutableStateOf<Throwable?>(null) }
     val smartPlaylists = smartPlaylistViewModel.allPlaylists
 
@@ -131,7 +138,7 @@ fun LibraryRoute(
             items(LibraryItemType.entries.toList(), key = { it.name }) { type ->
                 FilterChip(
                     selected = tab == type && !showSmartPlaylists,
-                    onClick = { viewModel.selectTab(type); showSmartPlaylists = false },
+                    onClick = { viewModel.selectTab(type); showSmartPlaylists = false; pane = null },
                     label = { Text(stringResource(type.label())) },
                     shape = CircleShape,
                 )
@@ -146,7 +153,7 @@ fun LibraryRoute(
         if (showSmartPlaylists) {
             SmartPlaylistsList(
                 playlists = smartPlaylists,
-                onClick = { if (twoPane) pane = it else callbacks.onSmartPlaylistClick(it) },
+                onClick = { if (twoPane) pane = LibraryPane.Smart(it) else callbacks.onSmartPlaylistClick(it) },
                 grid = settings.libraryGrid,
             )
         } else {
@@ -154,7 +161,13 @@ fun LibraryRoute(
                 items = items,
                 grid = settings.libraryGrid,
                 header = if (tab == LibraryItemType.Playlist) {
-                    { PinnedEntries(likedCount, callbacks.onLikedSongsClick, callbacks.onLocalFilesClick) }
+                    {
+                        PinnedEntries(
+                            likedCount,
+                            onLiked = { if (twoPane) pane = LibraryPane.Liked else callbacks.onLikedSongsClick() },
+                            onLocal = { if (twoPane) pane = LibraryPane.Local else callbacks.onLocalFilesClick() },
+                        )
+                    }
                 } else null,
                 onClick = { item ->
                     when (item.type) {
@@ -180,8 +193,15 @@ fun LibraryRoute(
                         stringResource(R.string.library_pick_something),
                         null,
                     )
-                } else {
-                    SmartPlaylistDetail(chosen, onBack = null, viewModel = smartPlaylistViewModel)
+                } else when (chosen) {
+                    is LibraryPane.Smart -> SmartPlaylistDetail(chosen.playlist, onBack = null, viewModel = smartPlaylistViewModel)
+                    LibraryPane.Liked -> LikedSongsRoute(
+                        onBack = { pane = null },
+                        callbacks.onArtistClick,
+                        callbacks.onAlbumClick,
+                        callbacks.onMessage,
+                    )
+                    LibraryPane.Local -> LocalFilesRoute(onBack = { pane = null })
                 }
             },
         )

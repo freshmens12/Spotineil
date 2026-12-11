@@ -70,6 +70,11 @@ interface PlaybackController {
         if (state.value.isPlaying) togglePlayPause()
     }
 
+    /** Stops whatever is playing (used when the panel bans this device/account). */
+    fun stop() {
+        pause()
+    }
+
     fun next()
     fun previous()
     fun seekTo(positionMs: Long)

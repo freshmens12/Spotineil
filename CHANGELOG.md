@@ -4,6 +4,32 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.24.0] - 2026-12-11
+
+### Added
+- **YouTube links open in Spotineil**: tap a YouTube or YouTube Music link, or share one to Spotineil, and it plays here, audio only. A playlist link starts at the video it points to.
+- **Headphones out, music fades**: unplugging your headphones, or losing Bluetooth audio, fades the song out and pauses it instead of playing on the speaker.
+- **Tap a lyric line to jump there**: in synced lyrics, tap any line and the song moves to it. Touch and hold still shares it.
+- **App shortcuts**: touch and hold the Spotineil icon for **Liked Songs**, **Downloads**, **Wrapped** and **Shuffle Liked Songs**.
+- **Automatic podcast downloads**: Settings → Downloads can save new episodes of the shows you follow by themselves (off at first). Only episodes from the last week, a few per show, and Wi-Fi only still applies.
+- **Storage limit for downloads**: Settings → Downloads can keep your saved songs and episodes under a size you pick. When they go over it, the ones you played least recently are deleted first. Music videos are never removed.
+- **Lyrics widget**: the line being sung, on your Home screen.
+- **Voice in the car**: car mode and party mode have a mic button. Say a song and it plays. "Hey Google, play … on Spotineil" works too.
+- **Your queue on another phone**: the songs you were playing are saved to your Google account with the rest of your library, so a new phone signed in with the same email has them, paused, ready to play.
+- **More on tablets**: Liked Songs, History, Wrapped and the listening map also open next to the list on wide screens.
+
+### Changed
+- **Party mode locks everything**: with the passcode set, skipping and pausing are also blocked from the notification, the lock screen, Bluetooth, Android Auto and the widgets.
+- **Messages**: the bell's list scrolls, unread messages have a red dot, and **Mark all as read** clears them.
+- **Local files open faster** on phones with many songs: the Songs tab loads a page at a time.
+- **Access Suspended**: if the Spotineil panel suspends this phone or account, the app shows a screen that says so, with a link to ask for help.
+- **The panel no longer learns which song you play**: it only counts minutes and hours, as the 1.23.0 notes promised.
+
+### Fixed
+- **Google sign in did not show until you left the page**: after signing in through the browser, a second copy of the app opened and Settings still said "Sign in". It now comes back to the same screen and shows your account right away.
+- **Switching Google account could empty your library**: if the internet dropped at the wrong moment, the phone's library was cleared and the empty library was saved to the new account. Now nothing is changed when the account's library cannot be read.
+- **A broken backup could leave the library empty**: restore now reads the backup first, and only then replaces what is on the phone.
+
 ## [1.23.0] - 2026-12-11
 
 ### Added

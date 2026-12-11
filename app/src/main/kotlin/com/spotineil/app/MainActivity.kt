@@ -93,6 +93,7 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) {
             handleWidgetIntent(intent)
             handlePanelIntent(intent)
+            handleSharedIntent(intent)
         }
 
         setContent {
@@ -129,6 +130,7 @@ class MainActivity : AppCompatActivity() {
         setIntent(intent)
         handleWidgetIntent(intent)
         handlePanelIntent(intent)
+        handleSharedIntent(intent)
     }
 
     /**
@@ -156,6 +158,27 @@ class MainActivity : AppCompatActivity() {
                     else getString(R.string.panel_sign_in_failed),
                     android.widget.Toast.LENGTH_LONG,
                 ).show()
+            }
+        }
+    }
+
+    /**
+     * A YouTube link was tapped (browser) or shared to Spotineil: play it here, audio-only.
+     * Anything that is not a YouTube link (the panel link above, widget taps) is left alone.
+     */
+    private fun handleSharedIntent(intent: Intent?) {
+        val intent = intent ?: return
+        val raw = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.dataString
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            else -> null
+        } ?: return
+        val link = YouTubeLinks.parse(raw) ?: return
+        intent.data = null
+        intent.removeExtra(Intent.EXTRA_TEXT)
+        viewModel.openYouTubeLink(link) { ok ->
+            if (!ok) {
+                android.widget.Toast.makeText(this, getString(R.string.shared_link_failed), android.widget.Toast.LENGTH_LONG).show()
             }
         }
     }

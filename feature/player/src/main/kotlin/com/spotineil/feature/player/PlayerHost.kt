@@ -1,5 +1,9 @@
 package com.spotineil.feature.player
 
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
@@ -54,6 +58,37 @@ fun PlayerHost(
     var partyCode by rememberSaveable { mutableStateOf<String?>(null) }
     var partyLocked by rememberSaveable { mutableStateOf(false) }
     var passcodeAsk by rememberSaveable { mutableStateOf<String?>(null) }
+    // Outside controls (notification, lock screen, Bluetooth, Auto, widgets) read this lock
+    // through the session player; the passcode itself never leaves this screen.
+    androidx.compose.runtime.LaunchedEffect(partyMode, partyLocked) {
+        com.spotineil.core.player.local.PartyGate.setLocked(partyMode && partyLocked)
+    }
+    // Car/party voice search: the phone's speech recogniser hands back what was said, and the
+    // top song match plays. Nothing is recorded or sent anywhere by Spotineil itself.
+    val voiceContext = androidx.compose.ui.platform.LocalContext.current
+    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val said = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!said.isNullOrBlank()) {
+            viewModel.playVoiceQuery(said) { found ->
+                if (!found) {
+                    android.widget.Toast.makeText(voiceContext, R.string.player_voice_not_found, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+    val launchVoiceSearch: () -> Unit = {
+        runCatching {
+            voiceLauncher.launch(
+                Intent().apply {
+                    action = RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, voiceContext.getString(R.string.player_voice_prompt))
+                },
+            )
+        }.onFailure {
+            android.widget.Toast.makeText(voiceContext, R.string.player_voice_unavailable, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     androidx.compose.runtime.LaunchedEffect(openLyrics) {
         if (openLyrics) {
             showLyrics = true
@@ -183,6 +218,7 @@ fun PlayerHost(
             onNext = viewModel::next,
             onLike = viewModel::toggleLike,
             onClose = { carMode = false },
+            onVoiceClick = launchVoiceSearch,
         )
     }
     if (partyMode && expanded) {
@@ -216,6 +252,7 @@ fun PlayerHost(
                     else -> partyLocked = true
                 }
             },
+            onVoiceClick = launchVoiceSearch,
         )
     }
 

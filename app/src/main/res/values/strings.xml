@@ -92,4 +92,21 @@
     <string name="offline_close">Close</string>
     <string name="panel_sign_in_done">Signed in as %1$s</string>
     <string name="panel_sign_in_failed">Sign in did not finish. Try again.</string>
+    <string name="shared_link_failed">That link could not be played here. Check your connection and try again.</string>
+    <string name="banned_title">Access Suspended</string>
+    <string name="banned_body">This device has been banned from Spotineil.\n\nAll Spotineil features — including music playback, downloads, and account sync — have been disabled on this device.\n\nIf you believe this was a mistake, or you would like to request access again, please contact the developer through Spotineil Support.</string>
+    <string name="banned_contact_support">Contact Support</string>
+    <string name="banned_copy_device_id">Copy Device ID</string>
+    <string name="banned_copied">Copied</string>
+    <string name="banned_device_id">Device ID: %1$s</string>
+    <string name="widget_lyrics_name">Spotineil — Lyrics</string>
+    <string name="widget_lyrics_description">The line being sung right now.</string>
+    <string name="shortcut_liked">Liked Songs</string>
+    <string name="shortcut_liked_long">Open Liked Songs</string>
+    <string name="shortcut_downloads">Downloads</string>
+    <string name="shortcut_downloads_long">Open Downloads</string>
+    <string name="shortcut_wrapped">Wrapped</string>
+    <string name="shortcut_wrapped_long">Open your Wrapped</string>
+    <string name="shortcut_shuffle">Shuffle Liked</string>
+    <string name="shortcut_shuffle_long">Play Liked Songs shuffled</string>
 </resources>

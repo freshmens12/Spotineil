@@ -2,6 +2,7 @@ package com.spotineil.feature.player
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.spotineil.core.data.innertube.InnerTubeCatalogRepository
 import com.spotineil.core.data.repository.LibraryRepository
 import com.spotineil.core.data.repository.LikedMediaRepository
 import com.spotineil.core.data.repository.LyricsQuery
@@ -14,6 +15,7 @@ import com.spotineil.core.model.PlaybackSource
 import com.spotineil.core.model.PlaybackState
 import com.spotineil.core.model.Product
 import com.spotineil.core.model.RemoteConnectionState
+import com.spotineil.core.model.toPlayable
 import com.spotineil.core.player.PlaybackController
 import com.spotineil.core.player.SleepTimerOption
 import com.spotineil.core.player.SleepTimerState
@@ -70,6 +72,7 @@ class PlayerViewModel @Inject constructor(
     private val likedMedia: LikedMediaRepository,
     users: UserRepository,
     private val userPlaylists: javax.inject.Provider<com.spotineil.core.data.repository.UserPlaylistRepository>,
+    private val catalog: InnerTubeCatalogRepository,
 ) : ViewModel() {
 
     private val liked = MutableStateFlow<Boolean?>(null)
@@ -108,6 +111,20 @@ class PlayerViewModel @Inject constructor(
     }
 
     private data class LikeKey(val spotifyId: String?, val mediaId: String?)
+
+    /** Car/party voice search: plays the best-matching song for what was said. */
+    fun playVoiceQuery(query: String, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val songs = runCatching { catalog.searchSongs(query.trim()).getOrNull().orEmpty() }.getOrDefault(emptyList())
+            val first = songs.firstOrNull()
+            if (first == null) {
+                onDone(false)
+            } else {
+                player.playMedia(songs.map { it.toPlayable() }, 0)
+                onDone(true)
+            }
+        }
+    }
 
     fun togglePlayPause() = player.togglePlayPause()
     fun next() = player.next()

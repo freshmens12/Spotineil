@@ -368,6 +368,36 @@ fun SettingsRoute(
                 )
             }
             item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_download_limit)) },
+                    supportingContent = { Text(stringResource(R.string.settings_download_limit_desc)) },
+                    trailingContent = {
+                        Text(
+                            if (settings.downloads.storageCapGb == 0) stringResource(R.string.settings_download_cap_off)
+                            else stringResource(R.string.settings_download_cap_gb, settings.downloads.storageCapGb),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    modifier = Modifier.clickable { dialog = "downloadcap" }.testTag("settings_download_limit"),
+                )
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_podcast_auto_download)) },
+                    supportingContent = { Text(stringResource(R.string.settings_podcast_auto_download_desc)) },
+                    trailingContent = {
+                        Switch(
+                            settings.downloads.autoDownloadPodcasts,
+                            { viewModel.setDownloads(settings.downloads.copy(autoDownloadPodcasts = it)) },
+                            Modifier.testTag("settings_podcast_auto"),
+                        )
+                    },
+                    modifier = Modifier.clickable {
+                        viewModel.setDownloads(settings.downloads.copy(autoDownloadPodcasts = !settings.downloads.autoDownloadPodcasts))
+                    },
+                )
+            }
+            item {
                 var parallel by androidx.compose.runtime.remember(settings.downloads.maxParallel) {
                     androidx.compose.runtime.mutableFloatStateOf(settings.downloads.maxParallel.toFloat())
                 }
@@ -581,6 +611,17 @@ fun SettingsRoute(
             label = { stringResource(com.spotineil.core.ui.songFormatName(it)) },
             hint = { stringResource(com.spotineil.core.ui.songFormatHint(it)) },
             onSelect = { viewModel.setDownloads(settings.downloads.copy(format = it)); dialog = null },
+            onDismiss = { dialog = null },
+        )
+        "downloadcap" -> ChoiceDialog(
+            title = stringResource(R.string.settings_download_limit),
+            options = listOf(0, 2, 5, 10, 20),
+            selected = settings.downloads.storageCapGb,
+            label = {
+                if (it == 0) stringResource(R.string.settings_download_cap_off)
+                else stringResource(R.string.settings_download_cap_gb, it)
+            },
+            onSelect = { viewModel.setDownloads(settings.downloads.copy(storageCapGb = it)); dialog = null },
             onDismiss = { dialog = null },
         )
         "videoquality" -> ChoiceDialog(

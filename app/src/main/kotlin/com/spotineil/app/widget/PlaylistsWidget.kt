@@ -133,6 +133,14 @@ private fun PlaylistsContent(context: Context, initial: List<PlaylistEntry>) {
 /** Shuffles Liked Songs or a playlist. */
 class ShufflePlaylistAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        if (com.spotineil.core.common.BanGate.banned.value) {
+            context.openAppWhileBanned()
+            return
+        }
+        if (com.spotineil.core.player.local.PartyGate.locked.value) {
+            context.openAppForPartyLock()
+            return
+        }
         val id = parameters[PlaylistKey] ?: return
         val ep = context.entryPoint()
         val songs = if (id == LIKED) ep.liked().liked.first() else ep.userPlaylists().songs(id).first()

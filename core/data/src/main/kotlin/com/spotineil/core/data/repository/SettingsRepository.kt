@@ -93,6 +93,8 @@ class DataStoreSettingsRepository @Inject constructor(
                 ask = p[DL_ASK] ?: defaults.downloads.ask,
                 maxParallel = (p[DL_PARALLEL] ?: defaults.downloads.maxParallel).coerceIn(1, com.spotineil.core.model.DownloadSettings.MAX_PARALLEL),
                 wifiOnly = p[DL_WIFI_ONLY] ?: defaults.downloads.wifiOnly,
+                storageCapGb = p[DL_STORAGE_CAP] ?: defaults.downloads.storageCapGb,
+                autoDownloadPodcasts = p[DL_AUTO_PODCASTS] ?: defaults.downloads.autoDownloadPodcasts,
                 video = com.spotineil.core.model.VideoDownloadSettings(
                     quality = p[DL_VIDEO_QUALITY]?.takeIf { it in com.spotineil.core.model.VideoDownloadSettings.QUALITIES }
                         ?: defaults.downloads.video.quality,
@@ -146,6 +148,8 @@ class DataStoreSettingsRepository @Inject constructor(
             downloads.folderUri?.let { uri -> it[DL_FOLDER_URI] = uri } ?: it.remove(DL_FOLDER_URI)
             downloads.folderName?.let { name -> it[DL_FOLDER_NAME] = name } ?: it.remove(DL_FOLDER_NAME)
             it[DL_WIFI_ONLY] = downloads.wifiOnly
+            it[DL_STORAGE_CAP] = downloads.storageCapGb
+            it[DL_AUTO_PODCASTS] = downloads.autoDownloadPodcasts
             val video = downloads.video
             it[DL_VIDEO_QUALITY] = video.quality
             it[DL_VIDEO_FORMAT] = video.format.name
@@ -204,5 +208,7 @@ class DataStoreSettingsRepository @Inject constructor(
         val DL_VIDEO_FOLDER_NAME = stringPreferencesKey("download_video_folder_name")
         val DL_PARALLEL = androidx.datastore.preferences.core.intPreferencesKey("download_parallel")
         val DL_WIFI_ONLY = booleanPreferencesKey("download_wifi_only")
+        val DL_STORAGE_CAP = androidx.datastore.preferences.core.intPreferencesKey("download_storage_cap_gb")
+        val DL_AUTO_PODCASTS = booleanPreferencesKey("download_auto_podcasts")
     }
 }

@@ -158,7 +158,23 @@ class FreePlayer @Inject constructor(
         val id = mediaId.removePrefix(YOUTUBE_MEDIA_PREFIX)
         val list = _youTubeQueue.value
         val i = list.indexOfFirst { it.id == id }
-        if (i < 0 || i == _youTubeIndex.value) return
+        if (i < 0) {
+            // Started outside this queue (voice search, a shared link): adopt the player's own
+            // queue so the queue screen stays in step with what is actually playing.
+            scope.launch {
+                val snap = runCatching { player.queue() }.getOrNull() ?: return@launch
+                val adopted = (listOfNotNull(snap.current) + snap.upcoming)
+                    .mapNotNull { item -> item.media?.takeIf { it.isYouTube }?.toYouTubeVideo() }
+                val at = adopted.indexOfFirst { it.id == id }
+                if (at >= 0) {
+                    _youTubeQueue.value = adopted
+                    _youTubeIndex.value = at
+                    saveYouTubePosition(0)
+                }
+            }
+            return
+        }
+        if (i == _youTubeIndex.value) return
         _youTubeIndex.value = i
         scope.launch { recents.record(RecentItem.Song(list[i].toPlayable())) }
         saveYouTubePosition(0)

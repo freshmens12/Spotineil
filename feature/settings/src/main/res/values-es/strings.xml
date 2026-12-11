@@ -108,7 +108,7 @@
     <string name="settings_use_system_colors">Usar colores del sistema</string>
     <string name="settings_use_system_colors_desc">Combinar con los colores del fondo de pantalla (Android 12+)</string>
     <string name="settings_cover_visualizer">Visualizador en la portada</string>
-    <string name="settings_cover_visualizer_desc">Barras y ondas de luz que reaccionan al audio sobre la portada mientras suena una canción</string>
+    <string name="settings_cover_visualizer_desc">Barras, ondas, luces y puntos que reaccionan al audio sobre la portada mientras suena una canción</string>
     <string name="settings_diagnostics">Diagnóstico</string>
     <string name="settings_diagnostics_report">Compartir informe</string>
     <string name="settings_diagnostics_report_desc">Datos de la app, el último fallo y todos los hilos, como texto</string>
@@ -126,6 +126,12 @@
     <string name="settings_storage_delete">Eliminar</string>
     <string name="settings_download_wifi_only">Descargar solo con Wi-Fi</string>
     <string name="settings_download_wifi_only_desc">Pausar las descargas con datos móviles</string>
+    <string name="settings_download_limit">Límite de almacenamiento de descargas</string>
+    <string name="settings_download_limit_desc">Las canciones y episodios guardados por encima de este límite se eliminan, empezando por los menos reproducidos recientemente. Los videos no se tocan.</string>
+    <string name="settings_download_cap_off">Sin límite</string>
+    <string name="settings_download_cap_gb">%1$d GB</string>
+    <string name="settings_podcast_auto_download">Descargar episodios nuevos de pódcasts</string>
+    <string name="settings_podcast_auto_download_desc">Los episodios nuevos de los programas seguidos se guardan solos. La regla de solo Wi-Fi sigue aplicando.</string>
     <string name="settings_storage_delete_all">Eliminar todos los archivos descargados</string>
     <string name="settings_storage_delete_title">¿Eliminar de este teléfono?</string>
     <string name="settings_storage_delete_one">%1$s se eliminará de este teléfono. Esto no se puede deshacer.</string>

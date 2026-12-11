@@ -47,6 +47,9 @@ class PanelSignIn @Inject constructor(
 
     suspend fun signIn(context: Context): SignInResult {
         if (!panel.isConfigured) return SignInResult.NotAvailable
+        // Banned (device or account): sign-in must not even start. The lock screen that the
+        // persisted ban state drives is what the person sees.
+        if (panel.isBanned()) return SignInResult.Failed
         // Switching accounts: save what is on the phone to the account it still belongs to.
         runCatching { panel.saveAccountNow() }
 

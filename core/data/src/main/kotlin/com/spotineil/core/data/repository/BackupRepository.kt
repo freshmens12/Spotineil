@@ -46,6 +46,8 @@ data class SpotineilBackup(
     val plays: List<PlayRow> = emptyList(),
     /** Equalizer curves the listener saved. */
     val eqPresets: List<SavedEqPreset> = emptyList(),
+    /** The playing queue and where it got to, so playback follows the listener to another phone. */
+    val queue: PersistedQueue? = null,
 ) {
     @Serializable data class Row(val key: String, val json: String = "", val time: Long)
     @Serializable data class PlaylistRow(val id: String, val name: String, val createdAt: Long, val updatedAt: Long, val source: String? = null)
@@ -72,6 +74,7 @@ class BackupRepository @Inject constructor(
     private val playlists: UserPlaylistDao,
     private val playLog: com.spotineil.core.data.db.PlayLogDao,
     private val settings: SettingsRepository,
+    private val queueStore: QueuePersistenceRepository,
 ) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = false; encodeDefaults = true }
 
@@ -96,6 +99,7 @@ class BackupRepository @Inject constructor(
             playlistItems = playlists.allItems().map { SpotineilBackup.PlaylistItemRow(it.playlistId, it.mediaId, it.position, it.json, it.addedAt) },
             plays = playLog.all().map { SpotineilBackup.PlayRow(it.mediaId, it.artist, it.json, it.playedAt, it.listenedMs) },
             eqPresets = settings.eqPresets.first(),
+            queue = runCatching { queueStore.load() }.getOrNull(),
             settings = mapOf(
                 "theme" to s.themeMode.name,
                 "accent" to s.accent.name,
@@ -131,6 +135,7 @@ class BackupRepository @Inject constructor(
         playlists.clearAllItems()
         playlists.clearPlaylists()
         playLog.clear()
+        queueStore.clear()
     }
 
     /**
@@ -138,8 +143,9 @@ class BackupRepository @Inject constructor(
      * the account's library; without it the backup is added to what is already here.
      */
     suspend fun restoreJson(text: String, clearFirst: Boolean = false): RestoreSummary = withContext(Dispatchers.IO) {
-        if (clearFirst) clearLibrary()
+        // Read first: a broken backup must fail before anything on the phone is deleted.
         val b = json.decodeFromString(SpotineilBackup.serializer(), text)
+        if (clearFirst) clearLibrary()
         b.liked.forEach { liked.upsert(LikedMediaEntity(it.key, it.json, it.time)) }
         b.history.forEach { recents.upsert(RecentItemEntity(it.key, it.json, it.time)) }
         b.stations.forEach { stations.upsert(FavoriteStationEntity(it.key, it.json, it.time)) }
@@ -154,6 +160,28 @@ class BackupRepository @Inject constructor(
         b.settings["language"]?.let { v -> AppLanguage.entries.firstOrNull { it.name == v } }?.let { settings.setLanguage(it) }
         b.settings["dataSaver"]?.toBooleanStrictOrNull()?.let { settings.setDataSaver(it) }
         b.settings["transition"]?.let { v -> TransitionMode.entries.firstOrNull { it.name == v } }?.let { settings.setTransition(it) }
+        // The queue the backup carries becomes this phone's saved queue: the normal startup
+        // restore then brings it back paused, at the same place (songs still start from 0 when
+        // tapped; only a restored queue resumes its position, as it already did on one phone).
+        // On-device files (content://, file://) only exist on the phone that saved them, so
+        // they are dropped here; if the current song is dropped, the position goes with it.
+        b.queue?.let { saved ->
+            val items = listOfNotNull(saved.queue.current) + saved.queue.upcoming
+            val playable = items.filter { item ->
+                val uri = item.media?.uri ?: item.uri
+                !uri.startsWith("content://") && !uri.startsWith("file://")
+            }
+            if (playable.isEmpty()) {
+                queueStore.clear()
+            } else {
+                val keptCurrent = playable.first()
+                queueStore.save(
+                    saved.source,
+                    saved.queue.copy(current = keptCurrent, upcoming = playable.drop(1)),
+                    if (keptCurrent == saved.queue.current) saved.positionMs else 0L,
+                )
+            }
+        }
         // Curves already on this phone keep their place; the backup's are added.
         if (b.eqPresets.isNotEmpty()) settings.setEqPresets(settings.eqPresets.first() + b.eqPresets)
         // Listens already on this phone (same song at the same moment) are not added twice.

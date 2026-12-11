@@ -10,8 +10,11 @@
 ## 1. What Spotineil is
 
 A **free Android music app with no account, no subscription and no ads**. You open it and music
-plays. Everything a user saves (library, playlists, history, listening stats) stays on the phone;
-there is no Spotineil server and no analytics.
+plays. Everything a user saves (library, playlists, history, listening stats) stays on the phone,
+unless the person signs in with Google (optional): then the library is also saved to that account
+through the owner's panel (`spotineil.vercel.app`). Every phone also registers with the panel and
+sends a heartbeat (playing or not, position) for the minutes/hours count, **never the song** — the
+heartbeat's track fields are sent empty on purpose (`PanelSync.sendHeartbeat`); keep it that way.
 
 | | |
 |---|---|
@@ -19,7 +22,7 @@ there is no Spotineil server and no analytics.
 | GitHub | [`freshmens12/Spotineil`](https://github.com/freshmens12/Spotineil) — public, GPL-3.0 |
 | Default branch | `main` |
 | Owner / sole contributor | `freshmens12 <204819485+freshmens12@users.noreply.github.com>` |
-| Current version | **1.23.0** (versionCode 29) |
+| Current version | **1.24.0** (versionCode 30) |
 | Package | `com.spotineil.app` (debug: `com.spotineil.app.debug`) |
 | Languages | English, Spanish (`es`), Filipino/Tagalog (`fil`) |
 
@@ -125,14 +128,14 @@ named arguments.
 ### Release build (~13 min)
 
 ```bash
-./gradlew :app:assembleRelease -PappVersionName=1.22.0 -PappVersionCode=28
+./gradlew :app:assembleRelease -PappVersionName=1.24.0 -PappVersionCode=30
 ./gradlew --stop
 ```
 
 `-PappVersionName` / `-PappVersionCode` override the defaults in `app/build.gradle.kts`; they are
 also how you build a deliberately *older* debug APK to make the in-app Update dialog appear.
 
-**Under PowerShell, quote each one** — `"-PappVersionName=1.22.0"` — or PowerShell splits the
+**Under PowerShell, quote each one** — `"-PappVersionName=1.24.0"` — or PowerShell splits the
 argument at the `=` and Gradle fails with `Task '.21.3' not found`.
 
 ### Verify the signature before publishing
@@ -258,24 +261,41 @@ as MKV (no conversion) or MP4/MOV/AVI (converted on device); whole albums and pl
 numbered folders with a playlist file; any folder you pick; several at once with notification
 progress; survive lost connections and leaving the app; free-space check; Wi-Fi-only option;
 **Downloads storage** screen showing size per folder and per file, with real deletion behind a
-confirmation; lyrics as .lrc/.txt.
+confirmation; lyrics as .lrc/.txt. **Download storage limit** (Settings → Downloads, off by
+default): past the chosen GB, the least recently played saved songs/episodes are deleted first
+(videos are never tidied; the downloader enforces it after each finished download and whenever
+the limit changes). **Automatic podcast downloads** (same screen, off by default): new episodes
+of followed shows from the last week save by themselves, fetched straight from the feed address
+into the show's downloads folder (`DownloadTask.url`), following the Wi-Fi-only setting.
 
 **Player** — **9 cover styles** (`CoverStyle` in `core/model/.../Settings.kt`): Still, Living,
 Vinyl, Disc, Beat, Tilt, Ripples, Cassette, Neon — long-press the cover to change; Apple Music
-animated artwork; an audio-reactive cover visualizer (**Off, Bars, Waves, Lights, All**), picked
+animated artwork; an audio-reactive cover visualizer (**Off, Bars, Waves, Lights, Dots, All**), picked
 from the same long-press sheet, which has a **Cover style | Cover visualizer | All** switcher and a
 live preview on every choice, or from Settings (one "Cover visualizer" row, no switch); swipe to
 skip; mini player; queue
 (reorder, remove, save as playlist); car mode; **party mode** (car mode's big controls, skipping,
-pausing and leaving it behind an optional 4-digit passcode — the locked controls show a small lock);
+pausing and leaving it behind an optional 4-digit passcode — the locked controls show a small lock;
+while locked, the media notification, lock screen, Bluetooth, Android Auto and widget buttons are
+gated too, via the shared `PartyGate` flag the session player enforces — widget buttons just open
+the app where the lock prompt is);
 sleep timer with fade; output picker; notification,
-lock screen, Bluetooth and Android Auto controls. **Songs always start from 0** (`startPoint()` in
+lock screen, Bluetooth and Android Auto controls; **unplugging headphones fades out and pauses**
+(the service handles becoming-noisy itself, so it pauses even while party mode is locked).
+**YouTube links open here**: tapping or sharing a YouTube/YouTube Music link (watch, playlist,
+shorts, live, channel) plays it audio-only instead of in the browser (`YouTubeLinks.parse` in
+`app/.../YouTubeLink.kt`; playlist links start at the linked video, and a list that cannot be read — YouTube "Mix" `RD…` lists, private ones — falls back to the linked video). The manifest only claims
+`/watch`, `/playlist`, `/shorts/`, `/live/`, `/embed/`, `/channel/` on the YouTube hosts plus every `youtu.be` link,
+so other YouTube pages (@handles, search) stay with the browser. **App-icon shortcuts**
+(long-press the icon): Liked Songs, Downloads, Wrapped and Shuffle Liked Songs, through the same
+`WidgetLink` hand-off the widgets use (`app/src/main/res/xml/shortcuts.xml`). **Songs always start from 0** (`startPoint()` in
 `FreeUi.kt`); only podcast episodes resume. After the app is closed and reopened, the last queue
 comes back paused (`QueuePersistenceRepository`, restored in `DefaultPlaybackController`, which must
 set `localActive = true` or play/next/previous do nothing).
 
 **Lyrics and karaoke** — synced line-by-line lyrics (LRCLIB); the sung line under the song name, in
-the notification and on the lock screen; translated lyrics; karaoke with on-device vocal removal;
+the notification and on the lock screen; translated lyrics; tap a synced line to jump there
+(long-press shares it); karaoke with on-device vocal removal;
 share a line as a picture.
 
 **Sound** — crossfade or AutoMix, gapless within an album, 5-band equalizer with presets, own
@@ -293,11 +313,17 @@ podcasts, saved stations, on-device music files (deletable from the app), backup
 built on the phone from the library and play log. **Keep downloaded** on Liked Songs and own playlists:
 `AutoDownloader` saves songs added later, following the global Wi-Fi-only setting. On screens
 600 dp and wider (`IsTwoPane()` in `core/ui/.../AdaptiveLayout.kt`) smart playlists open in a second
-pane. **Scrobbling was removed** in 1.22.0 — do not bring it back without the owner asking.
+pane, and so do Liked Songs, History, Wrapped and the listening map in the free library (plus
+Liked Songs and Local files in the logged-in library) — screens that need route arguments
+(podcasts, own playlists, collections) and Downloads/Local files in the free library still open
+full screen. The Songs tab of Local files is **paged** (`LocalTracksPagingSource` in
+`LocalMediaRepository`; LIMIT/OFFSET are passed as `ContentResolver.QUERY_ARG_LIMIT`/`QUERY_ARG_OFFSET`, never
+inside the sort order — Android 11+ MediaStore rejects that and the list comes back empty); grouping and the Downloads page still load their lists whole.
+**Scrobbling was removed** in 1.22.0 — do not bring it back without the owner asking.
 
-**Widgets** — eight: Your playlists, Player (2×2), Now playing (4×1), Now playing with progress
+**Widgets** — nine: Your playlists, Player (2×2), Now playing (4×1), Now playing with progress
 (4×2, cover + elapsed/total + progress bar), Quick picks (Liked Songs, then recently played),
-Mini player (2×1), Quick actions (4×1), Recently played (4×2).
+Mini player (2×1), Quick actions (4×1), Recently played (4×2), Lyrics (4×2, the line being sung).
 
 **Look** — themes System/Light/Dark/AMOLED black/Soft glass, 8 accent colours, optional wallpaper
 colours (Android 12+), three languages or Automatic.
@@ -320,14 +346,41 @@ of it through any app. Logcat is not included: Android does not let an app read 
 into the library; the songs themselves play from YouTube Music, so Premium is not needed.
 
 **Google account (optional)** — Settings → Account → Google account signs in through the panel in
-the browser and comes back to the app by itself. Music, playlists and history work with no sign in.
+the browser and comes back to the app by itself. `MainActivity` is **`singleTask`** for this: with
+`singleTop` the return link opened a second copy of the app on top of the browser tab, and the screen
+the person started from did not show the account until they navigated away and back. Music, playlists and history work with no sign in.
 When signed in, the phone's library, history and other activity are saved to that Google account
 and come back on another phone with the same email. Settings shows the email with a dropdown button
 beside it holding **Switch account** and **Sign out**. Switch account runs sign in again: the
 current account's library is saved first, then every account on the phone is offered, and cancelling
 leaves the current account signed in.
 Sign out keeps the library on the phone; signing in with a different account replaces it with that
-account's library. The panel shows minutes and hours played, never what a person is playing.
+account's library. The playing queue and its position ride along in the same backup
+(`SpotineilBackup.queue`), so signing in on another phone brings the queue back through the normal
+startup restore — paused, at the same place, as it already did on one phone. The panel shows minutes and hours played, never what a person is playing.
+**Account backup reads fail loudly**: `PanelClient.accountBackup` throws on a failed request and
+returns null only for 404 / an empty answer (`AccountBackupTest`), so a dropped connection can never
+be mistaken for "no backup" (that used to clear the phone and upload the empty library). `restoreJson`
+parses the backup before `clearFirst` clears anything.
+**Access Suspended (server bans)** — every panel answer may carry `banned` (device-id or Google
+email keyed; fields are absent when not banned). `PanelClient` folds each successful answer into
+one `banInfo` flow; `PanelRepository` persists it (shown instantly on cold start, even offline),
+mirrors it into `BanGate` (`core:common`), and stops playback/downloads/sign-in/account sync while
+banned — a later not-banned check (unban/expiry) clears it. The lock screen (`BannedScreen`, its
+own root in `SpotineilApp`, Back swallowed, no dismiss) shows generic copy only — the admin reason
+is never parsed into UI. The `device_id` is now a SHA-256 of `Settings.Secure.ANDROID_ID` (stable
+across reinstalls/clear-data; fell back to a stored UUID only where ANDROID_ID is unusable, and
+changed value once for existing installs). Register/heartbeat/notifications keep running while
+banned — they are how an unban is noticed; everything else gates on the ban.
+Home's bell holds **panel messages** for this phone (by device id, signed in or not): the list
+scrolls, a **red dot** (Material error, same colour as the bell count) marks unread — tapping a
+message opens it and clears its dot, and **Mark all as read** clears the rest. Messages and their
+read state live **in memory only** in `PanelRepository` (no Room table, nothing in the account
+backup; the app posts no tray notifications for them). The panel marks a message seen as it
+returns it, so each is delivered once; if the panel later unsends/deletes one already collected,
+the next poll's `revoked` array (sent exactly once, so it is applied in that same
+`refreshMessages()` update — delivery id first, `notification_id` fallback, unknown ids are
+no-ops) removes it. Unsend before collection needs no app code: the panel simply never returns it.
 
 ---
 
@@ -349,10 +402,17 @@ account's library. The panel shows minutes and hours played, never what a person
 | Playlist export / import (JSON, M3U) | `core/data/.../repository/PlaylistTransferRepository.kt`, `core/model/.../PortablePlaylist.kt` |
 | Saved / shared equalizer curves | `core/model/.../Settings.kt` (`SavedEqPreset`, `EqPresetFile`) |
 | Party mode + passcode | `feature/player/.../PartyMode.kt`, `LyricsExtras.kt` (`CarModeScreen`) |
+| Party lock outside the app (session gate) | `core/player/.../local/PartyGate.kt`, `LockScreenLyrics.kt` (`LyricsSessionPlayer` transport overrides), widget actions in `app/.../widget/WidgetCommon.kt` |
+| Opened/shared YouTube links | `app/.../YouTubeLink.kt` (parser), `MainActivity.handleSharedIntent`, `MainViewModel.openYouTubeLink`, catalog `videoById` in `core/data/.../innertube/InnerTubeCatalogRepository.kt` |
+| App-icon shortcuts (dynamic, per build package) | `SpotineilApplication.registerShortcuts`, `WidgetLink` destinations in `app/.../widget/WidgetCommon.kt` |
+| Automatic podcast downloads + download cap | `core/player/.../download/PodcastAutoDownloader.kt`, cap enforcement in `core/player/.../youtube/YouTubeDownloader.kt` (`enforceStorageCap`) |
+| Voice search (Auto/Assistant + car mic) | `LocalPlaybackService` LibraryCallback `onSearch` (browse search) and `withUris` ("play X" arrives as one item carrying only `requestMetadata.searchQuery`), `CarModeScreen` mic in `feature/player/.../LyricsExtras.kt` |
+| Lyrics widget | `app/.../widget/LyricsWidget.kt`, refresh loop in `WidgetUpdater.kt` |
 | Widgets (Glance) | `app/src/main/kotlin/com/spotineil/app/widget/` |
 | Settings UI / VM | `feature/settings/.../SettingsScreen.kt`, `SettingsViewModel.kt` |
 | Google account row (sign in, switch account, sign out) | `feature/settings/.../PanelAccountRow.kt` |
 | Panel client, account sync, sign in | `core/data/.../panel/{PanelClient,PanelRepository,PanelSignIn}.kt` |
+| Access Suspended lock (server bans) | `core/common/.../BanGate.kt`, ban state in `PanelRepository`, stop-on-ban in `app/.../PanelSync.kt`, `app/.../ui/BannedScreen.kt` |
 | App-link return from Google | `app/src/main/AndroidManifest.xml`, panel `public/.well-known/assetlinks.json` |
 | Downloads storage screen | `feature/settings/.../DownloadsStorageScreen.kt` |
 | Settings model | `core/model/.../Settings.kt` |
@@ -382,7 +442,8 @@ account's library. The panel shows minutes and hours played, never what a person
 
 | Version | Date | Highlights |
 |---|---|---|
-| **1.23.0** | 2026-12-11 | Optional Google account: sign in from Settings or Welcome, library/history sync to the account, other-account sign-in replaces the phone library, dropdown beside the account with Switch account / Sign out, panel messages with unread bell on Home; no Room schema change |
+| **1.24.0** | 2026-12-11 | YouTube links open in the app, headphone-unplug fade, tap-to-seek lyrics, app-icon shortcuts, automatic podcast downloads, download storage limit, lyrics widget, car-mode and Assistant voice, queue in the account backup, party lock outside the app, Access Suspended screen; fixed: Google sign-in not showing until leaving the page (`singleTask`), account switch wiping the library on a failed read, restore clearing before reading, empty paged Local files on Android 11+; heartbeat no longer sends the song |
+| 1.23.0 | 2026-12-11 | Optional Google account: sign in from Settings or Welcome, library/history sync to the account, other-account sign-in replaces the phone library, dropdown beside the account with Switch account / Sign out, panel messages with unread bell on Home; no Room schema change |
 | **1.22.0** | 2026-12-09 | Smart playlists, Keep downloaded, podcast progress and per-show speed, listening map, EQ curve and playlist export/import, two new widgets, party mode with passcode, offline screen, queue restored after reopening, hidden Diagnostics, tablet two-pane for smart playlists; songs always start from the beginning, crash logs opt-in; scrobbling removed |
 | 1.21.3 | 2026-12-05 | Wrapped as an eight-card story, Downloads storage with real deletion, Wi-Fi-only downloads, cover visualizer, wallpaper colours; fixed the play button spinner that never stopped, the doubled cover transition, deletions that freed nothing, downloads that never resumed on Wi-Fi, Settings stutter, the seek-bar time while dragging, car mode's false "Pause" |
 | 1.21.1 | 2026-12-02 | Download next to the heart, redesigned Update / What's new, Cassette and Neon covers, full-screen rotation fix |
@@ -496,16 +557,24 @@ Honest list. Do not claim any of these work.
   item by item through the list above, and **1.22.0 was never installed over 1.21.3**: the Room
   migration 5→6 (adds only `auto_download_rules`, `podcast_episode_states`, `podcast_show_speeds`)
   was checked by reading the exported schemas, not on a device.
-- Party mode locks only Spotineil's own screen; the notification, lock screen, Bluetooth and Home
-  widget controls can still skip and pause.
-- The two-pane tablet layout covers smart playlists only; other Library items open full screen.
+- Party mode's lock is now also enforced outside the app screen (session player gate +
+  widget checks), but that path is compiled only — notification/lock-screen/Bluetooth/Auto/widget
+  behaviour while locked has not been tried on a phone. The sleep timer's pause is refused while
+  locked, by the same gate.
+- The two-pane tablet layout covers smart playlists, Liked Songs, History, Wrapped and the
+  listening map (free library) plus Liked/Local files (logged-in library); podcasts, own
+  playlists, collections, Downloads and Local files in the free library still open full screen.
+  Local files: only the Songs tab is paged — Albums/Artists grouping and the Downloads page
+  still load their lists whole. The dynamic app-icon shortcuts are registered on every app
+  start, so they appear after the first open (a static shortcuts.xml used to lose its package
+  and open the app chooser instead).
 - The offline screen and the party-mode lock on pause — compiled and linted only, never opened on a
   phone with the connection off.
 - Detekt runs in CI with a small rule set (only `potential-bugs`, minus three rules Compose code
   trips on). Turning on the other rule sets means paying down the findings first; see
   `config/detekt/detekt.yml`.
-- Local files from the phone (`LocalMediaRepository`) come back as one `List`, not Paging 3; the
-  library, Liked Songs, playlist tracks and search are paged.
+- Local files: the Songs tab is paged, but Albums/Artists grouping and the Downloads page still
+  load the whole list; the library, Liked Songs, playlist tracks and search are paged.
 - The baseline profile is hand-written (class entries only), not recorded from a device with the
   macrobenchmark `baselineprofile` plugin, and it only ships in **release** builds. No before/after
   launch measurement has been taken, so no speed-up is claimed.
@@ -518,7 +587,22 @@ Honest list. Do not claim any of these work.
 - **Google account sign in** — the browser round trip, the automatic return to the app and the
   library replaced when a different account signs in are built and compile, but the owner has not
   confirmed them on a phone. Sign out, Switch account (in the dropdown beside the account) and the
-  Settings rows were compiled only; the dropdown layout has not been seen on a phone yet.
+  Settings rows were compiled only; the dropdown layout has not been seen on a phone yet. Panel
+  message revokes (unsend/delete after collection) and the unread dots / Mark all as read are
+  unit-tested for the merge and parser (`PanelNotificationsTest`) and compile, but not yet tried
+  against the live panel on a phone. The Dots visualizer is compiled only.
+- **Opened YouTube links, app-icon shortcuts, the party-lock session gate and the headphone
+  fade** are compiled and unit-tested where pure (link parser), but not yet tried on a phone:
+  link opening (cold/warm, playlist start index, share-sheet), all four shortcuts in both
+  release and debug packages, locked controls from the notification/Bluetooth/Auto/widgets, and
+  the unplug fade during playback and mid-crossfade are unverified on a device. The same goes for
+  the download storage cap, automatic podcast downloads, queue sync through the account backup,
+  the lyrics widget, voice search (Auto/Assistant and the car mic), the paged Songs tab and the
+  widened two-pane layouts — all compiled (and unit-tested where pure), none tried on a phone,
+  a tablet, or against the live panel yet. The **Access Suspended** ban lock is the same: ban
+  parsing and the ANDROID_ID device id are unit-tested (`BanInfoTest`), but the six panel
+  acceptance tests (guest device ban, support appeal prefill, email ban on a new phone, unban,
+  temporary expiry, not-banned regression) have not been run against the live panel yet.
 - PiP on a real phone — untested (the emulator drops the window).
 - Spotify pages — the Spotify side is effectively unused.
 - GitHub's contributor cache may still show a second contributor from old unreachable commits

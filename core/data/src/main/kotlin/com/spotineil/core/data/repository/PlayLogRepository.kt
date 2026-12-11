@@ -106,6 +106,10 @@ class PlayLogRepository @Inject constructor(
     suspend fun forgotten(quietDays: Int, limit: Int): List<SongStat> =
         dao.forgotten(System.currentTimeMillis() - quietDays * DAY_MS, minPlays = 2, limit = limit).mapNotNull { it.toStat() }
 
+    /** When each song was last played (at least 30 s), by media id. For download tidying. */
+    suspend fun lastPlayedAt(): Map<String, Long> =
+        dao.playsSince(0L).groupBy({ it.mediaId }, { it.playedAt }).mapValues { (_, times) -> times.max() }
+
     private fun PlayCountRow.toStat(): SongStat? = decode(json)?.let { SongStat(it, plays, listenedMs) }
 
     private fun decode(s: String): PlayableMedia? = runCatching { json.decodeFromString(PlayableMedia.serializer(), s) }.getOrNull()

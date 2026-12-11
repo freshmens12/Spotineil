@@ -48,7 +48,9 @@ import com.spotineil.core.model.PlayableMedia
 import com.spotineil.core.model.RecentItem
 import com.spotineil.core.model.toPlayable
 import com.spotineil.core.model.toYouTubeVideo
+import com.spotineil.core.common.BanGate
 import com.spotineil.core.player.PlaybackController
+import com.spotineil.core.player.local.PartyGate
 import com.spotineil.feature.discover.free.FreePlayer
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -79,6 +81,7 @@ interface WidgetEntryPoint {
     fun recents(): RecentsRepository
     fun liked(): com.spotineil.core.data.repository.LikedMediaRepository
     fun userPlaylists(): com.spotineil.core.data.repository.UserPlaylistRepository
+    fun lyrics(): com.spotineil.core.data.repository.LyricsRepository
 }
 
 internal fun Context.entryPoint(): WidgetEntryPoint =
@@ -95,6 +98,11 @@ object WidgetLink {
     const val LIBRARY = "library"
     const val LIKED = "liked"
     const val HISTORY = "history"
+    const val DOWNLOADS = "downloads"
+    const val WRAPPED = "wrapped"
+
+    /** Play Liked Songs shuffled (app shortcut); an empty Liked Songs opens that screen instead. */
+    const val SHUFFLE_LIKED = "shuffle_liked"
     const val PLAYER = "player"
 
     /** Open the full-screen player of the mini player (for songs that are not on the YouTube screen). */
@@ -247,24 +255,71 @@ internal fun PlayButton(context: Context, now: NowPlaying, size: Dp = 44.dp) {
 
 // ---- Button actions (they run in the app's process, which keeps playing in the background) ----
 
+/**
+ * While party mode is locked, widget buttons must not drive the music: open the app instead,
+ * where the lock button asks for the passcode. (The session player refuses the commands too;
+ * this keeps a widget song tap from replacing the queue and then going nowhere.)
+ */
+/** While banned, widget buttons only open the app (which shows the lock screen). */
+internal fun Context.openAppWhileBanned() {
+    startActivity(
+        Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        },
+    )
+}
+
+internal fun Context.openAppForPartyLock() {
+    startActivity(
+        Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(WidgetLink.EXTRA_OPEN, WidgetLink.PLAYER)
+            data = Uri.parse("spotineil://widget/${WidgetLink.PLAYER}")
+        },
+    )
+}
+
 class TogglePlayAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) =
-        context.controller().togglePlayPause()
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        when {
+            BanGate.banned.value -> context.openAppWhileBanned()
+            PartyGate.locked.value -> context.openAppForPartyLock()
+            else -> context.controller().togglePlayPause()
+        }
+    }
 }
 
 class NextAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) =
-        context.controller().next()
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        when {
+            BanGate.banned.value -> context.openAppWhileBanned()
+            PartyGate.locked.value -> context.openAppForPartyLock()
+            else -> context.controller().next()
+        }
+    }
 }
 
 class PreviousAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) =
-        context.controller().previous()
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        when {
+            BanGate.banned.value -> context.openAppWhileBanned()
+            PartyGate.locked.value -> context.openAppForPartyLock()
+            else -> context.controller().previous()
+        }
+    }
 }
 
 /** A row of the "Recently played" widget: plays that song and the ones after it. */
 class PlayRecentAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        if (BanGate.banned.value) {
+            context.openAppWhileBanned()
+            return
+        }
+        if (PartyGate.locked.value) {
+            context.openAppForPartyLock()
+            return
+        }
         val index = parameters[RecentIndex] ?: return
         context.entryPoint().freePlayer().playMixed(context.recentSongs(RECENT_LIMIT), index)
     }
@@ -276,6 +331,14 @@ internal const val RECENT_LIMIT = 8
 /** A tile of the "Quick picks" widget: plays that song and the ones after it. */
 class PlayQuickPickAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        if (BanGate.banned.value) {
+            context.openAppWhileBanned()
+            return
+        }
+        if (PartyGate.locked.value) {
+            context.openAppForPartyLock()
+            return
+        }
         val id = parameters[QuickId] ?: return
         // Find the tapped song by id: the list may have moved since the widget was drawn (a song
         // liked or played in the meantime), and by position the tap would play its neighbour.

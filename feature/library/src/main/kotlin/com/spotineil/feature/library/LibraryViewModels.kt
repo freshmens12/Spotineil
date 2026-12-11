@@ -22,6 +22,7 @@ import com.spotineil.core.player.PlayRequest
 import com.spotineil.core.player.PlaybackController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -196,10 +197,40 @@ class LocalFilesViewModel @Inject constructor(
 
     /** True on the Downloads page: only songs Spotineil saved. */
     var downloadsOnly = false
+        set(value) {
+            if (field != value) {
+                field = value
+                _pagedVersion.value++
+            }
+        }
+
+    /**
+     * The Songs list, paged: MediaStore is asked for one window at a time instead of every
+     * file on the phone. Restarts when permission arrives, the page kind changes, or [reload]
+     * runs (after a delete). Albums/Artists grouping still needs every track, so that loads
+     * separately on demand (see [groups]) rather than up front.
+     */
+    private val _pagedVersion = MutableStateFlow(0)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val pagedTracks: Flow<PagingData<LocalTrack>> = _pagedVersion.flatMapLatest {
+        if (downloadsOnly) localMedia.tracksPaging(downloadsOnly = true, folder = pickedFolder())
+        else localMedia.tracksPaging(downloadsOnly = false, folder = null)
+    }
+
+    private val _groups = MutableStateFlow<List<LocalTrack>?>(null)
+
+    /** Every local track, loaded only when the Albums/Artists tabs first ask for it. */
+    val groups: StateFlow<List<LocalTrack>?> = _groups.asStateFlow()
+
+    fun ensureGroups() {
+        if (_groups.value != null) return
+        viewModelScope.launch { _groups.value = runCatching { localMedia.tracks() }.getOrDefault(emptyList()) }
+    }
 
     private suspend fun load(): LocalFilesUiState =
         if (downloadsOnly) LocalFilesUiState.Loaded(localMedia.downloads(pickedFolder()), savedVideos.list())
-        else LocalFilesUiState.Loaded(localMedia.tracks())
+        else LocalFilesUiState.Loaded(emptyList()) // Songs come from pagedTracks; groups load on demand.
 
     /** The folder picked in Settings → Downloads → Save to, as the music library knows it ("Music/Mine/"). */
     private suspend fun pickedFolder(): String? =
@@ -209,11 +240,18 @@ class LocalFilesViewModel @Inject constructor(
     fun onPermissionResult(granted: Boolean) {
         if (!granted) { _state.value = LocalFilesUiState.NeedsPermission; return }
         _state.value = LocalFilesUiState.Loading
+        _pagedVersion.value++
         viewModelScope.launch { _state.value = load() }
     }
 
     /** Reads the files again (after one was deleted). */
     fun reload() {
+        _pagedVersion.value++
+        // Refresh the groups if they were already loaded, instead of wiping them: the Albums/
+        // Artists tabs only ask again when the tab changes, so a wiped cache would spin forever.
+        if (_groups.value != null) {
+            viewModelScope.launch { _groups.value = runCatching { localMedia.tracks() }.getOrDefault(emptyList()) }
+        }
         viewModelScope.launch { _state.value = load() }
     }
 

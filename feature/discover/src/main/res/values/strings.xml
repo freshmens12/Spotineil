@@ -66,7 +66,8 @@
     <string name="free_browse_all">Browse all</string>
     <string name="free_no_results">No results for \"%1$s\"</string>
     <string name="free_library_title">Your Library</string>
-    <string name="free_library_empty">Follow podcasts, save stations and like songs — they\'ll show up here.</string>
+    <string name="free_library_empty">Follow podcasts, save stations and like songs - they\'ll show up here.</string>
+    <string name="free_library_pick_something">Pick something on the left</string>
     <string name="free_type_podcast">Podcast • %1$s</string>
     <string name="free_type_station">Station • %1$s</string>
     <string name="free_type_album">Album • %1$s</string>
@@ -238,4 +239,5 @@ Wrapped</string>
     <string name="playlist_import_failed">That file is not a playlist</string>
     <string name="free_notifications">Notifications</string>
     <string name="free_notifications_empty">No messages yet.</string>
+    <string name="free_notifications_mark_all_read">Mark all as read</string>
 </resources>

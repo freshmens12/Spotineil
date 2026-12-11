@@ -54,6 +54,8 @@ interface InnerTubeCatalogRepository {
     /** Today's top songs for the device's country. */
     suspend fun charts(): Result<List<YouTubeVideo>>
     suspend fun resolveStream(videoId: String): Result<ResolvedYouTubeStream>
+    /** One video by id (for a shared/opened link), with its title and channel when known. */
+    suspend fun videoById(videoId: String): Result<YouTubeVideo?> = Result.success(null)
     /** A song's official music video, or null when it has none (or none that is surely this song's). */
     suspend fun musicVideo(title: String, artist: String, durationMs: Long): Result<MusicVideo?> = Result.success(null)
     /** A video's picture (with every size it comes in) and sound, to watch or save. */
@@ -308,6 +310,29 @@ class DefaultInnerTubeCatalogRepository @Inject constructor(
                             sabrFlow(streams, bootstrap, positionMs)
                         }
                     } ?: { _: Long -> null },
+                )
+            }
+        }
+    }
+
+    override suspend fun videoById(videoId: String): Result<YouTubeVideo?> = runCatching {
+        retry(times = 1) {
+            withTimeout(20_000) {
+                val hints = ContentHints(wantVideo = false)
+                    .withStreamCapabilities(allowHls = true, allowSabr = true, allowBoundedRange = true)
+                val stream = extractor.extract(
+                    videoId = videoId,
+                    hints = hints,
+                    audioQuality = AudioQuality.HIGH,
+                ) ?: throw IllegalStateException("No playable stream returned")
+                val md = stream.mediaMetadata
+                YouTubeVideo(
+                    id = stream.videoId,
+                    title = md?.title.orEmpty(),
+                    channel = md?.author.orEmpty(),
+                    thumbnailUrl = md?.thumbnails?.lastOrNull()?.url
+                        ?: "https://i.ytimg.com/vi/${stream.videoId}/hqdefault.jpg",
+                    durationMs = md?.durationSeconds?.times(1000) ?: 0L,
                 )
             }
         }

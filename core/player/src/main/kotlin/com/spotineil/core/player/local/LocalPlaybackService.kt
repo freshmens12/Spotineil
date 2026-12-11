@@ -2,6 +2,7 @@ package com.spotineil.core.player.local
 
 import com.spotineil.core.player.R
 import com.spotineil.core.model.RecentItem
+import com.spotineil.core.model.toPlayable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Job
 import androidx.media3.session.SessionError
@@ -10,7 +11,16 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.CommandButton
 import android.os.Bundle
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -24,6 +34,7 @@ import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
+import com.spotineil.core.data.innertube.InnerTubeCatalogRepository
 import com.spotineil.core.data.repository.LocalMediaRepository
 import com.spotineil.core.data.repository.SettingsRepository
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -33,6 +44,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -84,6 +96,7 @@ class LocalPlaybackService : MediaLibraryService() {
     @Inject lateinit var youTubeStreamFactory: YouTubeStreamDataSourceFactory
     @Inject lateinit var lyricsRepository: com.spotineil.core.data.repository.LyricsRepository
     @Inject lateinit var podcastPlayback: com.spotineil.core.data.repository.PodcastPlaybackRepository
+    @Inject lateinit var catalog: InnerTubeCatalogRepository
 
     private var session: MediaLibrarySession? = null
     private var transitions: TransitionController? = null
@@ -91,6 +104,50 @@ class LocalPlaybackService : MediaLibraryService() {
     private var lockScreenLyrics: LockScreenLyrics? = null
     private var songPlayer: Player? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /**
+     * Headphones unplugged (or Bluetooth audio gone): fade the main player out and pause it,
+     * instead of ExoPlayer's hard stop. Deliberately acts on the player itself, so it still
+     * pauses while party mode is locked — unplugging must never blast the speaker. Listened
+     * for two ways (the becoming-noisy broadcast and audio-device removals) because either
+     * alone proved unreliable on some phones; [fadeJob] keeps them from double-fading.
+     */
+    private var fadeJob: Job? = null
+
+    private fun onAudioOutputGone() {
+        if (fadeJob?.isActive == true) return
+        val player = songPlayer ?: session?.player ?: return
+        if (!player.playWhenReady) return
+        fadeJob = scope.launch {
+            repeat(10) { step ->
+                player.volume = 1f - (step + 1) / 10f
+                delay(60)
+            }
+            player.pause()
+            player.volume = 1f
+        }
+    }
+
+    private val becomingNoisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) onAudioOutputGone()
+        }
+    }
+
+    private val audioDeviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) {
+            val headsetGone = removedDevices.any {
+                it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                    it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                    it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                    it.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                    it.type == AudioDeviceInfo.TYPE_USB_HEADSET ||
+                    it.type == AudioDeviceInfo.TYPE_USB_ACCESSORY ||
+                    it.type == AudioDeviceInfo.TYPE_USB_DEVICE
+            }
+            if (headsetGone) onAudioOutputGone()
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -103,7 +160,8 @@ class LocalPlaybackService : MediaLibraryService() {
                     .build(),
                 /* handleAudioFocus = */ true,
             )
-            .setHandleAudioBecomingNoisy(true)
+            // Handled by becomingNoisyReceiver below, so unplugging fades out instead of stopping hard.
+            .setHandleAudioBecomingNoisy(false)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
         player.addListener(SkipUnplayableListener(player))
@@ -122,6 +180,9 @@ class LocalPlaybackService : MediaLibraryService() {
                     AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
                     /* handleAudioFocus = */ false,
                 )
+                // Backstop only: the fade below handles the main player; this stops the
+                // crossfade player at once if the headphones come out mid-crossfade.
+                .setHandleAudioBecomingNoisy(true)
                 .build()
         }.also { controller ->
             controller.start()
@@ -164,6 +225,14 @@ class LocalPlaybackService : MediaLibraryService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = watchLike(mediaItem)
         })
         watchLike(player.currentMediaItem)
+        ContextCompat.registerReceiver(
+            this,
+            becomingNoisyReceiver,
+            IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+            ContextCompat.RECEIVER_EXPORTED,
+        )
+        getSystemService(AudioManager::class.java)
+            ?.registerAudioDeviceCallback(audioDeviceCallback, Handler(Looper.getMainLooper()))
     }
 
     /**
@@ -195,6 +264,8 @@ class LocalPlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(becomingNoisyReceiver) }
+        runCatching { getSystemService(AudioManager::class.java)?.unregisterAudioDeviceCallback(audioDeviceCallback) }
         songPlayer?.let { com.spotineil.core.player.video.SongClock.detach(it) }
         songPlayer = null
         lockScreenLyrics?.release()
@@ -279,6 +350,46 @@ class LocalPlaybackService : MediaLibraryService() {
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
 
+        // ---- Voice search ("play <song> on Spotineil" from Android Auto / the Assistant) ----
+
+        private var searchQuery: String? = null
+        private var searchItems: List<MediaItem> = emptyList()
+
+        private suspend fun runSearch(query: String) {
+            val q = query.trim()
+            searchQuery = q
+            searchItems = if (q.isEmpty()) {
+                emptyList()
+            } else {
+                catalog.searchSongs(q).getOrNull().orEmpty().map { it.toPlayable().toMediaItem() }
+            }
+        }
+
+        override fun onSearch(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            params: MediaLibraryService.LibraryParams?,
+        ): ListenableFuture<LibraryResult<Void>> = async {
+            runSearch(query)
+            LibraryResult.ofVoid(params)
+        }
+
+        override fun onGetSearchResult(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            page: Int,
+            pageSize: Int,
+            params: MediaLibraryService.LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = async {
+            // Some assistants skip onSearch and ask for results straight away.
+            if (query.trim() != searchQuery) runSearch(query)
+            val from = if (pageSize > 0) (page * pageSize).coerceAtMost(searchItems.size) else 0
+            val to = if (pageSize > 0) minOf(from + pageSize, searchItems.size) else searchItems.size
+            LibraryResult.ofItemList(ImmutableList.copyOf(searchItems.subList(from, to)), params)
+        }
+
         override fun onGetLibraryRoot(
             session: MediaLibrarySession,
             browser: MediaSession.ControllerInfo,
@@ -346,14 +457,22 @@ class LocalPlaybackService : MediaLibraryService() {
         }
     }
 
-    private suspend fun withUris(mediaItems: List<MediaItem>): MutableList<MediaItem> =
-        mediaItems.mapNotNull { item ->
+    private suspend fun withUris(mediaItems: List<MediaItem>): MutableList<MediaItem> {
+        // "Play <song> on Spotineil" from the Assistant or Android Auto arrives as one item that
+        // only carries the spoken words: play the best song matches for them.
+        val voice = mediaItems.singleOrNull()?.takeIf { it.mediaId.isBlank() }?.requestMetadata?.searchQuery
+        if (!voice.isNullOrBlank()) {
+            return catalog.searchSongs(voice.trim()).getOrNull().orEmpty()
+                .map { it.toPlayable().toMediaItem() }.toMutableList()
+        }
+        return mediaItems.mapNotNull { item ->
             when {
                 item.localConfiguration != null -> item
                 item.requestMetadata.mediaUri != null -> item.buildUpon().setUri(item.requestMetadata.mediaUri).build()
                 else -> resolve(item.mediaId)
             }
         }.toMutableList()
+    }
 
     private suspend fun resolve(mediaId: String): MediaItem? {
         val id = mediaId.removePrefix(LOCAL_ID_PREFIX).toLongOrNull() ?: return null

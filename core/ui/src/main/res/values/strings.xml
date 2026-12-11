@@ -39,6 +39,7 @@
     <string name="ui_visualizer_bars">Bars</string>
     <string name="ui_visualizer_waves">Waves</string>
     <string name="ui_visualizer_lights">Lights</string>
+    <string name="ui_visualizer_dots">Dots</string>
     <string name="ui_visualizer_all">All</string>
     <string name="ui_cover_still">Still</string>
     <string name="ui_cover_still_desc">A plain cover that does not move</string>

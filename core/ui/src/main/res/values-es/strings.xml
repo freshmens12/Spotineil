@@ -39,6 +39,7 @@
     <string name="ui_visualizer_bars">Barras</string>
     <string name="ui_visualizer_waves">Ondas</string>
     <string name="ui_visualizer_lights">Luces</string>
+    <string name="ui_visualizer_dots">Puntos</string>
     <string name="ui_visualizer_all">Todo</string>
     <string name="ui_cover_still">Quieta</string>
     <string name="ui_cover_still_desc">Una portada normal que no se mueve</string>

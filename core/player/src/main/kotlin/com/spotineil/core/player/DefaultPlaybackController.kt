@@ -247,6 +247,18 @@ class DefaultPlaybackController @Inject constructor(
         local.play(items, startIndex, startPositionMs)
     }
 
+    override fun stop() = command {
+        when (route()) {
+            Route.Local -> local.stop()
+            Route.Remote -> remote.pause()
+            Route.Connect -> {
+                connectRepository.pause()
+                connect.refreshSoon()
+            }
+            Route.None -> Unit
+        }
+    }
+
     override fun togglePlayPause() = command {
         val playing = state.value.isPlaying
         when (routeEnsuringRemote()) {

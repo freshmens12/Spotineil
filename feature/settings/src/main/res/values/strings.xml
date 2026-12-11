@@ -12,7 +12,7 @@
     <string name="settings_use_system_colors">Use system colors</string>
     <string name="settings_use_system_colors_desc">Match your phone\'s wallpaper colors (Android 12+)</string>
     <string name="settings_cover_visualizer">Cover visualizer</string>
-    <string name="settings_cover_visualizer_desc">Audio-reactive bars and light waves over the cover while a song plays</string>
+    <string name="settings_cover_visualizer_desc">Audio-reactive bars, waves, lights and dots over the cover while a song plays</string>
     <string name="settings_diagnostics">Diagnostics</string>
     <string name="settings_diagnostics_report">Share report</string>
     <string name="settings_diagnostics_report_desc">App info, the last crash and every thread, as text</string>
@@ -115,6 +115,12 @@
     <string name="settings_download_folder_unavailable">This phone has no folder picker</string>
     <string name="settings_download_wifi_only">Wi-Fi only downloads</string>
     <string name="settings_download_wifi_only_desc">Pause downloads while on mobile data</string>
+    <string name="settings_download_limit">Download storage limit</string>
+    <string name="settings_download_limit_desc">Saved songs and episodes over this are tidied away, least recently played first. Videos are not touched.</string>
+    <string name="settings_download_cap_off">No limit</string>
+    <string name="settings_download_cap_gb">%1$d GB</string>
+    <string name="settings_podcast_auto_download">Download new podcast episodes</string>
+    <string name="settings_podcast_auto_download_desc">New episodes of followed shows save by themselves. The Wi-Fi only rule still applies.</string>
     <string name="settings_lock_screen_lyrics">Lyrics on the lock screen</string>
     <string name="settings_lock_screen_lyrics_desc">While a song plays, the line being sung shows in the notification, on the lock screen and in pop-ups like Dynamic Island, in place of the artist name (which moves next to the song name). Car screens show it too.</string>
     <string name="settings_video_downloads">Video downloads</string>
