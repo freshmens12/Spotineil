@@ -12,6 +12,7 @@ import android.content.Intent
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -45,6 +46,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,7 +60,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.spotineil.core.player.dlna.dlnaCaster
+import kotlinx.coroutines.launch
 import com.spotineil.core.designsystem.component.CoverImage
 import com.spotineil.core.designsystem.component.ErrorState
 import com.spotineil.core.model.QueueItem
@@ -156,9 +162,17 @@ private fun QueueRow(item: QueueItem, dragHandle: (@Composable () -> Unit)?, onR
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DevicesSheet(onDismiss: () -> Unit) {
+fun DevicesSheet(onDismiss: () -> Unit, viewModel: PlayerViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val outputs = rememberAudioOutputs()
+    // TVs and speakers on this network (DLNA): discovered over SSDP while this sheet is open.
+    val caster = remember(context) { context.dlnaCaster() }
+    val dlnaDevices by caster.devices.collectAsState()
+    val casting by caster.casting.collectAsState()
+    val scanning by caster.scanning.collectAsState()
+    val sheetScope = rememberCoroutineScope()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { caster.scan() }
     ModalBottomSheet(containerColor = sheetContainer(), onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(stringResource(R.string.player_connect_device), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp))
@@ -178,6 +192,50 @@ fun DevicesSheet(onDismiss: () -> Unit) {
             DeviceRow(Icons.Rounded.Speaker, stringResource(R.string.player_choose_output), highlight = true) { openOutputSwitcher(context) }
             DeviceRow(Icons.Rounded.Bluetooth, stringResource(R.string.player_pair_device)) { openSettings(context, Settings.ACTION_BLUETOOTH_SETTINGS) }
             DeviceRow(Icons.Rounded.Cast, stringResource(R.string.player_cast)) { openSettings(context, Settings.ACTION_CAST_SETTINGS) }
+            Text(stringResource(R.string.player_dlna_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp))
+            if (dlnaDevices.isEmpty()) {
+                Text(
+                    stringResource(if (scanning) R.string.player_dlna_scanning else R.string.player_dlna_none),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp, 4.dp),
+                )
+            } else {
+                dlnaDevices.forEach { device ->
+                    val isCasting = casting?.udn == device.udn
+                    val color = if (isCasting) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (isCasting) {
+                                    sheetScope.launch { caster.stop() }
+                                } else {
+                                    val media = uiState.track?.media
+                                    val uriText = media?.uri
+                                    if (media == null || uriText == null || !uriText.startsWith("content://")) {
+                                        android.widget.Toast.makeText(context, R.string.player_dlna_not_local, android.widget.Toast.LENGTH_LONG).show()
+                                    } else {
+                                        sheetScope.launch {
+                                            caster.cast(device, Uri.parse(uriText), media.title, uiState.track?.durationMs ?: media.durationMs)
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Tv, null, tint = color)
+                        Spacer(Modifier.width(16.dp))
+                        Column {
+                            Text(device.name, color = color)
+                            if (isCasting) {
+                                Text(stringResource(R.string.player_dlna_playing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

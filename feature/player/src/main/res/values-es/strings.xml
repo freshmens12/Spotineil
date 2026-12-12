@@ -25,6 +25,11 @@
     <string name="player_choose_output">Elegir dónde reproducir</string>
     <string name="player_pair_device">Vincular un dispositivo Bluetooth</string>
     <string name="player_cast">Transmitir a una pantalla o altavoz</string>
+    <string name="player_dlna_title">TVs y altavoces en esta red</string>
+    <string name="player_dlna_scanning">Buscando dispositivos en esta red…</string>
+    <string name="player_dlna_none">No se encontró ningún TV o altavoz en esta red.</string>
+    <string name="player_dlna_not_local">Solo las canciones descargadas o del dispositivo pueden sonar en otro aparato.</string>
+    <string name="player_dlna_playing">Sonando ahora — toca para detener</string>
     <string name="player_sleep_timer">Temporizador</string>
     <string name="player_sleep_minutes">%1$d minutos</string>
     <string name="player_sleep_end_of_track">Al terminar la canción</string>
@@ -55,7 +60,7 @@
     <string name="karaoke_vocals_preparing">Quitando la voz…</string>
     <string name="player_party_mode">Modo fiesta</string>
     <string name="player_voice_search">Búsqueda por voz</string>
-    <string name="player_voice_prompt">Di una canción o un artista</string>
+    <string name="player_voice_prompt">Di una canción, o “pausa”, “siguiente”, “avanza 10 segundos”</string>
     <string name="player_voice_not_found">No se encontró ninguna canción para eso.</string>
     <string name="player_voice_unavailable">La búsqueda por voz no está disponible en este teléfono.</string>
     <string name="player_party_set_code">Pon un código de 4 dígitos para que nadie salte canciones ni pause la música.</string>

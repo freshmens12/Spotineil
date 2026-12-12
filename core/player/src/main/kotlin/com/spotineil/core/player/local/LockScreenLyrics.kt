@@ -200,7 +200,8 @@ internal class LockScreenLyrics(
         val mediaId = item.mediaId
         loadJob = scope.launch {
             val durationMs = extras?.getLong(EXTRA_DURATION_MS)?.takeIf { it > 0 } ?: awaitDuration() ?: return@launch
-            val found = runCatching { repository.lyrics(LyricsQuery(title, artist, album, durationMs)) }.getOrNull()
+            val videoId = mediaId.takeIf { it.startsWith("youtube:") }?.removePrefix("youtube:")
+            val found = runCatching { repository.lyrics(LyricsQuery(title, artist, album, durationMs, videoId)) }.getOrNull()
             ensureActive()
             if (player.currentMediaItem?.mediaId != mediaId) return@launch
             lyrics = found?.takeIf { it.isSynced && !it.isInstrumental && it.lines.isNotEmpty() } ?: return@launch

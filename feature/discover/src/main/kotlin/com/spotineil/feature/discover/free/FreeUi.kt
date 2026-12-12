@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -414,7 +415,10 @@ internal fun ProfileButton(onClick: () -> Unit, initial: String? = null) {
     }
 }
 
-/** Pill-shaped filter chips; the selected one uses the accent color. */
+/**
+ * Pill-shaped filter chips; the selected one uses the accent color. The row only takes the space
+ * it is given ([modifier] with `weight`), so a chip never slides under the icons beside it.
+ */
 @Composable
 internal fun <T> FilterPills(
     options: List<T>,
@@ -422,15 +426,14 @@ internal fun <T> FilterPills(
     label: @Composable (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
-    leading: (@Composable () -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
 ) {
     LazyRow(
-        modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        modifier = modifier.clipToBounds(),
+        contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (leading != null) item(key = "leading") { leading() }
         items(options, key = { it.toString() }) { option ->
             val isSelected = option == selected
             Text(

@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +90,7 @@ class UserPlaylistViewModel @Inject constructor(
     private val transfer: com.spotineil.core.data.repository.PlaylistTransferRepository,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val freePlayer: FreePlayer,
+    private val sharedPlaylists: com.spotineil.core.data.repository.SharedPlaylistRepository,
 ) : ViewModel() {
     val id = savedState.toRoute<UserPlaylistRoute>().id
     val playlist = repository.playlist(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -106,6 +108,39 @@ class UserPlaylistViewModel @Inject constructor(
 
     /** What an export said, for a short message at the bottom. */
     val message: kotlinx.coroutines.flow.SharedFlow<String> = _message.asSharedFlow()
+
+    /** The code when this playlist is shared with friends, or null. */
+    private val _sharedCode = kotlinx.coroutines.flow.MutableStateFlow(sharedPlaylists.codeOf(id))
+    val sharedCode: StateFlow<String?> = _sharedCode
+
+    /** The people in the shared playlist, as the panel last said. */
+    private val _sharedMembers = kotlinx.coroutines.flow.MutableStateFlow(sharedPlaylists.membersOf(id))
+    val sharedMembers: StateFlow<List<String>> = _sharedMembers
+
+    /** Makes this playlist shared and shows its code. */
+    fun share() = viewModelScope.launch {
+        val code = sharedPlaylists.share(id)
+        if (code == null) {
+            _message.tryEmit(context.getString(R.string.playlist_share_failed))
+        } else {
+            _sharedCode.value = code
+            _sharedMembers.value = sharedPlaylists.membersOf(id)
+            _message.tryEmit(context.getString(R.string.playlist_shared_done, code))
+        }
+    }
+
+    /** Brings this phone's list and the shared one back together (called while the screen is open). */
+    suspend fun refreshShared() {
+        if (_sharedCode.value == null) return
+        if (sharedPlaylists.refresh(id)) _sharedMembers.value = sharedPlaylists.membersOf(id)
+    }
+
+    /** Leaves the shared playlist on this phone; the songs stay. */
+    fun stopSharing() {
+        sharedPlaylists.stopSharing(id)
+        _sharedCode.value = null
+        _sharedMembers.value = emptyList()
+    }
 
     fun exportJson(target: android.net.Uri) = export(target, m3u = false)
 
@@ -128,6 +163,16 @@ class UserPlaylistViewModel @Inject constructor(
 fun UserPlaylistScreen(nav: FreeNavigation, viewModel: UserPlaylistViewModel = hiltViewModel()) {
     val playlist by viewModel.playlist.collectAsStateWithLifecycle()
     val songs by viewModel.songs.collectAsStateWithLifecycle()
+    val sharedCode by viewModel.sharedCode.collectAsStateWithLifecycle()
+    val sharedMembers by viewModel.sharedMembers.collectAsStateWithLifecycle()
+    // While the playlist is open, keep it in step with the people who share it.
+    androidx.compose.runtime.LaunchedEffect(sharedCode) {
+        if (sharedCode == null) return@LaunchedEffect
+        while (true) {
+            viewModel.refreshShared()
+            kotlinx.coroutines.delay(4_000)
+        }
+    }
     var menuOpen by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<String?>(null) }
     var songMenu by remember { mutableStateOf<PlayableMedia?>(null) }
@@ -157,6 +202,10 @@ fun UserPlaylistScreen(nav: FreeNavigation, viewModel: UserPlaylistViewModel = h
             Box {
                 IconButton(onClick = { menuOpen = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.playlist_options)) }
                 DropdownMenu(menuOpen, onDismissRequest = { menuOpen = false }, containerColor = menuContainer()) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (sharedCode == null) R.string.playlist_share_title else R.string.playlist_shared_title)) },
+                        onClick = { menuOpen = false; dialog = "share" },
+                    )
                     DropdownMenuItem(text = { Text(stringResource(R.string.playlist_rename)) }, onClick = { menuOpen = false; dialog = "rename" })
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.playlist_export_json)) },
@@ -233,6 +282,13 @@ fun UserPlaylistScreen(nav: FreeNavigation, viewModel: UserPlaylistViewModel = h
         SongActionsSheet(m, onDismiss = { songMenu = null }, onMessage = nav.onMessage, onRemoveFromPlaylist = { viewModel.remove(m) })
     }
     when (dialog) {
+        "share" -> SharedPlaylistDialog(
+            code = sharedCode,
+            members = sharedMembers,
+            onShare = viewModel::share,
+            onStop = { viewModel.stopSharing(); dialog = null },
+            onDismiss = { dialog = null },
+        )
         "rename" -> PlaylistNameDialog(
             title = stringResource(R.string.playlist_rename),
             initial = playlist?.name.orEmpty(),
@@ -252,4 +308,58 @@ fun UserPlaylistScreen(nav: FreeNavigation, viewModel: UserPlaylistViewModel = h
             dismissButton = { TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.playlist_cancel)) } },
         )
     }
+}
+
+/** The share sheet of a playlist: make a code, show it, or stop sharing on this phone. */
+@Composable
+private fun SharedPlaylistDialog(
+    code: String?,
+    members: List<String>,
+    onShare: () -> Unit,
+    onStop: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    androidx.compose.material3.AlertDialog(
+        containerColor = com.spotineil.core.designsystem.theme.dialogContainer(),
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(if (code == null) R.string.playlist_share_title else R.string.playlist_shared_title)) },
+        text = {
+            Column {
+                if (code == null) {
+                    Text(stringResource(R.string.playlist_share_body))
+                } else {
+                    Text(stringResource(R.string.playlist_share_code_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        code,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                    Text(stringResource(R.string.playlist_share_members, members.size), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        confirmButton = {
+            if (code == null) {
+                TextButton(onClick = onShare) { Text(stringResource(R.string.playlist_share_action)) }
+            } else {
+                TextButton(
+                    onClick = {
+                        val clip = android.content.ClipData.newPlainText("Spotineil", code)
+                        (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)
+                            ?.setPrimaryClip(clip)
+                        android.widget.Toast.makeText(context, context.getString(R.string.playlist_share_copied), android.widget.Toast.LENGTH_SHORT).show()
+                    },
+                ) { Text(stringResource(R.string.playlist_share_copy)) }
+            }
+        },
+        dismissButton = {
+            if (code == null) {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.playlist_cancel)) }
+            } else {
+                TextButton(onClick = onStop) { Text(stringResource(R.string.playlist_share_stop), color = MaterialTheme.colorScheme.error) }
+            }
+        },
+    )
 }

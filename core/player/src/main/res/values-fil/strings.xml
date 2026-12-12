@@ -25,4 +25,15 @@
     <string name="yt_saving">Sine-save…</string>
     <plurals name="yt_download_done_files"><item quantity="one">Na-save ang %1$d file sa %2$s</item><item quantity="other">Na-save ang %1$d file sa %2$s</item></plurals>
     <string name="yt_storage_other_folder">Iba pa</string>
+    <string name="voice_playing">Tumutugtog ang “%1$s”</string>
+    <string name="voice_resumed">Tumutugtog</string>
+    <string name="voice_paused">Naka-pause</string>
+    <string name="voice_next">Susunod na kanta</string>
+    <string name="voice_previous">Naunang kanta</string>
+    <string name="voice_forward">Pasulong ng %1$d segundo</string>
+    <string name="voice_back">Paatras ng %1$d segundo</string>
+    <string name="voice_speed">Bilis %1$s×</string>
+    <string name="voice_not_found">Hindi ko mahanap ang kantang iyon</string>
+    <string name="voice_nothing_playing">Walang tumutugtog</string>
+    <string name="voice_not_understood">Hindi ko iyon naintindihan. Subukan ang “play Summer Crush”, “pause”, “next”, “forward 10 seconds” o “2x speed”.</string>
 </resources>

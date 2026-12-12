@@ -8,11 +8,14 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.spotineil.core.model.AccentColor
+import com.spotineil.core.model.AppFont
 import com.spotineil.core.model.AppLanguage
 import com.spotineil.core.model.EqPresetFile
 import com.spotineil.core.model.SavedEqPreset
 import com.spotineil.core.model.sanitized
 import com.spotineil.core.model.LibrarySort
+import com.spotineil.core.model.TextColor
+import com.spotineil.core.model.TextSize
 import com.spotineil.core.model.ThemeMode
 import com.spotineil.core.model.TransitionMode
 import com.spotineil.core.model.UserSettings
@@ -28,6 +31,9 @@ interface SettingsRepository {
     val settings: Flow<UserSettings>
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setAccent(accent: AccentColor)
+    suspend fun setTextSize(size: TextSize)
+    suspend fun setFont(font: AppFont)
+    suspend fun setTextColor(color: TextColor)
     suspend fun setDataSaver(enabled: Boolean)
     suspend fun setLanguage(language: AppLanguage)
     suspend fun setLibrarySort(sort: LibrarySort)
@@ -62,6 +68,9 @@ class DataStoreSettingsRepository @Inject constructor(
         UserSettings(
             themeMode = p[THEME].toEnum(defaults.themeMode),
             accent = p[ACCENT].toEnum(defaults.accent),
+            textSize = p[TEXT_SIZE].toEnum(defaults.textSize),
+            font = p[FONT].toEnum(defaults.font),
+            textColor = p[TEXT_COLOR].toEnum(defaults.textColor),
             dataSaver = p[DATA_SAVER] ?: defaults.dataSaver,
             language = p[LANGUAGE].toEnum(defaults.language),
             librarySort = p[LIB_SORT].toEnum(defaults.librarySort),
@@ -165,6 +174,9 @@ class DataStoreSettingsRepository @Inject constructor(
 
     override suspend fun setThemeMode(mode: ThemeMode) { store.edit { it[THEME] = mode.name } }
     override suspend fun setAccent(accent: AccentColor) { store.edit { it[ACCENT] = accent.name } }
+    override suspend fun setTextSize(size: TextSize) { store.edit { it[TEXT_SIZE] = size.name } }
+    override suspend fun setFont(font: AppFont) { store.edit { it[FONT] = font.name } }
+    override suspend fun setTextColor(color: TextColor) { store.edit { it[TEXT_COLOR] = color.name } }
     override suspend fun setDataSaver(enabled: Boolean) { store.edit { it[DATA_SAVER] = enabled } }
     override suspend fun setLanguage(language: AppLanguage) { store.edit { it[LANGUAGE] = language.name } }
     override suspend fun setLibrarySort(sort: LibrarySort) { store.edit { it[LIB_SORT] = sort.name } }
@@ -176,6 +188,9 @@ class DataStoreSettingsRepository @Inject constructor(
     private companion object {
         val THEME = stringPreferencesKey("theme_mode")
         val ACCENT = stringPreferencesKey("accent")
+        val TEXT_SIZE = stringPreferencesKey("text_size")
+        val FONT = stringPreferencesKey("font")
+        val TEXT_COLOR = stringPreferencesKey("text_color")
         val DATA_SAVER = booleanPreferencesKey("data_saver")
         val LANGUAGE = stringPreferencesKey("language")
         val LIB_SORT = stringPreferencesKey("library_sort")

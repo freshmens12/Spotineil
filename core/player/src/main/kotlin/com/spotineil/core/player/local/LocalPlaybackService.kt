@@ -286,6 +286,7 @@ class LocalPlaybackService : MediaLibraryService() {
     // ---------------- Like button on the notification / lock screen ----------------
 
     private val likeCommand = SessionCommand(ACTION_LIKE, Bundle.EMPTY)
+    private val speedCommand = SessionCommand(ACTION_VOICE_SPEED, Bundle.EMPTY)
     private var likeJob: Job? = null
     private var currentLiked = false
 
@@ -330,7 +331,7 @@ class LocalPlaybackService : MediaLibraryService() {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
             MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(
-                    MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(likeCommand).build(),
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(likeCommand).add(speedCommand).build(),
                 )
                 .build()
 
@@ -340,6 +341,11 @@ class LocalPlaybackService : MediaLibraryService() {
             customCommand: SessionCommand,
             args: Bundle,
         ): ListenableFuture<SessionResult> {
+            // Voice control: "2x speed" / "normal speed".
+            if (customCommand.customAction == ACTION_VOICE_SPEED) {
+                effects?.setUserSpeed(args.getFloat(EXTRA_VOICE_SPEED, 1f))
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
             if (customCommand.customAction != ACTION_LIKE) {
                 return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
             }

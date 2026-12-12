@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
+import com.spotineil.core.player.message
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
@@ -63,16 +64,15 @@ fun PlayerHost(
     androidx.compose.runtime.LaunchedEffect(partyMode, partyLocked) {
         com.spotineil.core.player.local.PartyGate.setLocked(partyMode && partyLocked)
     }
-    // Car/party voice search: the phone's speech recogniser hands back what was said, and the
-    // top song match plays. Nothing is recorded or sent anywhere by Spotineil itself.
+    // Car/party voice control: the phone's speech recogniser hands back what was said, and the
+    // player does it — a song ("play Summer Crush") or a control ("pause", "forward 10 seconds",
+    // "2x speed"). Nothing is recorded or sent anywhere by Spotineil itself.
     val voiceContext = androidx.compose.ui.platform.LocalContext.current
     val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val said = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!said.isNullOrBlank()) {
-            viewModel.playVoiceQuery(said) { found ->
-                if (!found) {
-                    android.widget.Toast.makeText(voiceContext, R.string.player_voice_not_found, android.widget.Toast.LENGTH_LONG).show()
-                }
+            viewModel.runVoiceCommand(said) { done ->
+                android.widget.Toast.makeText(voiceContext, done.message(voiceContext), android.widget.Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -299,7 +299,7 @@ fun PlayerHost(
 
     when (sheet) {
         "queue" -> QueueSheet(viewModel) { sheet = null }
-        "devices" -> DevicesSheet { sheet = null }
+        "devices" -> DevicesSheet(onDismiss = { sheet = null })
         "playlist" -> state.track?.media?.let { media ->
             val context = androidx.compose.ui.platform.LocalContext.current
             com.spotineil.core.ui.AddToPlaylistSheet(

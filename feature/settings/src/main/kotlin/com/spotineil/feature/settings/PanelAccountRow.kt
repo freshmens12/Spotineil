@@ -35,6 +35,8 @@ import com.spotineil.core.data.panel.PanelSignIn
 import com.spotineil.core.data.panel.SignInResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -54,6 +56,23 @@ class PanelAccountViewModel @Inject constructor(
     private val _busy = MutableStateFlow(false)
     val busy = _busy.asStateFlow()
 
+    /**
+     * Watches the saved account for a short while after Google's page opens. The page finishes in
+     * the browser, so the new email can land a moment later; this shows it without the person
+     * touching the screen.
+     */
+    private var watchJob: Job? = null
+
+    private fun watchSavedAccount() {
+        watchJob?.cancel()
+        watchJob = viewModelScope.launch {
+            repeat(60) {
+                delay(1_000)
+                panel.refreshAccount()
+            }
+        }
+    }
+
     fun signIn(context: Context, onMessage: (String) -> Unit) {
         if (_busy.value) return
         viewModelScope.launch {
@@ -62,7 +81,8 @@ class PanelAccountViewModel @Inject constructor(
                 when (val result = google.signIn(context)) {
                     is SignInResult.Done ->
                         onMessage(context.getString(R.string.settings_google_signed_in, result.account.email))
-                    SignInResult.BrowserOpened, SignInResult.Cancelled -> Unit
+                    SignInResult.BrowserOpened -> watchSavedAccount()
+                    SignInResult.Cancelled -> Unit
                     SignInResult.Failed -> onMessage(context.getString(R.string.settings_google_failed))
                     SignInResult.NotAvailable -> onMessage(
                         context.getString(
@@ -84,6 +104,9 @@ class PanelAccountViewModel @Inject constructor(
      */
     fun switchAccount(context: Context, onMessage: (String) -> Unit) = signIn(context, onMessage)
 
+    /** Coming back from Google's page: show the account saved on the phone at once. */
+    fun refreshAccount() = panel.refreshAccount()
+
     /** Saves this phone's library to the account, then forgets the account on this phone. */
     fun signOut(context: Context, onMessage: (String) -> Unit) {
         if (_busy.value) return
@@ -92,6 +115,7 @@ class PanelAccountViewModel @Inject constructor(
             try {
                 runCatching { panel.saveAccountNow() }
                 panel.signOut()
+                watchJob?.cancel()
                 onMessage(context.getString(R.string.settings_google_signed_out))
             } finally {
                 _busy.value = false
@@ -110,6 +134,13 @@ fun PanelAccountRow(onMessage: (String) -> Unit, viewModel: PanelAccountViewMode
     val context = LocalContext.current
     val signedIn = account
     var menuOpen by remember { mutableStateOf(false) }
+
+    // The browser was on top while Google signed in; re-read when the app comes back so the new
+    // email shows here without leaving the screen and returning.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        viewModel.refreshAccount()
+        onPauseOrDispose { }
+    }
 
     // Never leave the menu open over a sign in, switch or sign out already running.
     LaunchedEffect(busy) {

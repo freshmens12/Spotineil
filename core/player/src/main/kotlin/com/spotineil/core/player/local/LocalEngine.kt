@@ -2,9 +2,11 @@ package com.spotineil.core.player.local
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.spotineil.core.common.ApplicationScope
 import com.spotineil.core.model.NowPlayingTrack
@@ -120,6 +122,13 @@ class LocalEngine @Inject constructor(
     suspend fun seekTo(ms: Long) = withContext(Dispatchers.Main) {
         _isLoading.value = true
         controller().seekTo(ms)
+    }
+
+    /** Voice control: the speed of the song now playing, applied by the service's audio effects. */
+    suspend fun setVoiceSpeed(speed: Float) = withContext(Dispatchers.Main) {
+        val args = Bundle().apply { putFloat(EXTRA_VOICE_SPEED, speed.coerceIn(0.25f, 3f)) }
+        runCatching { controller().sendCustomCommand(SessionCommand(ACTION_VOICE_SPEED, Bundle.EMPTY), args) }
+        Unit
     }
     suspend fun toggleShuffle() = withContext(Dispatchers.Main) {
         val c = controller(); c.shuffleModeEnabled = !c.shuffleModeEnabled

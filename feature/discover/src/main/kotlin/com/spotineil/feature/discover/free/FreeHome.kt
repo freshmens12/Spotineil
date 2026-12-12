@@ -1,13 +1,39 @@
 package com.spotineil.feature.discover.free
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.DpOffset
+import kotlinx.coroutines.withTimeoutOrNull
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -21,6 +47,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
@@ -35,6 +62,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -61,6 +89,7 @@ import com.spotineil.core.model.RecentItem
 import com.spotineil.core.model.SpotineilException
 import com.spotineil.core.model.StreamTrack
 import com.spotineil.core.model.toPlayable
+import com.spotineil.core.player.message
 import com.spotineil.feature.discover.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Locale
@@ -119,6 +148,7 @@ class FreeHomeViewModel @Inject constructor(
     liked: LikedMediaRepository,
     panel: com.spotineil.core.data.panel.PanelRepository,
     val freePlayer: FreePlayer,
+    private val voice: com.spotineil.core.player.VoiceCommandRunner,
 ) : ViewModel() {
 
     /** New messages waiting on the panel; shown on the bell next to the chips. */
@@ -214,6 +244,11 @@ class FreeHomeViewModel @Inject constructor(
     fun continueYouTube(session: YouTubeSession) = freePlayer.continueYouTube(session)
 
     /** True when it's a YouTube song (the caller opens YouTube's player). */
+    /** The Home mic: a song to play, or a control ("pause", "next", "forward 10 seconds"). */
+    fun runVoiceCommand(spoken: String, onDone: (com.spotineil.core.player.VoiceResult) -> Unit) {
+        viewModelScope.launch { onDone(voice.run(spoken)) }
+    }
+
     fun playRecent(item: RecentItem.Song): Boolean = freePlayer.playMixed(listOf(item.media), 0)
     fun playYouTube(videos: List<YouTubeVideo>, index: Int) = freePlayer.playYouTube(videos, index)
     fun playStation(station: RadioStation) = freePlayer.playStation(station)
@@ -248,6 +283,8 @@ data class FreeNavigation(
     val onLyrics: () -> Unit = {},
     /** Messages the owner sent from the panel. */
     val onNotifications: () -> Unit = {},
+    /** The full-screen Listen Party room (setup, queue, requests, chat). */
+    val onParty: () -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -298,21 +335,56 @@ fun FreeHomeRoute(nav: FreeNavigation, viewModel: FreeHomeViewModel = hiltViewMo
         }
     }
 
+    val context = LocalContext.current
+    // True from the tap until the speech screen comes back: the mic pulses and says it listens.
+    var listening by remember { mutableStateOf(false) }
+    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        listening = false
+        val said = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!said.isNullOrBlank()) {
+            viewModel.runVoiceCommand(said) { done ->
+                android.widget.Toast.makeText(context, done.message(context), android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    val openVoice: () -> Unit = {
+        listening = true
+        runCatching {
+            voiceLauncher.launch(
+                Intent().apply {
+                    action = RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, context.getString(R.string.free_voice_prompt))
+                },
+            )
+        }.onFailure {
+            listening = false
+            android.widget.Toast.makeText(context, R.string.free_voice_unavailable, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
     PullToRefreshBox(isRefreshing = state.isRefreshing, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomContentPadding.current + 16.dp)) {
             item(key = "chips") {
                 val unread by viewModel.unread.collectAsStateWithLifecycle()
                 val account by viewModel.account.collectAsStateWithLifecycle()
                 Row(Modifier.statusBarsPadding().padding(top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // The profile button and the bell stay put; only the filter pills scroll. The
+                    // microphone is a round button that floats on the screen (see FloatingVoiceButton).
+                    Box(Modifier.padding(start = 16.dp)) {
+                        ProfileButton(nav.onSettings, initial = account?.name ?: account?.email)
+                    }
+                    Spacer(Modifier.width(10.dp))
                     FilterPills(
                         options = HomeFilter.entries,
                         selected = filter,
                         label = { stringResource(it.label) },
                         onSelect = { filter = it },
                         modifier = Modifier.weight(1f),
-                        leading = { ProfileButton(nav.onSettings, initial = account?.name ?: account?.email) },
+                        contentPadding = PaddingValues(start = 0.dp, end = 8.dp),
                     )
-                    NotificationsBell(unread = unread, onClick = nav.onNotifications)
+                    NotificationsBell(unread = unread, onClick = nav.onNotifications, endPadding = 4.dp)
                 }
             }
             item(key = "tiles") { HomeTiles(state, filter, viewModel, nav) }
@@ -366,6 +438,116 @@ fun FreeHomeRoute(nav: FreeNavigation, viewModel: FreeHomeViewModel = hiltViewMo
                 item(key = "albums") { collectionShelf(R.string.free_albums, r.albums) }
                 item(key = "cc") { trackShelf(R.string.free_ccmixter, r.ccMixter) }
             }
+        }
+    }
+        FloatingVoiceButton(onClick = openVoice, listening = listening)
+    }
+}
+
+/**
+ * The Home microphone: a round button that floats over the shelves instead of sitting in the top
+ * row. A tap opens speech; press and hold, then move the finger, to carry it anywhere on the screen.
+ */
+@Composable
+private fun FloatingVoiceButton(onClick: () -> Unit, listening: Boolean = false) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val button = 56.dp
+        val margin = 16.dp
+        val bottomInset = LocalBottomContentPadding.current
+        val maxX = (maxWidth - button).coerceAtLeast(0.dp)
+        val maxY = (maxHeight - button).coerceAtLeast(0.dp)
+        var position by remember(maxX, maxY) {
+            mutableStateOf(
+                DpOffset(
+                    x = (maxX - margin).coerceAtLeast(0.dp),
+                    y = (maxY - bottomInset - margin).coerceAtLeast(0.dp),
+                ),
+            )
+        }
+        if (listening) {
+            // Says what is happening while the phone listens, above the mini player.
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shadowElevation = 4.dp,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset + 76.dp),
+            ) {
+                Text(
+                    stringResource(R.string.free_voice_listening),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
+        }
+        Box(Modifier.offset(x = position.x, y = position.y).size(button)) {
+        if (listening) {
+            // Two rings grow out of the mic and fade, so it looks like it is listening.
+            val ring = MaterialTheme.colorScheme.primary
+            val pulse = rememberInfiniteTransition(label = "listening")
+            val t by pulse.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(1_400, easing = LinearEasing)),
+                label = "ring",
+            )
+            Canvas(Modifier.matchParentSize()) {
+                val base = size.minDimension / 2f
+                repeat(2) { i ->
+                    val p = (t + i * 0.5f) % 1f
+                    drawCircle(color = ring.copy(alpha = (1f - p) * 0.45f), radius = base * (1f + p * 1.1f))
+                }
+            }
+        }
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            shadowElevation = 8.dp,
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(maxX, maxY) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        // 1 = lifted the finger, 2 = swiped away: only a real hold starts a drag.
+                        val early = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                            var state = 0
+                            while (state == 0) {
+                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                                if (change == null || !change.pressed) state = 1
+                                else if (change.positionChange().getDistance() > viewConfiguration.touchSlop) state = 2
+                            }
+                            state
+                        }
+                        when (early) {
+                            null -> {
+                                // Held down: the button follows the finger until it is lifted.
+                                while (true) {
+                                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) break
+                                    val delta = change.positionChange()
+                                    if (delta != Offset.Zero) {
+                                        change.consume()
+                                        val dx = with(density) { delta.x.toDp() }
+                                        val dy = with(density) { delta.y.toDp() }
+                                        position = DpOffset(
+                                            x = (position.x + dx).coerceIn(0.dp, maxX),
+                                            y = (position.y + dy).coerceIn(0.dp, maxY),
+                                        )
+                                    }
+                                }
+                            }
+                            1 -> onClick()
+                        }
+                    }
+                }
+                .testTag("home_voice"),
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Mic, stringResource(R.string.free_voice_search), Modifier.size(26.dp))
+            }
+        }
         }
     }
 }

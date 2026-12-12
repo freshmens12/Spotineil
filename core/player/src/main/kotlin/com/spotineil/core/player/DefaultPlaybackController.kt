@@ -60,6 +60,10 @@ class DefaultPlaybackController @Inject constructor(
 
     /** True after the user starts local playback; false once Spotify content is requested. */
     private val localActive = MutableStateFlow(false)
+
+    /** Completed when the cold-start queue restore below has run (matched or not). */
+    private val restored = kotlinx.coroutines.CompletableDeferred<Unit>()
+
     private var inForeground = false
 
     override val state: StateFlow<PlaybackState> = combine(
@@ -140,15 +144,19 @@ class DefaultPlaybackController @Inject constructor(
         // Put the last queue back on a cold start, ready at the spot it left off — but paused.
         // Opening the app must never start music on its own.
         scope.launch {
-            val saved = queuePersistence.load() ?: return@launch
-            if (saved.source != PlaybackSource.Local) return@launch
-            val current = saved.queue.current?.media ?: return@launch
-            // The saved queue is the song that was playing followed by what came after it.
-            val items = listOf(current) + saved.queue.upcoming.mapNotNull { it.media }
-            local.restore(items, startIndex = 0, startPositionMs = saved.positionMs)
-            // Hand the controls to the on-device player as well. Without this the song showed in
-            // the player but route() stayed None, so play, next and previous did nothing at all.
-            localActive.value = true
+            try {
+                val saved = queuePersistence.load() ?: return@launch
+                if (saved.source != PlaybackSource.Local) return@launch
+                val current = saved.queue.current?.media ?: return@launch
+                // The saved queue is the song that was playing followed by what came after it.
+                val items = listOf(current) + saved.queue.upcoming.mapNotNull { it.media }
+                local.restore(items, startIndex = 0, startPositionMs = saved.positionMs)
+                // Hand the controls to the on-device player as well. Without this the song showed in
+                // the player but route() stayed None, so play, next and previous did nothing at all.
+                localActive.value = true
+            } finally {
+                if (!restored.isCompleted) restored.complete(Unit)
+            }
         }
 
         // Save the queue whenever the song changes or playback pauses, position included.
@@ -217,6 +225,12 @@ class DefaultPlaybackController @Inject constructor(
     }
 
     private suspend fun routeEnsuringRemote(): Route {
+        // A widget tap can be the first thing a cold process does: give the saved-queue
+        // restore a brief chance to land, so the tap controls the restored song instead
+        // of racing the restore and finding no route at all.
+        if (!localActive.value && !local.hasMedia) {
+            runCatching { kotlinx.coroutines.withTimeoutOrNull(3_000) { restored.await() } }
+        }
         if (!(localActive.value && local.hasMedia)) ensureRemote()
         return route()
     }
@@ -289,6 +303,8 @@ class DefaultPlaybackController @Inject constructor(
             Route.Connect -> { connectRepository.previous(); connect.refreshSoon() }
         }
     }
+
+    override fun setVoiceSpeed(speed: Float) = command { local.setVoiceSpeed(speed) }
 
     override fun seekTo(positionMs: Long) = command {
         when (route()) {
@@ -405,6 +421,10 @@ class DefaultPlaybackController @Inject constructor(
                 _sleepTimer.value = SleepTimerState()
             }
         }
+    }
+
+    override suspend fun setVolume(volume: Float) {
+        if (route() == Route.Local) runCatching { local.setVolume(volume) }
     }
 
     /** Lowers the volume to silence over [durationMs] (on-device playback only). */

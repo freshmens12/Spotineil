@@ -8,11 +8,17 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Group
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -23,8 +29,11 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -92,8 +101,13 @@ class FreeLibraryViewModel @Inject constructor(
     private val freePlayer: FreePlayer,
     private val userPlaylists: com.spotineil.core.data.repository.UserPlaylistRepository,
     private val transfer: com.spotineil.core.data.repository.PlaylistTransferRepository,
+    private val sharedPlaylists: com.spotineil.core.data.repository.SharedPlaylistRepository,
+    party: com.spotineil.core.data.panel.PartyRepository,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
+
+    /** The Listen Party room this phone is in, if any (its code shows on the library row). */
+    val partyRoom = party.room
     val state: StateFlow<FreeLibraryUiState> = combine(liked.liked, podcasts.followed, radio.favorites, recents.recent(50)) { l, p, s, r ->
         FreeLibraryUiState(l.size, p, s, r.filterIsInstance<RecentItem.Collection>().map { it.collection })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FreeLibraryUiState())
@@ -109,6 +123,12 @@ class FreeLibraryViewModel @Inject constructor(
 
     /** How an import went, for a short message at the bottom. */
     val message: kotlinx.coroutines.flow.SharedFlow<String> = _message.asSharedFlow()
+
+    /** Joins a shared playlist by its code and opens the copy on this phone. */
+    fun joinShared(code: String, opened: (String) -> Unit) = viewModelScope.launch {
+        val id = sharedPlaylists.join(code)
+        if (id == null) _message.tryEmit(context.getString(R.string.playlist_join_failed)) else opened(id)
+    }
 
     /** Reads a playlist file (.json or .m3u) into a new playlist and opens it. */
     fun importPlaylist(uri: android.net.Uri, opened: (String) -> Unit) = viewModelScope.launch {
@@ -135,6 +155,11 @@ fun FreeLibraryRoute(nav: FreeNavigation, viewModel: FreeLibraryViewModel = hilt
             onConfirm = { name -> naming = false; viewModel.createPlaylist(name) { nav.onUserPlaylist(it) } },
         )
     }
+    var joining by rememberSaveable { mutableStateOf(false) }
+    if (joining) {
+        JoinSharedDialog(onDismiss = { joining = false }, onJoin = { code -> viewModel.joinShared(code) { nav.onUserPlaylist(it) } })
+    }
+    val partyRoom by viewModel.partyRoom.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf(LibraryFilter.All) }
     val show = { f: LibraryFilter -> filter == LibraryFilter.All || filter == f }
     val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -184,6 +209,17 @@ fun FreeLibraryRoute(nav: FreeNavigation, viewModel: FreeLibraryViewModel = hilt
                     }
                 }
             }
+            item(key = "listenParty") {
+                LibraryRow(
+                    stringResource(R.string.free_listen_party),
+                    if (partyRoom != null) stringResource(R.string.party_row_room, partyRoom!!.code) else stringResource(R.string.free_listen_party_desc),
+                    nav.onParty,
+                ) { m ->
+                    Box(m.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Groups, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                    }
+                }
+            }
             item(key = "spotify") {
                 LibraryRow(stringResource(R.string.spotify_title), stringResource(R.string.spotify_row_desc), nav.onSpotify) { m ->
                     Box(m.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
@@ -225,6 +261,13 @@ fun FreeLibraryRoute(nav: FreeNavigation, viewModel: FreeLibraryViewModel = hilt
                 ) { m ->
                     Box(m.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.PlaylistAdd, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(28.dp))
+                    }
+                }
+            }
+            item(key = "joinShared") {
+                LibraryRow(stringResource(R.string.playlist_join), stringResource(R.string.playlist_join_desc), { joining = true }) { m ->
+                    Box(m.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Group, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                     }
                 }
             }
@@ -284,3 +327,34 @@ fun FreeLibraryRoute(nav: FreeNavigation, viewModel: FreeLibraryViewModel = hilt
         content()
     }
 }
+
+/** Asks for the short code of a shared playlist. */
+@Composable
+private fun JoinSharedDialog(onDismiss: () -> Unit, onJoin: (String) -> Unit) {
+    var code by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        containerColor = com.spotineil.core.designsystem.theme.dialogContainer(),
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.playlist_join)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.playlist_join_body), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { code = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(8) },
+                    label = { Text(stringResource(R.string.playlist_join_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onJoin(code); onDismiss() }, enabled = code.length >= 4) {
+                Text(stringResource(R.string.playlist_join_action))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.playlist_cancel)) } },
+    )
+}
+
+/** Listen Party moved to its own screen (see free/party/PartyScreen.kt). */

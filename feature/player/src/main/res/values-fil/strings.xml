@@ -25,6 +25,11 @@
     <string name="player_choose_output">Piliin kung saan magpapatugtog</string>
     <string name="player_pair_device">Mag-pair ng Bluetooth device</string>
     <string name="player_cast">I-cast sa screen o speaker</string>
+    <string name="player_dlna_title">Mga TV at speaker sa network na ito</string>
+    <string name="player_dlna_scanning">Naghahanap ng mga device sa network na ito…</string>
+    <string name="player_dlna_none">Walang nakitang TV o speaker sa network na ito.</string>
+    <string name="player_dlna_not_local">Mga na-download o nasa device lang na kanta ang puwedeng tumugtog sa ibang device.</string>
+    <string name="player_dlna_playing">Tumutugtog ngayon — i-tap para ihinto</string>
     <string name="player_sleep_timer">Sleep timer</string>
     <string name="player_sleep_minutes">%1$d minuto</string>
     <string name="player_sleep_end_of_track">Dulo ng track</string>
@@ -55,7 +60,7 @@
     <string name="karaoke_vocals_preparing">Inaalis ang boses…</string>
     <string name="player_party_mode">Party mode</string>
     <string name="player_voice_search">Voice search</string>
-    <string name="player_voice_prompt">Sabihin ang kanta o artist</string>
+    <string name="player_voice_prompt">Sabihin ang kanta, o “pause”, “next”, “forward 10 seconds”</string>
     <string name="player_voice_not_found">Walang nakitang kanta para doon.</string>
     <string name="player_voice_unavailable">Hindi available ang voice search sa teleponong ito.</string>
     <string name="player_party_set_code">Maglagay ng 4-digit na passcode para walang makalipat ng kanta o makapag-pause ng musika.</string>

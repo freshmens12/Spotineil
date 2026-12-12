@@ -25,4 +25,16 @@
     <string name="yt_saving">Saving…</string>
     <plurals name="yt_download_done_files"><item quantity="one">Saved %1$d file to %2$s</item><item quantity="other">Saved %1$d files to %2$s</item></plurals>
     <string name="yt_storage_other_folder">Other</string>
+    <!-- Voice control: the car mic, the Home mic and the player. -->
+    <string name="voice_playing">Playing “%1$s”</string>
+    <string name="voice_resumed">Playing</string>
+    <string name="voice_paused">Paused</string>
+    <string name="voice_next">Next song</string>
+    <string name="voice_previous">Previous song</string>
+    <string name="voice_forward">Forward %1$d seconds</string>
+    <string name="voice_back">Back %1$d seconds</string>
+    <string name="voice_speed">Speed %1$s×</string>
+    <string name="voice_not_found">I couldn’t find that song</string>
+    <string name="voice_nothing_playing">Nothing is playing</string>
+    <string name="voice_not_understood">I didn’t understand that. Try “play Summer Crush”, “pause”, “next”, “forward 10 seconds” or “2x speed”.</string>
 </resources>

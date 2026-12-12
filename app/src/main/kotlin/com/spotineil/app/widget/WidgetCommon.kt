@@ -28,14 +28,17 @@ import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.action.clickable
+import androidx.glance.action.actionParametersOf
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import coil.imageLoader
@@ -43,11 +46,14 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.spotineil.app.MainActivity
 import com.spotineil.app.R
+import com.spotineil.core.data.repository.LyricsQuery
 import com.spotineil.core.data.repository.RecentsRepository
+import com.spotineil.core.model.Lyrics
 import com.spotineil.core.model.PlayableMedia
 import com.spotineil.core.model.RecentItem
 import com.spotineil.core.model.toPlayable
 import com.spotineil.core.model.toYouTubeVideo
+import com.spotineil.core.model.youtubeVideoId
 import com.spotineil.core.common.BanGate
 import com.spotineil.core.player.PlaybackController
 import com.spotineil.core.player.local.PartyGate
@@ -134,6 +140,8 @@ internal class NowPlaying(
     val art: Bitmap?,
     val positionMs: Long = 0,
     val durationMs: Long = 0,
+    /** The synced lyric line being sung right now, when the song has synced lyrics. */
+    val lyricLine: String? = null,
 ) {
     val hasTrack get() = title != null
 
@@ -156,7 +164,28 @@ internal fun rememberNowPlaying(context: Context, artPx: Int): NowPlaying {
     val track = state.track
     val duration = track?.durationMs ?: 0L
     val position = if (duration > 0) state.estimatedPosition(System.currentTimeMillis()) else 0L
-    return NowPlaying(track?.name, track?.artists, state.isPlaying, art, position, duration)
+    val lyrics by produceState<Lyrics?>(
+        null,
+        track?.uri,
+        track?.media?.mediaId,
+        track?.lyricsDurationMs,
+    ) {
+        val t = track
+        value = if (t == null || t.media?.isLive == true || t.media?.isEpisode == true) {
+            null
+        } else {
+            runCatching {
+                context.entryPoint().lyrics().lyrics(
+                    LyricsQuery(t.name, t.artists, t.media?.album, t.lyricsDurationMs, t.media?.youtubeVideoId),
+                )
+            }.getOrNull()
+        }
+    }
+    val lyricLine = lyrics?.takeIf { it.isSynced }?.let { fetched ->
+        val index = fetched.indexAt(position)
+        fetched.lines.getOrNull(index)?.text?.takeIf { it.isNotBlank() && it != "♪" }
+    }
+    return NowPlaying(track?.name, track?.artists, state.isPlaying, art, position, duration, lyricLine)
 }
 
 /** Loads the cover of the current song into the cache, so the widget's first picture already has it. */
@@ -226,14 +255,30 @@ internal fun Cover(art: Bitmap?, size: Dp, modifier: GlanceModifier = GlanceModi
     )
 }
 
-/** A plain icon button (previous / next). */
+/** A plain icon button (previous / next). The whole [size] is the touch target. */
 @Composable
 internal fun IconAction(icon: Int, description: String, action: Action, size: Dp = 40.dp) {
     Image(
         provider = ImageProvider(icon),
         contentDescription = description,
-        modifier = GlanceModifier.size(size).padding(8.dp).clickable(action),
+        modifier = GlanceModifier.size(size).clickable(action).padding(8.dp),
     )
+}
+
+/** Zones of the scrubber widget's tap-to-seek bar (true dragging isn't reported to widgets). */
+internal const val SEEK_SEGMENTS = 10
+
+/** A round −10s / +10s button: seek backwards or forwards by a fixed step, in place. */
+@Composable
+internal fun SeekButton(label: String, deltaMs: Long, size: Dp = 36.dp) {
+    Box(
+        modifier = GlanceModifier.size(size)
+            .background(ImageProvider(R.drawable.bg_widget_circle_dark))
+            .clickable(actionRunCallback<SeekByAction>(actionParametersOf(SeekDeltaMs to deltaMs))),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = TextStyle(color = Fg, fontSize = 11.sp, fontWeight = FontWeight.Bold))
+    }
 }
 
 /** The big green play / pause button. With nothing playing it opens the app and continues the last session. */
@@ -279,12 +324,73 @@ internal fun Context.openAppForPartyLock() {
     )
 }
 
+/** Redraws every transport widget after a tap, so the icon flips even in a cold process. */
+internal suspend fun Context.updateTransportWidgets() {
+    runCatching { NowPlayingWidget().updateAll(this) }
+    runCatching { PlayerWidget().updateAll(this) }
+    runCatching { MiniWidget().updateAll(this) }
+    runCatching { ScrubberWidget().updateAll(this) }
+    runCatching { LyricsWidget().updateAll(this) }
+}
+
+/** True when a transport tap may drive the music; banned/locked taps open the app instead. */
+internal suspend fun Context.transportAllowed(): Boolean = when {
+    BanGate.banned.value -> {
+        openAppWhileBanned()
+        false
+    }
+    PartyGate.locked.value -> {
+        openAppForPartyLock()
+        false
+    }
+    else -> true
+}
+
+/** A tap on one zone of the scrubber bar: jump to that fraction of the song. */
+class SeekToSegmentAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        if (!context.transportAllowed()) return
+        val segment = parameters[SeekSegment] ?: return
+        val controller = context.controller()
+        val duration = controller.state.value.track?.durationMs ?: 0L
+        if (duration <= 0) return
+        val fraction = (segment.coerceIn(0, SEEK_SEGMENTS - 1) + 0.5f) / SEEK_SEGMENTS
+        controller.seekTo((duration * fraction).toLong())
+        context.updateTransportWidgets()
+    }
+}
+
+/** A −10s / +10s button: nudge the position by a fixed step. */
+class SeekByAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        if (!context.transportAllowed()) return
+        val delta = parameters[SeekDeltaMs] ?: return
+        val controller = context.controller()
+        val state = controller.state.value
+        val duration = state.track?.durationMs ?: 0L
+        val position = state.estimatedPosition(System.currentTimeMillis())
+        val target = if (duration > 0) {
+            (position + delta).coerceIn(0, duration)
+        } else {
+            (position + delta).coerceAtLeast(0)
+        }
+        controller.seekTo(target)
+        context.updateTransportWidgets()
+    }
+}
+
+internal val SeekSegment = ActionParameters.Key<Int>("seek_segment")
+internal val SeekDeltaMs = ActionParameters.Key<Long>("seek_delta_ms")
+
 class TogglePlayAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         when {
             BanGate.banned.value -> context.openAppWhileBanned()
             PartyGate.locked.value -> context.openAppForPartyLock()
-            else -> context.controller().togglePlayPause()
+            else -> {
+                context.controller().togglePlayPause()
+                context.updateTransportWidgets()
+            }
         }
     }
 }
@@ -294,7 +400,10 @@ class NextAction : ActionCallback {
         when {
             BanGate.banned.value -> context.openAppWhileBanned()
             PartyGate.locked.value -> context.openAppForPartyLock()
-            else -> context.controller().next()
+            else -> {
+                context.controller().next()
+                context.updateTransportWidgets()
+            }
         }
     }
 }
@@ -304,7 +413,10 @@ class PreviousAction : ActionCallback {
         when {
             BanGate.banned.value -> context.openAppWhileBanned()
             PartyGate.locked.value -> context.openAppForPartyLock()
-            else -> context.controller().previous()
+            else -> {
+                context.controller().previous()
+                context.updateTransportWidgets()
+            }
         }
     }
 }
@@ -322,6 +434,7 @@ class PlayRecentAction : ActionCallback {
         }
         val index = parameters[RecentIndex] ?: return
         context.entryPoint().freePlayer().playMixed(context.recentSongs(RECENT_LIMIT), index)
+        context.updateTransportWidgets()
     }
 }
 
@@ -345,6 +458,7 @@ class PlayQuickPickAction : ActionCallback {
         val picks = context.quickPicks(QUICK_LIMIT)
         val index = picks.indexOfFirst { it.mediaId == id }
         if (index >= 0) context.entryPoint().freePlayer().playMixed(picks, index)
+        context.updateTransportWidgets()
     }
 }
 

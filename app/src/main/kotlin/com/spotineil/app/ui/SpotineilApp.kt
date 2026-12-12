@@ -278,7 +278,8 @@ private fun MainShell(mainViewModel: MainViewModel, free: Boolean) {
     // The full player screen already shows the song, so the mini player is hidden there.
     val currentEntry by navController.currentBackStackEntryAsState()
     val onFullPlayer = currentEntry?.destination?.hasRoute(YouTubePlayerRoute::class) == true
-    val showMini = hasTrack && !onFullPlayer
+    val onParty = currentEntry?.destination?.hasRoute(com.spotineil.feature.discover.free.PartyRoute::class) == true
+    val showMini = hasTrack && !onFullPlayer && !onParty
     val bottomPadding = NavBarHeight + navInsets + if (showMini) MiniPlayerHeight else 0.dp
     // One song menu for every list (long press on a song).
     var songMenu by remember { mutableStateOf<com.spotineil.core.model.PlayableMedia?>(null) }
@@ -308,7 +309,8 @@ private fun MainShell(mainViewModel: MainViewModel, free: Boolean) {
             }
         }
         // In the floating PiP window only the YouTube video is shown: no bar, mini player or sheets.
-        if (!LocalPipState.current.isInPip) {
+        // Listen Party is a full screen of its own, with its own controls and code.
+        if (!LocalPipState.current.isInPip && !onParty) {
             BottomBar(navController, tabs, Modifier.align(Alignment.BottomCenter))
             if (!onFullPlayer || playerExpanded) PlayerHost(
                 expanded = playerExpanded,
@@ -421,6 +423,7 @@ private fun AppNavHost(navController: NavHostController, onMessage: (String) -> 
             onMessage = onMessage,
             onLyrics = onOpenLyrics,
             onNotifications = { navController.navigate(com.spotineil.feature.discover.free.NotificationsRoute) { launchSingleTop = true } },
+            onParty = { navController.navigate(com.spotineil.feature.discover.free.PartyRoute) { launchSingleTop = true } },
         )
     }
 

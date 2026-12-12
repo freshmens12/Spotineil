@@ -40,6 +40,11 @@ import android.net.Uri
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
+import com.spotineil.core.designsystem.theme.appFontFamily
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -203,6 +208,30 @@ fun SettingsRoute(
                         }
                     }
                 }
+            }
+
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_text_size)) },
+                    supportingContent = { Text(stringResource(R.string.settings_text_size_desc)) },
+                    trailingContent = { Text(stringResource(settings.textSize.label()), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "textsize" }.testTag("settings_text_size"),
+                )
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_font)) },
+                    supportingContent = { Text(stringResource(settings.font.label())) },
+                    modifier = Modifier.clickable { dialog = "font" }.testTag("settings_font"),
+                )
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_text_color)) },
+                    supportingContent = { Text(stringResource(R.string.settings_text_color_desc)) },
+                    trailingContent = { Text(stringResource(settings.textColor.label()), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "textcolor" }.testTag("settings_text_color"),
+                )
             }
 
             // Wallpaper colours are an Android 12 feature: on 10 and 11 the switch would do nothing.
@@ -573,7 +602,34 @@ fun SettingsRoute(
             options = ThemeMode.entries.toList(),
             selected = settings.themeMode,
             label = { stringResource(it.label()) },
+            swatch = { ThemeSwatch(it) },
             onSelect = { viewModel.setTheme(it); dialog = null },
+            onDismiss = { dialog = null },
+        )
+        "textsize" -> ChoiceDialog(
+            title = stringResource(R.string.settings_text_size),
+            options = com.spotineil.core.model.TextSize.entries.toList(),
+            selected = settings.textSize,
+            label = { stringResource(it.label()) },
+            onSelect = { viewModel.setTextSize(it); dialog = null },
+            onDismiss = { dialog = null },
+        )
+        "font" -> ChoiceDialog(
+            title = stringResource(R.string.settings_font),
+            options = com.spotineil.core.model.AppFont.entries.toList(),
+            selected = settings.font,
+            label = { stringResource(it.label()) },
+            swatch = { FontSwatch(it) },
+            onSelect = { viewModel.setFont(it); dialog = null },
+            onDismiss = { dialog = null },
+        )
+        "textcolor" -> ChoiceDialog(
+            title = stringResource(R.string.settings_text_color),
+            options = com.spotineil.core.model.TextColor.entries.toList(),
+            selected = settings.textColor,
+            label = { stringResource(it.label()) },
+            swatch = { TextColorSwatch(it) },
+            onSelect = { viewModel.setTextColor(it); dialog = null },
             onDismiss = { dialog = null },
         )
         "language" -> ChoiceDialog(
@@ -682,6 +738,92 @@ private fun ThemeMode.label() = when (this) {
     ThemeMode.Dark -> R.string.settings_theme_dark
     ThemeMode.Amoled -> R.string.settings_theme_amoled
     ThemeMode.Glass -> R.string.settings_theme_glass
+    ThemeMode.Midnight -> R.string.settings_theme_midnight
+    ThemeMode.Sepia -> R.string.settings_theme_sepia
+}
+
+/** The background a theme paints: shown beside its name, so the choice is visible. */
+private fun ThemeMode.previewBackground(): Brush = when (this) {
+    ThemeMode.System -> Brush.linearGradient(listOf(Color(0xFFF2F2F2), Color(0xFF1E1E1E)))
+    ThemeMode.Light -> SolidColor(Color(0xFFFAFAFA))
+    ThemeMode.Dark -> SolidColor(Color(0xFF121212))
+    ThemeMode.Amoled -> SolidColor(Color.Black)
+    ThemeMode.Glass -> Brush.linearGradient(listOf(Color(0xFF0D1230), Color(0xFF1A1745), Color(0xFF0B2E3E)))
+    ThemeMode.Midnight -> SolidColor(Color(0xFF0E1630))
+    ThemeMode.Sepia -> SolidColor(Color(0xFFF4ECD8))
+}
+
+/** The colour of the text a theme draws. */
+private fun ThemeMode.previewText(): Color = when (this) {
+    ThemeMode.System -> Color(0xFF8A8A8A)
+    ThemeMode.Light, ThemeMode.Sepia -> Color(0xFF121212)
+    ThemeMode.Dark, ThemeMode.Amoled, ThemeMode.Glass, ThemeMode.Midnight -> Color.White
+}
+
+/** A round chip of the theme's background, with a dot of its text colour in the middle. */
+@Composable
+private fun ThemeSwatch(mode: ThemeMode) {
+    Box(
+        Modifier
+            .padding(end = 12.dp)
+            .size(24.dp)
+            .clip(CircleShape)
+            .background(mode.previewBackground())
+            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(9.dp).clip(CircleShape).background(mode.previewText()))
+    }
+}
+
+/** "Aa" drawn in the font, so the choice is visible. */
+@Composable
+private fun FontSwatch(font: com.spotineil.core.model.AppFont) {
+    Box(Modifier.padding(end = 12.dp).width(34.dp), contentAlignment = Alignment.Center) {
+        Text("Aa", style = MaterialTheme.typography.titleMedium, fontFamily = appFontFamily(font))
+    }
+}
+
+/** A round chip of the text colour. Default follows the theme, so it shows that colour. */
+@Composable
+private fun TextColorSwatch(color: com.spotineil.core.model.TextColor) {
+    val shown = color.argb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
+    Box(
+        Modifier
+            .padding(end = 12.dp)
+            .size(24.dp)
+            .clip(CircleShape)
+            .background(shown)
+            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+    )
+}
+
+private fun com.spotineil.core.model.TextSize.label() = when (this) {
+    com.spotineil.core.model.TextSize.Small -> R.string.settings_text_small
+    com.spotineil.core.model.TextSize.Normal -> R.string.settings_text_normal
+    com.spotineil.core.model.TextSize.Large -> R.string.settings_text_large
+    com.spotineil.core.model.TextSize.Larger -> R.string.settings_text_larger
+}
+
+private fun com.spotineil.core.model.AppFont.label() = when (this) {
+    com.spotineil.core.model.AppFont.Manrope -> R.string.settings_font_manrope
+    com.spotineil.core.model.AppFont.Sans -> R.string.settings_font_sans
+    com.spotineil.core.model.AppFont.Serif -> R.string.settings_font_serif
+    com.spotineil.core.model.AppFont.Monospace -> R.string.settings_font_mono
+    com.spotineil.core.model.AppFont.Cursive -> R.string.settings_font_cursive
+}
+
+private fun com.spotineil.core.model.TextColor.label() = when (this) {
+    com.spotineil.core.model.TextColor.Default -> R.string.settings_text_color_default
+    com.spotineil.core.model.TextColor.White -> R.string.settings_text_color_white
+    com.spotineil.core.model.TextColor.Cream -> R.string.settings_text_color_cream
+    com.spotineil.core.model.TextColor.Grey -> R.string.settings_text_color_grey
+    com.spotineil.core.model.TextColor.Black -> R.string.settings_text_color_black
+    com.spotineil.core.model.TextColor.Mint -> R.string.settings_text_color_mint
+    com.spotineil.core.model.TextColor.Sky -> R.string.settings_text_color_sky
+    com.spotineil.core.model.TextColor.Lavender -> R.string.settings_text_color_lavender
+    com.spotineil.core.model.TextColor.Gold -> R.string.settings_text_color_gold
+    com.spotineil.core.model.TextColor.Rose -> R.string.settings_text_color_rose
 }
 
 private fun AppLanguage.label() = when (this) {
@@ -722,18 +864,20 @@ private fun <T> ChoiceDialog(
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit,
     hint: (@Composable (T) -> String)? = null,
+    swatch: (@Composable (T) -> Unit)? = null,
 ) {
     AlertDialog(containerColor = dialogContainer(), 
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 options.forEach { option ->
                     Row(
                         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { onSelect(option) }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(selected = option == selected, onClick = { onSelect(option) })
+                        if (swatch != null) Box(contentAlignment = Alignment.Center) { swatch(option) }
                         Column {
                             Text(label(option))
                             if (hint != null) {

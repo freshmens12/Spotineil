@@ -125,6 +125,9 @@ class SettingsViewModel @Inject constructor(
 
     fun setTheme(mode: ThemeMode) = viewModelScope.launch { settings.setThemeMode(mode) }
     fun setAccent(accent: AccentColor) = viewModelScope.launch { settings.setAccent(accent) }
+    fun setTextSize(size: com.spotineil.core.model.TextSize) = viewModelScope.launch { settings.setTextSize(size) }
+    fun setFont(font: com.spotineil.core.model.AppFont) = viewModelScope.launch { settings.setFont(font) }
+    fun setTextColor(color: com.spotineil.core.model.TextColor) = viewModelScope.launch { settings.setTextColor(color) }
     fun setDataSaver(enabled: Boolean) = viewModelScope.launch { settings.setDataSaver(enabled) }
     fun setLanguage(language: AppLanguage) = viewModelScope.launch { settings.setLanguage(language) }
     fun setTransition(mode: TransitionMode) = viewModelScope.launch { settings.setTransition(mode) }

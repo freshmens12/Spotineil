@@ -2,7 +2,6 @@ package com.spotineil.feature.player
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.spotineil.core.data.innertube.InnerTubeCatalogRepository
 import com.spotineil.core.data.repository.LibraryRepository
 import com.spotineil.core.data.repository.LikedMediaRepository
 import com.spotineil.core.data.repository.LyricsQuery
@@ -16,6 +15,7 @@ import com.spotineil.core.model.PlaybackState
 import com.spotineil.core.model.Product
 import com.spotineil.core.model.RemoteConnectionState
 import com.spotineil.core.model.toPlayable
+import com.spotineil.core.model.youtubeVideoId
 import com.spotineil.core.player.PlaybackController
 import com.spotineil.core.player.SleepTimerOption
 import com.spotineil.core.player.SleepTimerState
@@ -72,7 +72,7 @@ class PlayerViewModel @Inject constructor(
     private val likedMedia: LikedMediaRepository,
     users: UserRepository,
     private val userPlaylists: javax.inject.Provider<com.spotineil.core.data.repository.UserPlaylistRepository>,
-    private val catalog: InnerTubeCatalogRepository,
+    private val voice: com.spotineil.core.player.VoiceCommandRunner,
 ) : ViewModel() {
 
     private val liked = MutableStateFlow<Boolean?>(null)
@@ -112,18 +112,9 @@ class PlayerViewModel @Inject constructor(
 
     private data class LikeKey(val spotifyId: String?, val mediaId: String?)
 
-    /** Car/party voice search: plays the best-matching song for what was said. */
-    fun playVoiceQuery(query: String, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            val songs = runCatching { catalog.searchSongs(query.trim()).getOrNull().orEmpty() }.getOrDefault(emptyList())
-            val first = songs.firstOrNull()
-            if (first == null) {
-                onDone(false)
-            } else {
-                player.playMedia(songs.map { it.toPlayable() }, 0)
-                onDone(true)
-            }
-        }
+    /** Car/party voice control: runs what was said — a song, or "pause", "next", "2x speed". */
+    fun runVoiceCommand(spoken: String, onDone: (com.spotineil.core.player.VoiceResult) -> Unit) {
+        viewModelScope.launch { onDone(voice.run(spoken)) }
     }
 
     fun togglePlayPause() = player.togglePlayPause()
@@ -225,6 +216,7 @@ class LyricsViewModel @Inject constructor(
                     albumName = track.album.takeIf { it.isNotBlank() },
                     // For a 30 s preview, match against the full song's length.
                     durationMs = track.lyricsDurationMs,
+                    videoId = track.media?.youtubeVideoId,
                 )
                 val lyrics = runCatching { repository.lyrics(query) }.getOrNull()
                     // A preview starts somewhere in the middle of the song, so line timings wouldn't

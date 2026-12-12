@@ -78,6 +78,9 @@ interface PlaybackController {
     fun next()
     fun previous()
     fun seekTo(positionMs: Long)
+
+    /** Voice control: speed of the song now playing (1 = normal). Applies to on-device playback. */
+    fun setVoiceSpeed(speed: Float) {}
     fun toggleShuffle()
     fun cycleRepeat()
     fun addToQueue(uri: String)
@@ -117,6 +120,9 @@ interface PlaybackController {
 
     /** Takes the singer's voice out of songs played on this phone (downloading the model first if needed), or brings it back. */
     fun setVocalsRemoved(removed: Boolean)
+
+    /** Output level of on-device playback, 0..1 (used to fade between personal and party music). */
+    suspend fun setVolume(volume: Float)
 }
 
 /** Karaoke "vocals off" state. */

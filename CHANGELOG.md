@@ -4,6 +4,29 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.25.0] - 2026-12-12
+
+### Added
+- **Listen Party**: Your Library → **Listen Party**. Start a party from the songs you are playing, or join a friend's with a short code, up to 100 people. Everyone hears the same song at the same moment. The host can name the party, make it public or private, and pick a party look. Guests can chat and ask for songs, and the host approves them first if they want.
+- **Shared playlists**: open one of your playlists, tap ⋮ → **Share and collaborate** → **Make a code**. Friends type the code in Your Library → **Join a shared playlist**, and everyone can add or remove songs.
+- **Voice control**: the mic on Home, in car mode and in party mode understands more than a song name. Say "pause", "next song", "forward 10 seconds", "back a minute", "2x speed" or "normal speed".
+- **Floating mic on Home**: tap it to ask for a song, or hold and drag it anywhere on the screen.
+- **Play on a TV or speaker (DLNA)**: songs saved on your phone can play on most smart TVs and network speakers from the Devices list.
+- **Text size, font and text colour**: Settings → Appearance. Each choice shows a small preview.
+- **Two new themes**: Midnight blue and Sepia paper.
+- **More songs have lyrics**: when the lyrics site has nothing, the video's captions are used as timed lines.
+- **Widgets**: the line being sung shows on the player widgets, tap the progress bar to jump, and −10s / +10s buttons.
+
+### Changed
+- **Lyrics buttons always stay**: Translate, Download and Karaoke stay on screen for songs without lyrics, and say "Lyrics not available".
+- **Google account**: the account shows in Settings right after signing in, with no need to leave the page.
+
+### Fixed
+- Saying "play Stop This Train" or "play Skip to My Lou" now plays the song instead of pausing or skipping.
+- Saying "normal speed" gives podcast episodes their own speed back, instead of 1×.
+- Leaving a Listen Party while the music was fading over could leave the volume very low.
+- A text colour that is too close to the background (white on a light theme, black on a dark one) is no longer used, so text can never disappear.
+
 ## [1.24.0] - 2026-12-11
 
 ### Added

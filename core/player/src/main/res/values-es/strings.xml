@@ -25,4 +25,15 @@
     <string name="yt_saving">Guardando…</string>
     <plurals name="yt_download_done_files"><item quantity="one">%1$d archivo guardado en %2$s</item><item quantity="many">%1$d archivos guardados en %2$s</item><item quantity="other">%1$d archivos guardados en %2$s</item></plurals>
     <string name="yt_storage_other_folder">Otros</string>
+    <string name="voice_playing">Reproduciendo “%1$s”</string>
+    <string name="voice_resumed">Reproduciendo</string>
+    <string name="voice_paused">En pausa</string>
+    <string name="voice_next">Siguiente canción</string>
+    <string name="voice_previous">Canción anterior</string>
+    <string name="voice_forward">Avanzar %1$d segundos</string>
+    <string name="voice_back">Retroceder %1$d segundos</string>
+    <string name="voice_speed">Velocidad %1$s×</string>
+    <string name="voice_not_found">No encontré esa canción</string>
+    <string name="voice_nothing_playing">No hay nada sonando</string>
+    <string name="voice_not_understood">No entendí eso. Prueba “reproduce Summer Crush”, “pausa”, “siguiente”, “avanza 10 segundos” o “velocidad 2x”.</string>
 </resources>

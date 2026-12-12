@@ -18,6 +18,9 @@ import kotlinx.serialization.Serializable
 /** Messages the owner sent from the panel. */
 @Serializable data object NotificationsRoute
 
+/** The full-screen Listen Party room. */
+@Serializable data object PartyRoute
+
 /** YouTube's official player; the queue lives in [FreePlayer]. */
 @Serializable data object YouTubePlayerRoute
 
@@ -46,6 +49,7 @@ fun NavGraphBuilder.freeScreens(nav: FreeNavigation) {
     composable<LikedMediaRoute> { LikedMediaScreen(nav) }
     composable<HistoryRoute> { HistoryScreen(nav) }
     composable<NotificationsRoute> { NotificationsScreen(nav) }
+    composable<PartyRoute> { com.spotineil.feature.discover.free.party.PartyScreen(nav) }
     composable<PodcastRoute> { PodcastScreen(nav) }
     composable<CollectionRoute> { CollectionScreen(nav) }
     composable<BrowseRoute> { BrowseScreen(nav) }

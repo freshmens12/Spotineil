@@ -83,8 +83,8 @@ class NotificationsViewModel @Inject constructor(
 
 /** Bell for the Home top row; shows how many messages are unread (red, like the unread dots). */
 @Composable
-internal fun NotificationsBell(unread: Int, onClick: () -> Unit) {
-    Box(Modifier.padding(end = 8.dp)) {
+internal fun NotificationsBell(unread: Int, onClick: () -> Unit, endPadding: androidx.compose.ui.unit.Dp = 8.dp) {
+    Box(Modifier.padding(end = endPadding)) {
         IconButton(onClick = onClick) {
             Icon(
                 Icons.Rounded.Notifications,

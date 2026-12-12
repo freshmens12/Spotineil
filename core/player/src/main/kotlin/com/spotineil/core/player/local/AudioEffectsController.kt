@@ -46,6 +46,12 @@ internal class AudioEffectsController(private val player: ExoPlayer) : Player.Li
      * speed. Set by [LocalPlaybackService] from the podcast settings on the phone.
      */
     var showSpeed: (feedUrl: String?) -> Float? = { null }
+
+    /**
+     * A speed chosen by voice ("2x speed") for whatever plays next too, or null for the normal
+     * speed (music 1x, episodes their own speed). It stays until "normal speed" is said.
+     */
+    private var userSpeed: Float? = null
     private var sessionId = C.AUDIO_SESSION_ID_UNSET
     private var equalizer: Equalizer? = null
     private var leveler: DynamicsProcessing? = null
@@ -140,8 +146,8 @@ internal class AudioEffectsController(private val player: ExoPlayer) : Player.Li
     private fun applySpeed(item: MediaItem?) {
         val extras = item?.mediaMetadata?.extras
         val isEpisode = extras?.getBoolean(EXTRA_IS_EPISODE) == true
-        // A speed set on the show itself wins over the one in Settings -> Sound.
-        val speed = if (!isEpisode) 1f else {
+        // A spoken speed wins over everything; then a speed set on the show; then Settings -> Sound.
+        val speed = userSpeed ?: if (!isEpisode) 1f else {
             (showSpeed(extras?.getString(EXTRA_PODCAST_FEED)) ?: settings.podcastSpeed).coerceIn(0.5f, 3f)
         }
         if (player.playbackParameters.speed != speed) player.playbackParameters = PlaybackParameters(speed)
@@ -149,6 +155,13 @@ internal class AudioEffectsController(private val player: ExoPlayer) : Player.Li
 
     /** Re-read the speed for whatever is playing (after the listener changes a show's speed). */
     fun refreshSpeed() = applySpeed(player.currentMediaItem)
+
+    /** Voice control: [speed] for the song now playing and the next ones; null returns to normal. */
+    fun setUserSpeed(speed: Float?) {
+        // "normal speed" (1x) clears the voice speed, so episodes get their own speed back.
+        userSpeed = speed?.takeIf { it != 1f }?.coerceIn(0.25f, 3f)
+        applySpeed(player.currentMediaItem)
+    }
 
     private fun releaseEffects() {
         runCatching { equalizer?.release() }

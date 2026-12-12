@@ -20,8 +20,8 @@ android {
     defaultConfig {
         applicationId = "com.spotineil.app"
         // Releases bump these; -PappVersionName / -PappVersionCode override them (used to test updates).
-        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 30
-        versionName = (findProperty("appVersionName") as String?) ?: "1.24.0"
+        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 31
+        versionName = (findProperty("appVersionName") as String?) ?: "1.25.0"
 
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"${secret("SPOTIFY_CLIENT_ID") ?: ""}\"")
         buildConfigField("String", "SPOTIFY_REDIRECT_URI", "\"spotineil://callback\"")
@@ -111,6 +111,8 @@ dependencies {
     // Applies the baseline profile in app/src/main/baseline-prof.txt when the app is installed.
     implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    // ProcessLifecycleOwner: Listen Party leaves when the app goes to the background.
+    implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.hilt.navigation.compose)
     implementation(libs.androidx.compose.material3)

@@ -28,6 +28,7 @@ class SpotineilApplication : Application(), ImageLoaderFactory {
 
     @Inject lateinit var widgetUpdater: WidgetUpdater
     @Inject lateinit var panelSync: PanelSync
+    @Inject lateinit var partySync: PartySync
     @Inject lateinit var youTubeDownloader: com.spotineil.core.player.youtube.YouTubeDownloader
     @Inject lateinit var autoDownloader: com.spotineil.core.player.download.AutoDownloader
     @Inject lateinit var podcastAutoDownloader: com.spotineil.core.player.download.PodcastAutoDownloader
@@ -53,6 +54,7 @@ class SpotineilApplication : Application(), ImageLoaderFactory {
         podcastAutoDownloader.start()
         widgetUpdater.start()
         panelSync.start()
+        partySync.start()
     }
 
     /**

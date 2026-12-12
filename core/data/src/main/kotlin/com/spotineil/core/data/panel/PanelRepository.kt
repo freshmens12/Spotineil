@@ -1,6 +1,7 @@
 package com.spotineil.core.data.panel
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Build
 import android.provider.Settings
 import com.spotineil.core.common.ApplicationScope
@@ -80,11 +81,27 @@ class PanelRepository @Inject constructor(
 
     fun isBanned(): Boolean = _ban.value != null
 
+    /**
+     * Pushes every account saved on this phone into [account]. Held in a field: the prefs keep a
+     * weak reference to it, so a temporary listener would be dropped after the first write.
+     */
+    private val prefsListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == KEY_EMAIL || key == KEY_USER || key == KEY_NAME) {
+                val next = readAccount()
+                if (next != _account.value) _account.value = next
+            }
+        }
+
     init {
         BanGate.setBanned(_ban.value != null)
         scope.launch {
             client.banInfo.collect { info -> if (info != null) applyBan(info) }
         }
+        // Auto refresh: whoever saves an account on this phone (the Google page, the in-app
+        // picker, or a background sync) updates the Settings row at once. No screen change and
+        // no scroll needed.
+        prefs.registerOnSharedPreferenceChangeListener(prefsListener)
     }
 
     private fun readPersistedBan(): BanState? =
@@ -116,6 +133,15 @@ class PanelRepository @Inject constructor(
             prefs.edit().remove(KEY_BANNED).remove(KEY_BAN_EXPIRES).remove(KEY_BAN_SUPPORT).remove(KEY_BAN_SINCE).apply()
             BanGate.setBanned(false)
         }
+    }
+
+    /**
+     * Re-reads the account saved on the phone. Mostly a safety net: the preference listener above
+     * already pushes every saved account to [account], and this also covers a write that the
+     * listener cannot see (another process).
+     */
+    fun refreshAccount() {
+        _account.value = readAccount()
     }
 
     private fun readAccount(): PanelAccount? {

@@ -73,37 +73,56 @@ fun LyricsPanel(
                     MessageState(Icons.Rounded.Piano, stringResource(R.string.player_lyrics_instrumental), null)
                 } else {
                     LyricsList(lyrics, positionMs, onSeek, onShareLine, (translation as? TranslationState.Shown)?.lines)
-                    Row(
-                        Modifier.align(Alignment.TopEnd)
-                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f), androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
-                            .padding(start = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                }
+            }
+        }
+
+        // The buttons stay on screen even when a song has no lyrics. Each one then says why it
+        // cannot work, instead of disappearing from the panel.
+        if (state != LyricsUiState.Idle) {
+            val lyrics = (state as? LyricsUiState.Loaded)?.lyrics?.takeUnless { it.isInstrumental }
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val unavailable = stringResource(R.string.player_lyrics_unavailable)
+            Row(
+                Modifier.align(Alignment.TopEnd)
+                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f), androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                    .padding(start = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                when (translation) {
+                    TranslationState.Loading -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    TranslationState.SameLanguage -> Text(stringResource(R.string.player_translate_same), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TranslationState.Failed -> Text(stringResource(R.string.player_translate_failed), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                    else -> Unit
+                }
+                if (onTranslate != null) {
+                    androidx.compose.material3.IconButton(
+                        onClick = {
+                            if (lyrics == null) android.widget.Toast.makeText(context, unavailable, android.widget.Toast.LENGTH_SHORT).show()
+                            else onTranslate()
+                        },
                     ) {
-                        when (translation) {
-                            TranslationState.Loading -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            TranslationState.SameLanguage -> Text(stringResource(R.string.player_translate_same), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            TranslationState.Failed -> Text(stringResource(R.string.player_translate_failed), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                            else -> Unit
-                        }
-                        if (onTranslate != null) {
-                            androidx.compose.material3.IconButton(onClick = onTranslate) {
-                                androidx.compose.material3.Icon(
-                                    Icons.Rounded.Translate,
-                                    stringResource(R.string.player_translate),
-                                    tint = if (translation != TranslationState.Off) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
-                        if (onDownload != null) {
-                            androidx.compose.material3.IconButton(onClick = { onDownload(lyrics) }) {
-                                androidx.compose.material3.Icon(Icons.Rounded.Download, stringResource(com.spotineil.core.ui.R.string.lyrics_download))
-                            }
-                        }
-                        if (onKaraoke != null) {
-                            androidx.compose.material3.IconButton(onClick = onKaraoke) {
-                                androidx.compose.material3.Icon(Icons.Rounded.Fullscreen, stringResource(R.string.player_karaoke))
-                            }
-                        }
+                        androidx.compose.material3.Icon(
+                            Icons.Rounded.Translate,
+                            stringResource(R.string.player_translate),
+                            tint = if (translation != TranslationState.Off) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+                if (onDownload != null) {
+                    androidx.compose.material3.IconButton(
+                        onClick = {
+                            if (lyrics == null) android.widget.Toast.makeText(context, unavailable, android.widget.Toast.LENGTH_SHORT).show()
+                            else onDownload(lyrics)
+                        },
+                    ) {
+                        androidx.compose.material3.Icon(Icons.Rounded.Download, stringResource(com.spotineil.core.ui.R.string.lyrics_download))
+                    }
+                }
+                // Karaoke opens for every song; without timed lines its own screen says so.
+                if (onKaraoke != null) {
+                    androidx.compose.material3.IconButton(onClick = onKaraoke) {
+                        androidx.compose.material3.Icon(Icons.Rounded.Fullscreen, stringResource(R.string.player_karaoke))
                     }
                 }
             }

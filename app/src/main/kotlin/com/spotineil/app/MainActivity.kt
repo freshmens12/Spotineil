@@ -104,6 +104,9 @@ class MainActivity : AppCompatActivity() {
                 accent = ready?.settings?.accent ?: com.spotineil.core.model.AccentColor.Green,
                 dataSaver = ready?.settings?.dataSaver ?: false,
                 useSystemColors = ready?.settings?.useSystemColors ?: false,
+                font = ready?.settings?.font ?: com.spotineil.core.model.AppFont.Manrope,
+                textSize = ready?.settings?.textSize ?: com.spotineil.core.model.TextSize.Normal,
+                textColor = ready?.settings?.textColor ?: com.spotineil.core.model.TextColor.Default,
             ) {
                 // Root Surface gives every screen (incl. login, outside any Scaffold) the theme's
                 // background and onBackground content color.

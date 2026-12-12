@@ -2,9 +2,6 @@ package com.spotineil.app.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -14,6 +11,7 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
@@ -28,13 +26,12 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.spotineil.app.R
-import com.spotineil.core.data.repository.LyricsQuery
-import com.spotineil.core.model.Lyrics
 
 /**
- * The line being sung right now, with the song beside it. Synced lyrics only: without them (or
- * while nothing plays) the song itself stands in, so the widget never shows a stale line.
- * Refreshed by [WidgetUpdater] every few seconds while music plays; tapping opens the player.
+ * The line being sung right now, with the song beside it and transport controls below.
+ * Synced lyrics only: without them (or while nothing plays) a music note stands in, so the
+ * widget never shows a stale line. Refreshed by [WidgetUpdater] every few seconds while music
+ * plays; only the cover and texts open the player — the buttons work in place.
  */
 class LyricsWidget : GlanceAppWidget() {
 
@@ -46,55 +43,60 @@ class LyricsWidget : GlanceAppWidget() {
     }
 }
 
-private val lyricStyle = TextStyle(color = Fg, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+private val lyricStyle = TextStyle(color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
 
 @Composable
 private fun LyricsContent(context: Context, now: NowPlaying) {
-    val line = rememberLyricLine(context)
+    // Only the cover and texts open the app; a clickable card would swallow the buttons.
+    val open = context.openApp(if (now.hasTrack) WidgetLink.PLAYER else null)
     Row(
         GlanceModifier.fillMaxSize()
             .background(CardBackground)
-            .padding(12.dp)
-            .clickable(context.openApp(if (now.hasTrack) WidgetLink.PLAYER else null)),
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Cover(now.art, 72.dp)
+        Cover(now.art, 72.dp, GlanceModifier.clickable(open))
         Spacer(GlanceModifier.width(12.dp))
         Column(GlanceModifier.defaultWeight()) {
-            Text(now.title ?: context.getString(R.string.widget_nothing_playing), style = titleStyle, maxLines = 1)
-            Text(now.artist ?: context.getString(R.string.widget_tap_to_play), style = subtitleStyle, maxLines = 1)
-            Spacer(GlanceModifier.height(8.dp))
-            Text(line ?: "♪", style = lyricStyle, maxLines = 2)
-        }
-    }
-}
-
-/** The synced lyric line for the track now playing, recomputed as the position moves. */
-@Composable
-private fun rememberLyricLine(context: Context): String? {
-    val state by context.controller().state.collectAsState()
-    val track = state.track
-    val lyrics by produceState<Lyrics?>(
-        null,
-        track?.uri,
-        track?.media?.mediaId,
-        track?.lyricsDurationMs,
-    ) {
-        val t = track
-        value = if (t == null || t.media?.isLive == true) {
-            null
-        } else {
-            runCatching {
-                context.entryPoint().lyrics().lyrics(
-                    LyricsQuery(t.name, t.artists, t.media?.album, t.lyricsDurationMs),
+            Text(
+                now.title ?: context.getString(R.string.widget_nothing_playing),
+                style = titleStyle,
+                maxLines = 1,
+                modifier = GlanceModifier.clickable(open),
+            )
+            Text(
+                now.artist ?: context.getString(R.string.widget_tap_to_play),
+                style = subtitleStyle,
+                maxLines = 1,
+                modifier = GlanceModifier.clickable(open),
+            )
+            Spacer(GlanceModifier.height(6.dp))
+            Text(
+                now.lyricLine ?: "♪",
+                style = lyricStyle,
+                maxLines = 1,
+                modifier = GlanceModifier.clickable(open),
+            )
+            Spacer(GlanceModifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SeekButton("-10s", -10_000L, size = 32.dp)
+                IconAction(
+                    R.drawable.ic_widget_previous,
+                    context.getString(R.string.widget_previous),
+                    actionRunCallback<PreviousAction>(),
+                    size = 32.dp,
                 )
-            }.getOrNull()
+                PlayButton(context, now, size = 36.dp)
+                IconAction(
+                    R.drawable.ic_widget_next,
+                    context.getString(R.string.widget_next),
+                    actionRunCallback<NextAction>(),
+                    size = 32.dp,
+                )
+                SeekButton("+10s", 10_000L, size = 32.dp)
+            }
         }
     }
-    val fetched = lyrics ?: return null
-    if (!fetched.isSynced) return null
-    val index = fetched.indexAt(state.estimatedPosition(System.currentTimeMillis()))
-    return fetched.lines.getOrNull(index)?.text?.takeIf { it.isNotBlank() && it != "♪" }
 }
 
 class LyricsWidgetReceiver : GlanceAppWidgetReceiver() {

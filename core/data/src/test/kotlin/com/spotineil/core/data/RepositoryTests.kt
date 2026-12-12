@@ -55,7 +55,7 @@ class RepositoryTests {
     @Test
     fun `lyrics exact match sends track, artist, album and rounded duration`() = runTest {
         route { MockResponse().setBody("""{"id":1,"duration":200,"syncedLyrics":"[00:01.00]alpha\n[00:03.00]beta"}""") }
-        val repo = DefaultLyricsRepository(retrofit<LrclibApi>("/api/"), FakeLyricsDao(), TickingClock())
+        val repo = DefaultLyricsRepository(retrofit<LrclibApi>("/api/"), FakeLyricsDao(), TickingClock(), null)
 
         val lyrics = repo.lyrics(query)!!
 
@@ -84,7 +84,7 @@ class RepositoryTests {
                 else -> MockResponse().setResponseCode(404)
             }
         }
-        val repo = DefaultLyricsRepository(retrofit<LrclibApi>("/api/"), FakeLyricsDao(), TickingClock())
+        val repo = DefaultLyricsRepository(retrofit<LrclibApi>("/api/"), FakeLyricsDao(), TickingClock(), null)
 
         val lyrics = repo.lyrics(query)!!
 
@@ -95,7 +95,7 @@ class RepositoryTests {
     fun `lyrics not found is cached so LRCLIB is not hammered`() = runTest {
         route { req -> if (req.requestUrl!!.encodedPath == "/api/search") MockResponse().setBody("[]") else MockResponse().setResponseCode(404) }
         val dao = FakeLyricsDao()
-        val repo = DefaultLyricsRepository(retrofit<LrclibApi>("/api/"), dao, TickingClock())
+        val repo = DefaultLyricsRepository(retrofit<LrclibApi>("/api/"), dao, TickingClock(), null)
 
         assertNull(repo.lyrics(query))
         val calls = server.requestCount

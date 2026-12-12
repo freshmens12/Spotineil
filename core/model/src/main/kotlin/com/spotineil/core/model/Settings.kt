@@ -1,6 +1,6 @@
 package com.spotineil.core.model
 
-enum class ThemeMode { System, Light, Dark, Amoled, Glass }
+enum class ThemeMode { System, Light, Dark, Amoled, Glass, Midnight, Sepia }
 
 /** Preset accent colors (ARGB). The first one is the default Spotineil green. */
 enum class AccentColor(val argb: Long) {
@@ -136,6 +136,47 @@ data class AudioSettings(
     val gains: List<Int> get() = if (eqPreset == EqPreset.Custom) eqCustom else eqPreset.gains
 }
 
+/** How big the app's text is drawn (Settings → Appearance → Text size). */
+enum class TextSize(val scale: Float) {
+    Small(0.88f),
+    Normal(1.0f),
+    Large(1.12f),
+    Larger(1.25f),
+}
+
+/** The typeface every screen uses (Settings → Appearance → Font). */
+enum class AppFont {
+    /** The bundled Manrope, the app's own font. */
+    Manrope,
+
+    /** The phone's plain sans-serif font (Roboto on most phones). */
+    Sans,
+
+    /** The phone's serif font. */
+    Serif,
+
+    /** Fixed-width letters, like a typewriter. */
+    Monospace,
+
+    /** The phone's handwriting-style font. */
+    Cursive,
+}
+
+/** Colour every piece of text uses (Settings → Appearance → Text color). */
+enum class TextColor(val argb: Long?) {
+    /** Whatever the theme says: white on dark, near-black on light. */
+    Default(null),
+    White(0xFFFFFFFF),
+    Cream(0xFFFFE9C7),
+    Grey(0xFFC8C8C8),
+    Black(0xFF101010),
+    Mint(0xFFB8F5C8),
+    Sky(0xFFB3D9FF),
+    Lavender(0xFFD9C9FF),
+    Gold(0xFFFFD166),
+    Rose(0xFFFFB3C1),
+}
+
 enum class AppLanguage(val tag: String) {
     System(""),
     English("en"),
@@ -146,6 +187,12 @@ enum class AppLanguage(val tag: String) {
 data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.Dark,
     val accent: AccentColor = AccentColor.Green,
+    /** How big the text is drawn. */
+    val textSize: TextSize = TextSize.Normal,
+    /** The typeface. */
+    val font: AppFont = AppFont.Manrope,
+    /** The colour of the text, or [TextColor.Default] for the theme's own. */
+    val textColor: TextColor = TextColor.Default,
     val dataSaver: Boolean = false,
     val language: AppLanguage = AppLanguage.System,
     val librarySort: LibrarySort = LibrarySort.Recent,

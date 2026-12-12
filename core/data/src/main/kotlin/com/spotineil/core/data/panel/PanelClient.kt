@@ -5,7 +5,9 @@ import com.spotineil.core.network.di.BaseClient
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -116,8 +118,103 @@ internal fun parseNotifications(obj: JsonObject?): PanelNotifications {
     return PanelNotifications(messages, revoked)
 }
 
+/** One member shown in a party room. */
+data class PartyMember(val name: String, val isHost: Boolean)
+
+/** One chat message in a party room. Chat lives on the panel only while the room lives. */
+data class PartyMessage(
+    val id: String,
+    val clientId: String?,
+    val name: String,
+    val text: String,
+    /** True when this phone sent it. */
+    val mine: Boolean,
+)
+
+/** One song request: a guest asks the host to add it to the party queue. */
+data class PartyRequest(
+    val id: String,
+    val name: String,
+    /** The song, encoded the same way as [PartySnapshot.tracks]. */
+    val track: String,
+    /** pending, approved or declined. */
+    val status: String,
+    val mine: Boolean,
+)
+
+/** What the panel answered to a join attempt. */
+sealed interface PartyJoinAnswer {
+    data class Joined(val snapshot: PartySnapshot) : PartyJoinAnswer
+    data object NotFound : PartyJoinAnswer
+    data object Full : PartyJoinAnswer
+    data object Failed : PartyJoinAnswer
+}
+
+/** What one party poll answered: the room, that it is gone, or that the panel could not be reached. */
+sealed interface PartyPollAnswer {
+    data class Live(val snapshot: PartySnapshot) : PartyPollAnswer
+    data object Gone : PartyPollAnswer
+    data object Failed : PartyPollAnswer
+}
+
+/** One Listen Party room as the panel last reported it. [tracks] are encoded songs, in order. */
+data class PartySnapshot(
+    val code: String,
+    val name: String,
+    val hostUserId: String,
+    val youAreHost: Boolean,
+    val tracks: List<String>,
+    val currentIndex: Int,
+    val positionMs: Long,
+    val isPlaying: Boolean,
+    /** When the host last reported (epoch ms, server clock): guests aim at position + elapsed. */
+    val serverTime: Long,
+    /** The panel's clock when it answered, so a guest is not thrown off by a wrong phone clock. */
+    val serverNow: Long,
+    val members: List<String>,
+    val memberNames: List<PartyMember>,
+    val memberCount: Int,
+    /** Whether the host was seen a few seconds ago. The room keeps playing when it was not. */
+    val hostPresent: Boolean,
+    /** The host requires approval before a guest's song joins the queue. */
+    val requireApproval: Boolean,
+    /** The room's party-only look (disco, neon, sunset, retro, chill, mono). */
+    val theme: String,
+    /** Whether anyone can find this room in the public list (no code needed to join). */
+    val isPublic: Boolean,
+    val messages: List<PartyMessage>,
+    val requests: List<PartyRequest>,
+)
+
+/** One public party in the discoverable list. [track] is the room's current song, encoded like [PartySnapshot.tracks]. */
+data class PartyPublicRoom(
+    val code: String,
+    val name: String,
+    val memberCount: Int,
+    val theme: String,
+    val isPlaying: Boolean,
+    val track: String?,
+    val currentIndex: Int,
+    val positionMs: Long,
+    val serverTime: Long,
+    val serverNow: Long,
+)
+
 /** The Google account signed in in the panel. */
 data class PanelAccount(val userId: String, val email: String, val name: String?)
+
+/**
+ * A playlist several phones can change, joined by a short code. [rev] goes up on every change,
+ * so a phone knows its copy is behind. [tracks] are PlayableMedia JSON strings, in order.
+ */
+data class SharedPlaylistState(
+    val code: String,
+    val name: String,
+    val rev: Int,
+    val owner: String? = null,
+    val members: List<String> = emptyList(),
+    val tracks: List<String> = emptyList(),
+)
 
 /** What the phone was playing, for the panel's live list. */
 data class PanelPlayback(
@@ -247,6 +344,364 @@ class PanelClient @Inject constructor(
                 put("id_token", idToken)
             }),
         )
+
+    /** The shared playlist as it is now, or null when the code is wrong or the panel is off. */
+    fun sharedPlaylist(deviceId: String, code: String): SharedPlaylistState? =
+        parseShared(get("/api/v1/collab?device_id=$deviceId&code=$code"))
+
+    /** Makes a shared playlist out of this phone's list and returns it with its new code. */
+    fun sharePlaylist(deviceId: String, name: String, tracks: List<String>): SharedPlaylistState? =
+        parseShared(
+            post("/api/v1/collab", buildJsonObject {
+                put("device_id", deviceId)
+                put("name", name)
+                put("tracks", JsonArray(tracks.map { JsonPrimitive(it) }))
+            }),
+        )
+
+    /** Joins a code a friend sent. Null when there is no playlist with that code. */
+    fun joinSharedPlaylist(deviceId: String, code: String): SharedPlaylistState? =
+        parseShared(
+            post("/api/v1/collab", buildJsonObject {
+                put("device_id", deviceId)
+                put("code", code)
+            }),
+        )
+
+    /** Sends this phone's whole list for a shared playlist. Returns the new revision. */
+    fun pushSharedTracks(deviceId: String, code: String, tracks: List<String>): Int? =
+        post("/api/v1/collab/tracks", buildJsonObject {
+            put("device_id", deviceId)
+            put("code", code)
+            put("tracks", JsonArray(tracks.map { JsonPrimitive(it) }))
+        })?.get("rev")?.jsonPrimitive?.contentOrNullSafe()?.toIntOrNull()
+
+    /** Adds one song to a shared playlist, at the end. */
+    fun addSharedTrack(deviceId: String, code: String, track: String): Int? =
+        call(
+            Request.Builder().url("$base/api/v1/collab/tracks")
+                .put(
+                    buildJsonObject {
+                        put("device_id", deviceId)
+                        put("code", code)
+                        put("track", track)
+                    }.toString().toRequestBody(jsonType),
+                )
+                .build(),
+        )?.get("rev")?.jsonPrimitive?.contentOrNullSafe()?.toIntOrNull()
+
+    /** Takes one song out of a shared playlist. */
+    fun removeSharedTrack(deviceId: String, code: String, mediaId: String): Int? {
+        val encoded = java.net.URLEncoder.encode(mediaId, "UTF-8")
+        return call(
+            Request.Builder().url("$base/api/v1/collab/tracks?device_id=$deviceId&code=$code&media_id=$encoded").delete().build(),
+        )?.get("rev")?.jsonPrimitive?.contentOrNullSafe()?.toIntOrNull()
+    }
+
+    private fun parseShared(obj: JsonObject?): SharedPlaylistState? {
+        if (obj == null) return null
+        val code = obj["code"]?.jsonPrimitive?.contentOrNullSafe() ?: return null
+        val tracks = runCatching {
+            obj["tracks"]?.jsonArray.orEmpty().mapNotNull { it.jsonPrimitive.contentOrNullSafe() }
+        }.getOrDefault(emptyList())
+        val members = runCatching {
+            obj["members"]?.jsonArray.orEmpty().mapNotNull { m -> m.jsonObject["name"]?.jsonPrimitive?.contentOrNullSafe() }
+        }.getOrDefault(emptyList())
+        return SharedPlaylistState(
+            code = code,
+            name = obj["name"]?.jsonPrimitive?.contentOrNullSafe().orEmpty(),
+            rev = obj["rev"]?.jsonPrimitive?.contentOrNullSafe()?.toIntOrNull() ?: 1,
+            owner = obj["owner"]?.jsonPrimitive?.contentOrNullSafe(),
+            members = members,
+            tracks = tracks,
+        )
+    }
+
+    // ---- Listen Party: one room, the host's music playing on everyone's phone ----
+
+    /** Makes a party room from this phone's list. Null when the panel cannot be reached. */
+    fun createParty(
+        deviceId: String,
+        name: String,
+        tracks: List<String>,
+        isPlaying: Boolean,
+        positionMs: Long,
+        isPublic: Boolean = false,
+    ): PartySnapshot? = parseParty(
+        post("/api/v1/party", buildJsonObject {
+            put("device_id", deviceId)
+            put("name", name)
+            put("tracks", JsonArray(tracks.map { JsonPrimitive(it) }))
+            put("is_playing", isPlaying)
+            put("position_ms", positionMs)
+            put("is_public", isPublic)
+        }),
+    )
+
+    /** Joins a party room by its code, telling "no such room" from "party is full". */
+    fun joinParty(deviceId: String, code: String, name: String): PartyJoinAnswer {
+        val body = buildJsonObject {
+            put("device_id", deviceId)
+            put("code", code)
+            put("name", name)
+        }
+        return runCatching {
+            val request = Request.Builder()
+                .url("$base/api/v1/party")
+                .post(body.toString().toRequestBody(jsonType))
+                .header("x-api-key", config.apiKey)
+                .build()
+            http.newCall(request).execute().use { res ->
+                val text = res.body.string()
+                val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+                if (obj != null) _banInfo.value = banInfoFrom(obj)
+                when {
+                    res.code == 409 -> PartyJoinAnswer.Full
+                    res.code == 404 -> PartyJoinAnswer.NotFound
+                    res.isSuccessful -> parseParty(obj)?.let(PartyJoinAnswer::Joined) ?: PartyJoinAnswer.Failed
+                    else -> PartyJoinAnswer.Failed
+                }
+            }
+        }.getOrDefault(PartyJoinAnswer.Failed)
+    }
+
+    /** The room as it is now, telling a room that ended from a panel that could not be reached. */
+    fun pollParty(deviceId: String, code: String): PartyPollAnswer {
+        return runCatching {
+            val request = Request.Builder()
+                .url("$base/api/v1/party?device_id=$deviceId&code=$code")
+                .get()
+                .header("x-api-key", config.apiKey)
+                .build()
+            http.newCall(request).execute().use { res ->
+                val text = res.body.string()
+                val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+                if (obj != null) _banInfo.value = banInfoFrom(obj)
+                when {
+                    res.code == 404 -> PartyPollAnswer.Gone
+                    res.isSuccessful -> parseParty(obj)?.let(PartyPollAnswer::Live) ?: PartyPollAnswer.Failed
+                    else -> PartyPollAnswer.Failed
+                }
+            }
+        }.getOrDefault(PartyPollAnswer.Failed)
+    }
+
+    /** The host's progress report: where in the queue it is, playing or paused, and how far. */
+    fun pushPartyState(deviceId: String, code: String, currentIndex: Int, isPlaying: Boolean, positionMs: Long): Long? =
+        post("/api/v1/party/state", buildJsonObject {
+            put("device_id", deviceId)
+            put("code", code)
+            put("current_index", currentIndex)
+            put("is_playing", isPlaying)
+            put("position_ms", positionMs)
+        })?.get("server_time")?.jsonPrimitive?.contentOrNullSafe()?.toLongOrNull()
+
+    /** Replaces the room's song list (the host's queue snapshot). */
+    fun replacePartyTracks(deviceId: String, code: String, tracks: List<String>): Boolean =
+        post("/api/v1/party/tracks", buildJsonObject {
+            put("device_id", deviceId)
+            put("code", code)
+            put("tracks", JsonArray(tracks.map { JsonPrimitive(it) }))
+        }) != null
+
+    /** Adds one song to the end of the room's list. */
+    fun appendPartyTrack(deviceId: String, code: String, track: String): Boolean =
+        post("/api/v1/party/tracks", buildJsonObject {
+            put("device_id", deviceId)
+            put("code", code)
+            put("track", track)
+        }) != null
+
+    /** Sends a chat message. [clientId] lets the phone recognise its own bubble after a refresh. */
+    fun sendPartyMessage(deviceId: String, code: String, text: String, clientId: String): Boolean =
+        post("/api/v1/party/chat", buildJsonObject {
+            put("device_id", deviceId)
+            put("code", code)
+            put("text", text)
+            put("client_id", clientId)
+        }) != null
+
+    /** Asks the host for a song. The panel adds it straight away when approval is off. */
+    fun sendPartyRequest(deviceId: String, code: String, track: String): Boolean =
+        post("/api/v1/party/requests", buildJsonObject {
+            put("device_id", deviceId)
+            put("code", code)
+            put("track", track)
+        }) != null
+
+    /** Host only: adds a requested song to the queue or turns it down. */
+    fun decidePartyRequest(deviceId: String, code: String, requestId: String, approve: Boolean): Boolean =
+        post("/api/v1/party/requests/decide", buildJsonObject {
+            put("device_id", deviceId)
+            put("code", code)
+            put("request_id", requestId)
+            put("approve", approve)
+        }) != null
+
+    /** Host only: the approval rule, the room's look, its name and who can find it. */
+    fun updatePartySettings(
+        deviceId: String,
+        code: String,
+        requireApproval: Boolean?,
+        theme: String?,
+        name: String? = null,
+        isPublic: Boolean? = null,
+    ): Boolean =
+        post("/api/v1/party/settings", buildJsonObject {
+            put("device_id", deviceId)
+            put("code", code)
+            requireApproval?.let { put("require_approval", it) }
+            theme?.let { put("theme", it) }
+            name?.let { put("name", it) }
+            isPublic?.let { put("is_public", it) }
+        }) != null
+
+    /**
+     * The public parties anyone can join without a code. Null when the panel does not have
+     * this route yet (or cannot be reached), so the setup screen simply hides the section.
+     * The room code rides along for the join call; the app never shows it in the list.
+     */
+    fun publicParties(deviceId: String): List<PartyPublicRoom>? {
+        return runCatching {
+            val request = Request.Builder()
+                .url("$base/api/v1/party/public?device_id=$deviceId")
+                .get()
+                .header("x-api-key", config.apiKey)
+                .build()
+            http.newCall(request).execute().use { res ->
+                val text = res.body.string()
+                val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+                if (obj != null) _banInfo.value = banInfoFrom(obj)
+                if (!res.isSuccessful || obj == null) return@use null
+                val rooms = obj["rooms"]?.jsonArray.orEmpty()
+                rooms.mapNotNull { item ->
+                    runCatching {
+                        val room = item.jsonObject
+                        fun text(key: String): String? = room[key]?.jsonPrimitive?.contentOrNullSafe()
+                        fun number(key: String, fallback: Long = 0L): Long = text(key)?.toLongOrNull() ?: fallback
+                        fun flag(key: String): Boolean = text(key)?.let { it == "true" || it == "1" } == true
+                        val code = text("code") ?: return@runCatching null
+                        PartyPublicRoom(
+                            code = code,
+                            name = text("name").orEmpty(),
+                            memberCount = number("member_count").toInt(),
+                            theme = text("theme") ?: "disco",
+                            isPlaying = flag("is_playing"),
+                            track = text("track"),
+                            currentIndex = number("current_index").toInt(),
+                            positionMs = number("position_ms"),
+                            serverTime = number("server_time"),
+                            serverNow = number("server_now", number("server_time")),
+                        )
+                    }.getOrNull()
+                }
+            }
+        }.getOrNull()
+    }
+
+    /** Leaves the room without ending it. The host keeps the key to come back with the code. */
+    fun leavePartyRoom(deviceId: String, code: String): Boolean =
+        post("/api/v1/party/leave", buildJsonObject {
+            put("device_id", deviceId)
+            put("code", code)
+        }) != null
+
+    /** Ends the room (host only). */
+    fun endParty(deviceId: String, code: String): Boolean =
+        call(Request.Builder().url("$base/api/v1/party?device_id=$deviceId&code=$code").delete().build()) != null
+
+    private fun parseParty(obj: JsonObject?): PartySnapshot? {
+        if (obj == null) return null
+        val code = obj["code"]?.jsonPrimitive?.contentOrNullSafe() ?: return null
+        fun text(key: String): String? = obj[key]?.jsonPrimitive?.contentOrNullSafe()
+        fun number(key: String, fallback: Long = 0L): Long = text(key)?.toLongOrNull() ?: fallback
+        fun flag(key: String, fallback: Boolean = false): Boolean =
+            text(key)?.let { it == "true" || it == "1" } ?: fallback
+        val tracks = runCatching {
+            obj["tracks"]?.jsonArray.orEmpty().mapNotNull { it.jsonPrimitive.contentOrNullSafe() }
+        }.getOrDefault(emptyList())
+        val memberNames = runCatching {
+            obj["members"]?.jsonArray.orEmpty().mapNotNull { m ->
+                runCatching {
+                    val o = m.jsonObject
+                    PartyMember(
+                        name = o["name"]?.jsonPrimitive?.contentOrNullSafe()
+                            ?: o["display_name"]?.jsonPrimitive?.contentOrNullSafe()
+                            ?: "Guest",
+                        isHost = o["is_host"]?.jsonPrimitive?.contentOrNullSafe()?.let { it == "true" || it == "1" } == true,
+                    )
+                }.getOrNull() ?: m.jsonPrimitive.contentOrNullSafe()?.let { PartyMember(it, false) }
+            }
+        }.getOrDefault(emptyList())
+        val messages = runCatching {
+            obj["messages"]?.jsonArray.orEmpty().mapNotNull { item ->
+                runCatching {
+                    val m = item.jsonObject
+                    val id = m["id"]?.jsonPrimitive?.contentOrNullSafe()
+                    if (id == null) {
+                        null
+                    } else {
+                        PartyMessage(
+                            id = id,
+                            clientId = m["client_id"]?.jsonPrimitive?.contentOrNullSafe(),
+                            name = m["name"]?.jsonPrimitive?.contentOrNullSafe().orEmpty(),
+                            text = m["text"]?.jsonPrimitive?.contentOrNullSafe().orEmpty(),
+                            mine = m["mine"]?.jsonPrimitive?.contentOrNullSafe().let { it == "true" || it == "1" },
+                        )
+                    }
+                }.getOrNull()
+            }
+        }.getOrDefault(emptyList())
+        val requests = runCatching {
+            obj["requests"]?.jsonArray.orEmpty().mapNotNull { item ->
+                runCatching {
+                    val r = item.jsonObject
+                    val id = r["id"]?.jsonPrimitive?.contentOrNullSafe()
+                    if (id == null) {
+                        null
+                    } else {
+                        PartyRequest(
+                            id = id,
+                            name = r["name"]?.jsonPrimitive?.contentOrNullSafe().orEmpty(),
+                            track = r["track"]?.jsonPrimitive?.contentOrNullSafe()
+                                ?: r["json"]?.jsonPrimitive?.contentOrNullSafe().orEmpty(),
+                            status = r["status"]?.jsonPrimitive?.contentOrNullSafe() ?: "pending",
+                            mine = r["mine"]?.jsonPrimitive?.contentOrNullSafe().let { it == "true" || it == "1" },
+                        )
+                    }
+                }.getOrNull()
+            }
+        }.getOrDefault(emptyList())
+        val members = memberNames.map { it.name }.ifEmpty {
+            runCatching {
+                obj["members"]?.jsonArray.orEmpty().mapNotNull { m ->
+                    m.jsonPrimitive.contentOrNullSafe()
+                        ?: m.jsonObject["name"]?.jsonPrimitive?.contentOrNullSafe()
+                }
+            }.getOrDefault(emptyList())
+        }
+        return PartySnapshot(
+            code = code,
+            name = text("name").orEmpty(),
+            hostUserId = text("host_user_id").orEmpty(),
+            youAreHost = flag("you_are_host"),
+            tracks = tracks,
+            currentIndex = number("current_index").toInt(),
+            positionMs = number("position_ms"),
+            isPlaying = flag("is_playing"),
+            serverTime = number("server_time"),
+            serverNow = number("server_now", number("server_time")),
+            members = members,
+            memberNames = memberNames,
+            memberCount = number("member_count", memberNames.size.toLong()).toInt(),
+            hostPresent = flag("host_present", true),
+            requireApproval = flag("require_approval", true),
+            theme = text("theme") ?: "disco",
+            isPublic = flag("is_public"),
+            messages = messages,
+            requests = requests,
+        )
+    }
 
     private fun accountFrom(answer: JsonObject?): PanelAccount? {
         val obj = answer ?: return null

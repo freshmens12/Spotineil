@@ -56,6 +56,7 @@ class FakePlaybackController : PlaybackController {
     override fun setUpNext(items: List<com.spotineil.core.model.PlayableMedia>) { commands += "upnext:${items.size}" }
     override suspend fun queue(): PlaybackQueue = queueResult
     override fun moveQueueItem(from: Int, to: Int) { commands += "move:$from->$to" }
+    override suspend fun setVolume(volume: Float) { commands += "volume:$volume" }
     override suspend fun devices(): List<Device> = devicesResult
     override fun transferTo(device: Device) { commands += "transfer:${device.id}" }
     override fun setSleepTimer(option: SleepTimerOption?) {

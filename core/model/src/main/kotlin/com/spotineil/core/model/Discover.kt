@@ -282,6 +282,11 @@ fun YouTubeVideo.toPlayable() = PlayableMedia(
 
 val PlayableMedia.isYouTube: Boolean get() = mediaId.startsWith(YOUTUBE_MEDIA_PREFIX)
 
+/** The bare YouTube video id of a YouTube song, for caption/transcript lookups. */
+val PlayableMedia.youtubeVideoId: String?
+    get() = toYouTubeVideo()?.id
+        ?: uri.removePrefix("ytmusic:video:").takeIf { it != uri && it.isNotBlank() }
+
 fun PlayableMedia.toYouTubeVideo(): YouTubeVideo? = if (!isYouTube) null else YouTubeVideo(
     id = mediaId.removePrefix(YOUTUBE_MEDIA_PREFIX),
     title = if (artist.isNotBlank()) "$artist - $title" else title,

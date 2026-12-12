@@ -37,6 +37,8 @@ Everything below is free, with no account and no ads.
 - **Moods and genres** (OPM, Chill, Workout and more), charts, **artist pages** (popular songs, albums, singles, similar artists) and **album and playlist pages**.
 - **Start radio**, **Play similar**, **playlist radio** and autoplay when the queue runs out.
 - **YouTube links open in Spotineil**: tap or share a YouTube or YouTube Music link and it plays here, audio only.
+- **Listen Party**: start a party or join one with a code (or from the list of public parties), up to 100 people, all hearing the same song. Chat, ask the host for songs, and pick a party look.
+- **Voice control**: the mic on Home, in car mode and in party mode plays any song you name, and understands "pause", "next", "forward 10 seconds" and "2x speed".
 - **Spotineil Wrapped**: minutes listened, top songs and top artists for this month, this year or all time, with a card you can share. Counted on your phone only.
 - **Listening map**: a calendar of how much you listened each day, and a year-by-year list with minutes, songs and your most-played artist.
 
@@ -67,6 +69,7 @@ Everything below is free, with no account and no ads.
 - Swipe the cover to skip, slide between songs, mini player and queue (reorder, remove, save as playlist).
 - **Car mode** (just the song and very large buttons, with a mic button to ask for a song), **party mode** (car mode with an optional 4-digit passcode so nobody can skip, pause or leave, also from the notification, lock screen, Bluetooth or widgets), **sleep timer** that fades out, and an output picker (Bluetooth, wired, cast).
 - Controls on the **notification, lock screen and Bluetooth**, with a like button, and **Android Auto**. Ask the Assistant to "play … on Spotineil".
+- **Play on a TV or speaker**: songs saved on your phone can play on most smart TVs and network speakers (DLNA).
 - **Unplug your headphones** and the music fades out and pauses, instead of playing on the speaker.
 - **App shortcuts**: touch and hold the Spotineil icon for Liked Songs, Downloads, Wrapped and Shuffle Liked Songs.
 - Songs always start from the beginning; podcast episodes continue where you left them.
@@ -93,14 +96,16 @@ Everything below is free, with no account and no ads.
 ### 📚 Your library
 - **Liked Songs**, **your own playlists** (create, rename, reorder, delete, export and import as .json or .m3u to move them to another phone), **smart playlists** that fill themselves (Recently added, Never played, Top this month / year / all time, Forgotten gems) and **History** of every song you played, with a filter box.
 - Followed podcasts, saved stations, and the **music files on your phone** (which you can also delete from the app).
+- **Shared playlists**: share one of your playlists with a code, and friends who join it can add and remove songs too.
 - **Backup & restore**: save everything to a file and bring it back on any phone.
 - Your library is kept on your phone. If you sign in with Google (optional), it is also saved to that account, so it comes back on another phone.
 
 ### 📱 Widgets
-- Nine home-screen widgets: **Your playlists** (tap to shuffle), **Player** (2×2), **Now playing** (4×1), **Now playing with progress** (4×2), **Quick picks**, **Mini player** (2×1), **Quick actions** (4×1), **Recently played** (4×2) and **Lyrics** (4×2, the line being sung). Long-press your Home screen, tap Widgets and pick Spotineil.
+- Nine home-screen widgets: **Your playlists** (tap to shuffle), **Player** (2×2), **Now playing** (4×1), **Now playing with progress** (4×2), **Quick picks**, **Mini player** (2×1), **Quick actions** (4×1), **Recently played** (4×2) and **Lyrics** (4×2, the line being sung). The player widgets show the sung line too, and have tap-to-jump and −10s / +10s. Long-press your Home screen, tap Widgets and pick Spotineil.
 
 ### 🎨 Look and language
-- Themes: System, Light, Dark, AMOLED black and **Soft glass**, with 8 accent colours.
+- Themes: System, Light, Dark, AMOLED black, **Soft glass**, **Midnight blue** and **Sepia paper**, with 8 accent colours.
+- **Text size, font and text colour** of your choice, with a preview of each.
 - English, Spanish and Tagalog, or Automatic (follows your phone).
 - On tablets and wide screens, smart playlists, Liked Songs, History, Wrapped and the listening map open next to the list.
 

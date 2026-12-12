@@ -170,7 +170,7 @@ class YouTubePlayerViewModel @Inject constructor(
     private val lyrics = currentVideo.mapLatest { v ->
         v ?: return@mapLatest null
         // Lyrics are matched by song, artist and length.
-        runCatching { lyricsRepository.lyrics(LyricsQuery(v.songTitle, v.artist, null, v.durationMs)) }.getOrNull()
+        runCatching { lyricsRepository.lyrics(LyricsQuery(v.songTitle, v.artist, null, v.durationMs, v.id)) }.getOrNull()
     }
 
     private val isLiked = currentVideo.flatMapLatest { v -> if (v == null) flowOf(false) else liked.isLiked(v.toPlayable().mediaId) }

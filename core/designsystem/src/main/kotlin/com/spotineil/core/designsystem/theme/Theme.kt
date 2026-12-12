@@ -16,6 +16,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +30,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.spotineil.core.model.AccentColor
+import com.spotineil.core.model.AppFont
+import com.spotineil.core.model.TextColor
+import com.spotineil.core.model.TextSize
 import com.spotineil.core.model.ThemeMode
 
 /** When true, components request smaller images (Settings → Data saver). */
@@ -146,6 +150,75 @@ private fun glassScheme(accent: Color): ColorScheme {
     )
 }
 
+// ---------------------------------------------------------------------------------------------
+// Midnight: a dark theme with a deep blue background instead of grey.
+// ---------------------------------------------------------------------------------------------
+
+private fun midnightScheme(accent: Color): ColorScheme {
+    val bg = Color(0xFF0E1630)
+    return darkColorScheme(
+        primary = accent,
+        onPrimary = Color.Black,
+        primaryContainer = accent.copy(alpha = 0.26f).compositeOver(bg),
+        onPrimaryContainer = Color.White,
+        secondary = Color(0xFFA9B6D6),
+        onSecondary = Color.Black,
+        secondaryContainer = Color(0xFF1B2647),
+        onSecondaryContainer = Color(0xFFE6ECFF),
+        tertiary = accent,
+        background = bg,
+        onBackground = Color(0xFFE8EDFF),
+        surface = bg,
+        onSurface = Color(0xFFE8EDFF),
+        surfaceVariant = Color(0xFF1B2647),
+        onSurfaceVariant = Color(0xFFAFB9D6),
+        surfaceContainerLowest = Color(0xFF0A1024),
+        surfaceContainerLow = Color(0xFF121A36),
+        surfaceContainer = Color(0xFF162040),
+        surfaceContainerHigh = Color(0xFF1B2648),
+        surfaceContainerHighest = Color(0xFF202C52),
+        outline = Color(0xFF4A5680),
+        outlineVariant = Color(0xFF2C3860),
+        error = Color(0xFFF15E6C),
+        onError = Color.Black,
+    )
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sepia: a light theme on warm paper, easy on the eyes at night.
+// ---------------------------------------------------------------------------------------------
+
+private fun sepiaScheme(accent: Color): ColorScheme {
+    val paper = Color(0xFFF4ECD8)
+    val primary = if (accent.luminance() > 0.4f) accent.darken(0.35f) else accent
+    return lightColorScheme(
+        primary = primary,
+        onPrimary = Color.White,
+        primaryContainer = accent.copy(alpha = 0.22f).compositeOver(paper),
+        onPrimaryContainer = Color(0xFF3A2A12),
+        secondary = Color(0xFF7A6A52),
+        onSecondary = Color.White,
+        secondaryContainer = Color(0xFFEADFC7),
+        onSecondaryContainer = Color(0xFF2E2416),
+        tertiary = primary,
+        background = paper,
+        onBackground = Color(0xFF2E2416),
+        surface = paper,
+        onSurface = Color(0xFF2E2416),
+        surfaceVariant = Color(0xFFEADFC7),
+        onSurfaceVariant = Color(0xFF6B5B45),
+        surfaceContainerLowest = Color(0xFFFFF9EC),
+        surfaceContainerLow = Color(0xFFF8F1E0),
+        surfaceContainer = Color(0xFFF1E8D3),
+        surfaceContainerHigh = Color(0xFFEADFC7),
+        surfaceContainerHighest = Color(0xFFE3D6BB),
+        outline = Color(0xFFB3A489),
+        outlineVariant = Color(0xFFD8CBB2),
+        error = Color(0xFFB3261E),
+        onError = Color.White,
+    )
+}
+
 /** The glass backdrop: deep navy with soft blobs of the accent, violet and cyan. */
 private fun Modifier.glassBackdrop(accent: Color): Modifier = drawBehind {
     val w = size.width
@@ -211,7 +284,8 @@ private fun Color.darken(fraction: Float) = Color(red * (1 - fraction), green * 
 fun isAppInDarkTheme(mode: ThemeMode): Boolean = when (mode) {
     ThemeMode.System -> isSystemInDarkTheme()
     ThemeMode.Light -> false
-    ThemeMode.Dark, ThemeMode.Amoled, ThemeMode.Glass -> true
+    ThemeMode.Dark, ThemeMode.Amoled, ThemeMode.Glass, ThemeMode.Midnight -> true
+    ThemeMode.Sepia -> false
 }
 
 @Composable
@@ -220,6 +294,9 @@ fun SpotineilTheme(
     accent: AccentColor = AccentColor.Green,
     dataSaver: Boolean = false,
     useSystemColors: Boolean = false,
+    font: AppFont = AppFont.Manrope,
+    textSize: TextSize = TextSize.Normal,
+    textColor: TextColor = TextColor.Default,
     content: @Composable () -> Unit,
 ) {
     val accentColor = Color(accent.argb)
@@ -231,15 +308,32 @@ fun SpotineilTheme(
         // A plain colour scheme (the accent-based one, or the system's) is the same for every theme
         // except Soft glass, which needs its translucent surfaces whatever the theme is.
         glass -> glassScheme(accentColor)
+        themeMode == ThemeMode.Midnight -> midnightScheme(accentColor)
+        themeMode == ThemeMode.Sepia -> sepiaScheme(accentColor)
         dynamic && dark -> dynamicDarkColorScheme(context)
         dynamic -> dynamicLightColorScheme(context)
         dark -> darkScheme(accentColor, amoled = themeMode == ThemeMode.Amoled)
         else -> lightScheme(accentColor)
     }
+    // A chosen text colour replaces the scheme's own, so every screen follows it at once — the
+    // screens paint their text with `onSurface` / `onSurfaceVariant`, not with a fixed colour.
+    // A colour too close to the background (White on Light, Black on Dark) is ignored, so text
+    // never turns invisible when the theme or the phone's dark mode changes.
+    val background = scheme.background.luminance()
+    val chosenText = textColor.argb?.let { Color(it) }?.takeIf {
+        val l = it.luminance()
+        (maxOf(l, background) + 0.05f) / (minOf(l, background) + 0.05f) >= 3f
+    }
+    val textScheme = if (chosenText == null) scheme else scheme.copy(
+        onSurface = chosenText,
+        onBackground = chosenText,
+        onSurfaceVariant = chosenText.copy(alpha = 0.78f),
+    )
+    val typography = remember(font, textSize) { appTypography(font, textSize.scale) }
     CompositionLocalProvider(LocalDataSaver provides dataSaver, LocalGlass provides glass) {
         MaterialTheme(
-            colorScheme = scheme,
-            typography = SpotineilTypography,
+            colorScheme = textScheme,
+            typography = typography,
             shapes = SpotineilShapes,
         ) {
             // Always the same Box: wrapping the content only for one theme would rebuild the whole app

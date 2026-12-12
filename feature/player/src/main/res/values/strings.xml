@@ -25,6 +25,11 @@
     <string name="player_choose_output">Choose where to play</string>
     <string name="player_pair_device">Pair a Bluetooth device</string>
     <string name="player_cast">Cast to a screen or speaker</string>
+    <string name="player_dlna_title">TVs and speakers on this network</string>
+    <string name="player_dlna_scanning">Looking for devices on this network…</string>
+    <string name="player_dlna_none">No TV or speaker found on this network.</string>
+    <string name="player_dlna_not_local">Only downloaded or on-device songs can play on another device.</string>
+    <string name="player_dlna_playing">Playing now — tap to stop</string>
     <string name="player_sleep_timer">Sleep timer</string>
     <string name="player_sleep_minutes">%1$d minutes</string>
     <string name="player_sleep_end_of_track">End of track</string>
@@ -55,7 +60,7 @@
     <string name="karaoke_vocals_preparing">Taking the voice out…</string>
     <string name="player_party_mode">Party mode</string>
     <string name="player_voice_search">Voice search</string>
-    <string name="player_voice_prompt">Say a song or artist</string>
+    <string name="player_voice_prompt">Say a song, or “pause”, “next”, “forward 10 seconds”</string>
     <string name="player_voice_not_found">No song found for that.</string>
     <string name="player_voice_unavailable">Voice search is not available on this phone.</string>
     <string name="player_party_set_code">Set a 4-digit passcode so nobody can skip songs or pause the music.</string>
