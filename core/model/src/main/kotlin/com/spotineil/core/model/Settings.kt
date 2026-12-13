@@ -131,6 +131,16 @@ data class AudioSettings(
     val skipSilence: Boolean = false,
     /** Playback speed for podcast episodes (music always plays at 1x). */
     val podcastSpeed: Float = 1f,
+    /** Custom fades (Settings → Playback → Playback Fade). All off by default: normal playback. */
+    val fadeInEnabled: Boolean = false,
+    val fadeOutEnabled: Boolean = false,
+    /** How long a fade-in or fade-out lasts, in seconds (1..10). */
+    val fadeInSeconds: Int = 3,
+    val fadeOutSeconds: Int = 3,
+    /** Also fade in when paused music resumes (not only when a song starts). */
+    val fadeOnResume: Boolean = false,
+    /** Fade out and back in around next/previous skips. */
+    val fadeOnSkip: Boolean = false,
 ) {
     /** The gains in use. */
     val gains: List<Int> get() = if (eqPreset == EqPreset.Custom) eqCustom else eqPreset.gains
@@ -184,6 +194,139 @@ enum class AppLanguage(val tag: String) {
     Tagalog("fil"),
 }
 
+/**
+ * Where the mini player lives while a song is loaded. [Bottom] is the docked bar above the
+ * navigation (the default); the floating modes replace it with a draggable widget.
+ */
+enum class MiniPlayerDisplay {
+    /** The mini player docked above the bottom navigation, as always. */
+    Bottom,
+
+    /** A small floating music button; tapping it expands to the floating mini-player bar. */
+    FloatingIcon,
+
+    /** The whole mini-player bar floats and can be dragged anywhere. */
+    FloatingBar,
+}
+
+/** One customizable player gesture (Settings → Playback → Player Gestures). */
+enum class GestureSlot {
+    DoubleTapArtwork,
+    DoubleTapRight,
+    SwipeUp,
+    SwipeDown,
+    LongPressArtwork,
+}
+
+/** What a [GestureSlot] does when it is performed on the full player. */
+enum class GestureAction {
+    None,
+    Like,
+    OpenLyrics,
+    Minimize,
+    Forward10,
+    Back10,
+    Next,
+    Previous,
+    TogglePlayPause,
+    CoverSheet,
+    Visualizer,
+}
+
+/** The chosen [GestureAction] per [GestureSlot]; defaults match the long-standing behaviour. */
+data class GestureConfig(
+    val doubleTapArtwork: GestureAction = GestureAction.Like,
+    val doubleTapRight: GestureAction = GestureAction.Forward10,
+    val swipeUp: GestureAction = GestureAction.OpenLyrics,
+    val swipeDown: GestureAction = GestureAction.Minimize,
+    val longPressArtwork: GestureAction = GestureAction.CoverSheet,
+) {
+    fun actionFor(slot: GestureSlot): GestureAction = when (slot) {
+        GestureSlot.DoubleTapArtwork -> doubleTapArtwork
+        GestureSlot.DoubleTapRight -> doubleTapRight
+        GestureSlot.SwipeUp -> swipeUp
+        GestureSlot.SwipeDown -> swipeDown
+        GestureSlot.LongPressArtwork -> longPressArtwork
+    }
+
+    fun with(slot: GestureSlot, action: GestureAction): GestureConfig = when (slot) {
+        GestureSlot.DoubleTapArtwork -> copy(doubleTapArtwork = action)
+        GestureSlot.DoubleTapRight -> copy(doubleTapRight = action)
+        GestureSlot.SwipeUp -> copy(swipeUp = action)
+        GestureSlot.SwipeDown -> copy(swipeDown = action)
+        GestureSlot.LongPressArtwork -> copy(longPressArtwork = action)
+    }
+}
+
+/** An optional full-player button that Settings → Playback → Player Buttons can hide or move. */
+enum class PlayerButtonKey {
+    Shuffle, Repeat, Like, Download, SleepTimer, CarMode, PartyMode,
+    Devices, Lyrics, AddToPlaylist, Queue,
+}
+
+/** Ready-made button arrangements; [Custom] means the listener changed things by hand. */
+enum class PlayerButtonPreset { Minimal, Standard, Advanced, Custom }
+
+/**
+ * Which optional player buttons show, and the order of the bottom action row. Previous,
+ * Play/Pause and Next are never customizable — they always stay.
+ */
+data class PlayerButtonLayout(
+    val preset: PlayerButtonPreset = PlayerButtonPreset.Standard,
+    val hidden: Set<PlayerButtonKey> = emptySet(),
+    val bottomRowOrder: List<PlayerButtonKey> = DEFAULT_BOTTOM_ROW_ORDER,
+) {
+    companion object {
+        val DEFAULT_BOTTOM_ROW_ORDER: List<PlayerButtonKey> = listOf(
+            PlayerButtonKey.Devices,
+            PlayerButtonKey.Lyrics,
+            PlayerButtonKey.AddToPlaylist,
+            PlayerButtonKey.Queue,
+        )
+
+        /** The layout a preset starts from (Custom keeps the current one). */
+        fun forPreset(preset: PlayerButtonPreset, current: PlayerButtonLayout): PlayerButtonLayout = when (preset) {
+            PlayerButtonPreset.Minimal -> PlayerButtonLayout(
+                preset = PlayerButtonPreset.Minimal,
+                hidden = setOf(
+                    PlayerButtonKey.Shuffle,
+                    PlayerButtonKey.Repeat,
+                    PlayerButtonKey.Devices,
+                    PlayerButtonKey.AddToPlaylist,
+                    PlayerButtonKey.CarMode,
+                    PlayerButtonKey.PartyMode,
+                ),
+                bottomRowOrder = DEFAULT_BOTTOM_ROW_ORDER,
+            )
+            PlayerButtonPreset.Standard -> PlayerButtonLayout(preset = PlayerButtonPreset.Standard)
+            PlayerButtonPreset.Advanced -> PlayerButtonLayout(
+                preset = PlayerButtonPreset.Advanced,
+                bottomRowOrder = listOf(
+                    PlayerButtonKey.Queue,
+                    PlayerButtonKey.Lyrics,
+                    PlayerButtonKey.AddToPlaylist,
+                    PlayerButtonKey.Devices,
+                ),
+            )
+            PlayerButtonPreset.Custom -> current.copy(preset = PlayerButtonPreset.Custom)
+        }
+    }
+}
+
+/** How often playlists get a cleanup suggestion badge (never means only on demand). */
+enum class CleanupReminderFrequency { Never, Weekly, Monthly }
+
+/** Automatic Playlist Cleanup switches (Settings → Library). Nothing deletes without approval. */
+data class PlaylistCleanupSettings(
+    val enabled: Boolean = true,
+    val checkDuplicates: Boolean = true,
+    val checkUnavailable: Boolean = true,
+    val checkInactive: Boolean = true,
+    val reminderFrequency: CleanupReminderFrequency = CleanupReminderFrequency.Weekly,
+    /** Remove exact duplicates found by a scan without asking first. Off by default. */
+    val autoApplyDuplicates: Boolean = false,
+)
+
 data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.Dark,
     val accent: AccentColor = AccentColor.Green,
@@ -222,6 +365,91 @@ data class UserSettings(
      * screen is shown; its "Get started" button turns this on.
      */
     val guestMode: Boolean = false,
+    /** Where the mini player is shown (see [MiniPlayerDisplay]). */
+    val miniPlayerDisplay: MiniPlayerDisplay = MiniPlayerDisplay.Bottom,
+    /**
+     * Where the floating mini player was left, as fractions (0..1) of how far it can move
+     * inside its container. Null until it is first dragged; the default spot is used then.
+     */
+    val floatingPlayerX: Float? = null,
+    val floatingPlayerY: Float? = null,
+    /** What the customizable player gestures do (see [GestureConfig]). */
+    val gestures: GestureConfig = GestureConfig(),
+    /** Intro/outro skipping (Settings → Playback). Off by default; see [SkipSegment]. */
+    val skipIntroEnabled: Boolean = false,
+    val skipOutroEnabled: Boolean = false,
+    /** Default intro skipped on songs without their own setting, in seconds (0 = none). */
+    val defaultIntroSeconds: Int = 0,
+    /** Default outro skipped at the end of songs without their own setting, in seconds from the end. */
+    val defaultOutroSeconds: Int = 0,
+    /** Listening goals (Settings → Listening). Off by default; counted from the play log. */
+    val goalsEnabled: Boolean = false,
+    val dailyGoalMinutes: Int = 60,
+    val weeklyGoalMinutes: Int = 300,
+    /** Optional daily reminder at [goalReminderHour]:[goalReminderMinute] (24h clock values). */
+    val goalRemindersEnabled: Boolean = false,
+    val goalReminderHour: Int = 20,
+    val goalReminderMinute: Int = 0,
+    /**
+     * Streaks/counts only look at listening from this moment (epoch ms; 0 = everything).
+     * "Reset goal statistics" in Settings moves it to now.
+     */
+    val goalsBaselineEpochMs: Long = 0,
+    /** The lyrics panel's look (see [LyricsAppearance]). */
+    val lyricsAppearance: LyricsAppearance = LyricsAppearance(),
+    /** Which optional player buttons show, and their order (see [PlayerButtonLayout]). */
+    val playerButtons: PlayerButtonLayout = PlayerButtonLayout(),
+    /** Playlist cleanup switches (see [PlaylistCleanupSettings]). */
+    val playlistCleanup: PlaylistCleanupSettings = PlaylistCleanupSettings(),
+    /** When a playlist cleanup scan last ran (epoch ms, 0 = never), for the reminder badge. */
+    val cleanupLastScanAt: Long = 0,
+)
+
+/**
+ * One song's intro/outro skip setting, kept by stable id (its uri) in the skip-segments store.
+ * [introMs] is how much of the start to jump over; [outroStartMs] is the timestamp (from the
+ * song's start) at which playback moves on to the next song. Title/artist are only for the
+ * "manage saved" list in Settings.
+ */
+/** How the sung line is picked out in the lyrics panel. */
+enum class LyricsHighlight { Solid, Gradient, Underline, Glow, WordReveal }
+
+/** How a line arrives when it becomes the sung one. */
+enum class LyricsAnimation { Fade, SlideUp, Scale, WordReveal, None }
+
+/** What sits behind the lyrics. Default keeps the player's artwork backdrop. */
+enum class LyricsBackground { Default, Solid, Dark, Gradient, Accent }
+
+/** How many lines the panel shows, and how big. */
+enum class LyricsLayout { Full, Focused, CurrentOnly, Centered, Karaoke }
+
+/** Font weight for lyrics; Follow keeps the panel's own weights. */
+enum class LyricsWeight { Follow, Normal, Bold, ExtraBold }
+
+/**
+ * The lyrics panel's look (Settings → Appearance → Lyrics appearance). Defaults reproduce the
+ * long-standing panel exactly: app font, solid highlight, fade, backdrop, full list.
+ */
+data class LyricsAppearance(
+    val highlight: LyricsHighlight = LyricsHighlight.Solid,
+    val animation: LyricsAnimation = LyricsAnimation.Fade,
+    val background: LyricsBackground = LyricsBackground.Default,
+    val layout: LyricsLayout = LyricsLayout.Full,
+    /** Null follows the app's chosen font. */
+    val font: AppFont? = null,
+    /** Multiplies the panel's font sizes (0.8–1.6). */
+    val fontScale: Float = 1f,
+    val weight: LyricsWeight = LyricsWeight.Follow,
+    val activeColor: TextColor = TextColor.Default,
+    val inactiveColor: TextColor = TextColor.Default,
+)
+
+@kotlinx.serialization.Serializable
+data class SkipSegment(
+    val introMs: Long = 0,
+    val outroStartMs: Long = 0,
+    val title: String = "",
+    val artist: String = "",
 )
 
 /** The file type songs are saved as. */

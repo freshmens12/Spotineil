@@ -443,6 +443,10 @@ interface PlayLogDao {
     @Query("SELECT playedAt, listenedMs, mediaId, artist FROM play_log WHERE playedAt >= :since ORDER BY playedAt")
     suspend fun playsSince(since: Long): List<PlayRowLite>
 
+    /** Every logged listen inside [start, end), in the order it played (the daily timeline). */
+    @Query("SELECT * FROM play_log WHERE playedAt >= :start AND playedAt < :end ORDER BY playedAt ASC")
+    suspend fun entriesBetween(start: Long, end: Long): List<PlayLogEntity>
+
     /** All distinct mediaIds that have been played (for "Never Played" smart playlist) */
     @Query("SELECT DISTINCT mediaId FROM play_log")
     suspend fun allPlayedMediaIds(): List<String>

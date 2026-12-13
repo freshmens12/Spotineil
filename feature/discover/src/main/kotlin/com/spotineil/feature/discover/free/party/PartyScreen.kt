@@ -194,10 +194,61 @@ private val partyThemes = listOf(
         beam = Color(0xFF9E9E9E),
         sparkle = Color(0xFFFFFFFF),
     ),
+    PartyTheme(
+        key = "ocean",
+        label = R.string.party_theme_ocean,
+        background = listOf(Color(0xFF02131F), Color(0xFF04344D), Color(0xFF021021)),
+        accent = Color(0xFF40C4FF),
+        beam = Color(0xFF00E5FF),
+        sparkle = Color(0xFF84FFFF),
+    ),
+    PartyTheme(
+        key = "galaxy",
+        label = R.string.party_theme_galaxy,
+        background = listOf(Color(0xFF0D0221), Color(0xFF2A0A4A), Color(0xFF050510)),
+        accent = Color(0xFFB388FF),
+        beam = Color(0xFFEA80FC),
+        sparkle = Color(0xFFFFD54F),
+    ),
+    PartyTheme(
+        key = "forest",
+        label = R.string.party_theme_forest,
+        background = listOf(Color(0xFF02120A), Color(0xFF0B3D2E), Color(0xFF04140F)),
+        accent = Color(0xFF69F0AE),
+        beam = Color(0xFFB9F6CA),
+        sparkle = Color(0xFFFFF59D),
+    ),
+    PartyTheme(
+        key = "candy",
+        label = R.string.party_theme_candy,
+        background = listOf(Color(0xFF2B0A1E), Color(0xFF6A1B4D), Color(0xFF1A0B2E)),
+        accent = Color(0xFFFF80AB),
+        beam = Color(0xFFFF8A65),
+        sparkle = Color(0xFFEA80FC),
+    ),
+    PartyTheme(
+        key = "fire",
+        label = R.string.party_theme_fire,
+        background = listOf(Color(0xFF1A0500), Color(0xFF4E1300), Color(0xFF140404)),
+        accent = Color(0xFFFF9100),
+        beam = Color(0xFFFF5252),
+        sparkle = Color(0xFFFFD740),
+    ),
+    PartyTheme(
+        key = "aurora",
+        label = R.string.party_theme_aurora,
+        background = listOf(Color(0xFF01141A), Color(0xFF06332E), Color(0xFF0B1030)),
+        accent = Color(0xFF64FFDA),
+        beam = Color(0xFFB388FF),
+        sparkle = Color(0xFF82B1FF),
+    ),
 )
 
 private fun themeFor(key: String): PartyTheme =
     partyThemes.firstOrNull { it.key == key } ?: partyThemes.first()
+
+/** The host drives the room; so does a guest when approval is off (the panel's can_control). */
+private val PartySeen.controlsRoom: Boolean get() = youAreHost || canControl
 
 private val white = Color.White
 private val white70 = Color.White.copy(alpha = 0.70f)
@@ -218,13 +269,22 @@ fun PartyScreen(nav: FreeNavigation, viewModel: PartyViewModel = hiltViewModel()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val hosted by viewModel.hosted.collectAsStateWithLifecycle()
     val publicRooms by viewModel.publicRooms.collectAsStateWithLifecycle()
+    val account by viewModel.account.collectAsStateWithLifecycle()
+    val signInBusy by viewModel.signInBusy.collectAsStateWithLifecycle()
+    val displayName by viewModel.displayName.collectAsStateWithLifecycle()
     val joined = room
     if (joined == null) {
         PartySetupScreen(
             busy = busy,
             hosted = hosted,
             publicRooms = publicRooms,
+            signedIn = account != null,
+            panelConfigured = viewModel.panelConfigured,
+            signInBusy = signInBusy,
+            displayName = displayName,
             onBack = nav.onBack,
+            onSignIn = { viewModel.signIn(context) },
+            onSaveName = viewModel::saveDisplayName,
             onCreate = viewModel::createParty,
             onJoin = viewModel::join,
             onRejoinHosted = viewModel::rejoinHosted,
@@ -246,7 +306,13 @@ private fun PartySetupScreen(
     busy: Boolean,
     hosted: HostedParty?,
     publicRooms: List<PartyPublicSeen>?,
+    signedIn: Boolean,
+    panelConfigured: Boolean,
+    signInBusy: Boolean,
+    displayName: String,
     onBack: () -> Unit,
+    onSignIn: () -> Unit,
+    onSaveName: (String) -> Unit,
     onCreate: (String, Boolean) -> Unit,
     onJoin: (String) -> Unit,
     onRejoinHosted: () -> Unit,
@@ -258,6 +324,9 @@ private fun PartySetupScreen(
     var code by rememberSaveable { mutableStateOf("") }
     var partyName by rememberSaveable { mutableStateOf("") }
     var isPublic by rememberSaveable { mutableStateOf(false) }
+    // The name everyone sees for this phone in a party. It follows the account until the
+    // person types their own here (saved on this phone, sent with every join).
+    var nameEdit by remember(displayName) { mutableStateOf(displayName) }
     LaunchedEffect(Unit) { onEnterSetup() }
     DisposableEffect(Unit) { onDispose { onExitSetup() } }
     Box(Modifier.fillMaxSize()) {
@@ -283,6 +352,61 @@ private fun PartySetupScreen(
                 Spacer(Modifier.height(10.dp))
                 Text(stringResource(R.string.party_setup_desc), style = MaterialTheme.typography.bodyLarge, color = white70)
                 Spacer(Modifier.height(26.dp))
+                if (!signedIn) {
+                    // Listen Party is Google-only: without an account there is nothing to
+                    // create or join yet, so the sign-in card replaces the setup cards.
+                    GlassCard(Modifier.fillMaxWidth()) {
+                        Text(
+                            stringResource(R.string.party_sign_in_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = white,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            stringResource(R.string.party_sign_in_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = white70,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        if (panelConfigured) {
+                            Button(
+                                onClick = onSignIn,
+                                enabled = !signInBusy,
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = Color.Black),
+                            ) {
+                                if (signInBusy) {
+                                    CircularProgressIndicator(Modifier.size(18.dp), color = Color.Black, strokeWidth = 2.dp)
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.party_sign_in_button), fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            Text(
+                                stringResource(R.string.party_sign_in_unavailable),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = white70,
+                            )
+                        }
+                    }
+                } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = nameEdit,
+                        onValueChange = { nameEdit = it.take(40) },
+                        label = { Text(stringResource(R.string.party_your_name)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = darkFieldColors(theme.accent),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(onClick = { onSaveName(nameEdit) }) {
+                        Text(stringResource(R.string.party_name_save), color = theme.accent, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
                 GlassCard {
                     OutlinedTextField(
                         value = partyName,
@@ -403,6 +527,7 @@ private fun PartySetupScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                }
                 Spacer(Modifier.height(24.dp))
             }
         }
@@ -522,6 +647,7 @@ private sealed interface PartySheet {
     data object Settings : PartySheet
     data object AddSong : PartySheet
     data object Lyrics : PartySheet
+    data object ThemeRequest : PartySheet
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -545,6 +671,7 @@ private fun PartyRoomScreen(live: PartySeen?, roomCode: String, viewModel: Party
     var sheet by remember { mutableStateOf<PartySheet?>(null) }
     var confirmEnd by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var showNameDialog by remember { mutableStateOf(false) }
     val playback by viewModel.playback.collectAsStateWithLifecycle()
     val lyricsUi by viewModel.lyricsUi.collectAsStateWithLifecycle()
     val now = rememberNow()
@@ -566,6 +693,7 @@ private fun PartyRoomScreen(live: PartySeen?, roomCode: String, viewModel: Party
                 onCopy = { viewModel.copyCode(seen.code) },
                 onMembers = { sheet = PartySheet.Members },
                 onSettings = { sheet = PartySheet.Settings },
+                onYourName = { showNameDialog = true },
                 onLeave = leaveAndBack,
                 onEnd = { confirmEnd = true },
             )
@@ -586,7 +714,12 @@ private fun PartyRoomScreen(live: PartySeen?, roomCode: String, viewModel: Party
             )
             when (tab) {
                 PartyTab.Queue -> QueueTab(live = seen, theme = theme, viewModel = viewModel, onAdd = { sheet = PartySheet.AddSong })
-                PartyTab.Requests -> RequestsTab(live = seen, theme = theme, viewModel = viewModel)
+                PartyTab.Requests -> RequestsTab(
+                    live = seen,
+                    theme = theme,
+                    viewModel = viewModel,
+                    onAskLook = { sheet = PartySheet.ThemeRequest },
+                )
                 PartyTab.Chat -> ChatTab(live = seen, theme = theme, viewModel = viewModel)
             }
         }
@@ -595,7 +728,14 @@ private fun PartyRoomScreen(live: PartySeen?, roomCode: String, viewModel: Party
     when (sheet) {
         PartySheet.Members -> MembersSheet(live = seen, theme = theme, onDismiss = { sheet = null })
         PartySheet.Settings -> SettingsSheet(live = seen, theme = theme, viewModel = viewModel, onDismiss = { sheet = null })
-        PartySheet.AddSong -> AddSongSheet(isHost = seen.youAreHost, theme = theme, viewModel = viewModel, onDismiss = { sheet = null })
+        PartySheet.ThemeRequest -> ThemeRequestSheet(live = seen, theme = theme, viewModel = viewModel, onDismiss = { sheet = null })
+        PartySheet.AddSong -> AddSongSheet(
+            isHost = seen.youAreHost,
+            canControl = seen.canControl,
+            theme = theme,
+            viewModel = viewModel,
+            onDismiss = { sheet = null },
+        )
         PartySheet.Lyrics -> PartyLyricsScreen(
             live = seen,
             playback = playback,
@@ -628,6 +768,54 @@ private fun PartyRoomScreen(live: PartySeen?, roomCode: String, viewModel: Party
             },
         )
     }
+
+    if (showNameDialog) {
+        val currentName by viewModel.displayName.collectAsStateWithLifecycle()
+        var nameText by remember(currentName) { mutableStateOf(currentName) }
+        AlertDialog(
+            containerColor = com.spotineil.core.designsystem.theme.dialogContainer(),
+            onDismissRequest = { showNameDialog = false },
+            title = { Text(stringResource(R.string.party_your_name)) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = nameText,
+                        onValueChange = { nameText = it.take(40) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        stringResource(R.string.party_your_name_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showNameDialog = false
+                    viewModel.saveDisplayName(nameText)
+                }) {
+                    Text(stringResource(R.string.party_name_save))
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        showNameDialog = false
+                        viewModel.saveDisplayName("")
+                    }) {
+                        Text(stringResource(R.string.party_name_clear))
+                    }
+                    TextButton(onClick = { showNameDialog = false }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -640,6 +828,7 @@ private fun PartyTopBar(
     onCopy: () -> Unit,
     onMembers: () -> Unit,
     onSettings: () -> Unit,
+    onYourName: () -> Unit,
     onLeave: () -> Unit,
     onEnd: () -> Unit,
 ) {
@@ -679,6 +868,10 @@ private fun PartyTopBar(
                 Icon(Icons.Rounded.MoreVert, null, tint = white)
             }
             DropdownMenu(expanded = showMenu, onDismissRequest = { onShowMenu(false) }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.party_your_name)) },
+                    onClick = { onShowMenu(false); onYourName() },
+                )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.party_leave)) },
                     onClick = { onShowMenu(false); onLeave() },
@@ -751,17 +944,19 @@ private fun NowPlayingCard(
 ) {
     val isHost = live.youAreHost
     val projection = remember(live, now) { live.projection(now) }
-    val hostTrack = playback.track?.media
-    // The host's player only counts as the party's while it is actually playing a room
-    // song. On personal playback the card follows the room's own timeline instead.
-    val hostOnParty = isHost && hostTrack != null && live.tracks.any { it.mediaId == hostTrack.mediaId }
-    val track: PlayableMedia? = if (hostOnParty) {
-        hostTrack
+    val localTrack = playback.track?.media
+    // This phone's player only counts as the party's while it is actually playing a room
+    // song, and only the host (or a guest with open control) drives the room from here.
+    // Otherwise — personal playback included — the card follows the room's own timeline.
+    val localOnParty = localTrack != null && live.tracks.any { it.mediaId == localTrack.mediaId }
+    val showControls = localOnParty && live.controlsRoom
+    val track: PlayableMedia? = if (showControls) {
+        localTrack
     } else {
         live.tracks.getOrNull(projection.index)
     }
-    val position = if (hostOnParty) playback.estimatedPosition(now) else projection.positionMs
-    val playing = if (hostOnParty) playback.isPlaying else live.isPlaying
+    val position = if (showControls) playback.estimatedPosition(now) else projection.positionMs
+    val playing = if (showControls) playback.isPlaying else live.isPlaying
     val duration = (track?.durationMs ?: 0L).coerceAtLeast(0L)
     val fraction = if (duration > 0L) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     var drag by remember(track?.mediaId) { mutableStateOf<Float?>(null) }
@@ -829,6 +1024,7 @@ private fun NowPlayingCard(
                         stringResource(
                             when {
                                 isHost -> R.string.party_you_host
+                                live.canControl -> R.string.party_control_you
                                 live.hostPresent -> R.string.party_following_host
                                 else -> R.string.party_host_away
                             },
@@ -848,7 +1044,7 @@ private fun NowPlayingCard(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            if (hostOnParty) {
+            if (showControls) {
                 IconButton(onClick = viewModel::previous, modifier = Modifier.size(36.dp)) {
                     Icon(Icons.Rounded.SkipPrevious, null, tint = white, modifier = Modifier.size(20.dp))
                 }
@@ -873,7 +1069,7 @@ private fun NowPlayingCard(
         }
         Spacer(Modifier.height(10.dp))
         if (track != null && duration > 0L) {
-            if (hostOnParty) {
+            if (showControls) {
                 Slider(
                     value = drag ?: fraction,
                     onValueChange = { drag = it },
@@ -990,7 +1186,7 @@ private fun QueueTab(live: PartySeen, theme: PartyTheme, viewModel: PartyViewMod
                 Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(7.dp))
                 Text(
-                    stringResource(if (live.youAreHost) R.string.party_add_song else R.string.party_request_song),
+                    stringResource(if (live.controlsRoom) R.string.party_add_song else R.string.party_request_song),
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -1003,7 +1199,7 @@ private fun QueueTab(live: PartySeen, theme: PartyTheme, viewModel: PartyViewMod
                 index = index,
                 media = media,
                 isCurrent = index == currentIndex,
-                canPlay = live.youAreHost,
+                canPlay = live.controlsRoom,
                 theme = theme,
                 onClick = { viewModel.playNow(index) },
             )
@@ -1064,7 +1260,12 @@ private fun QueueRow(
 // ---------------------------------------------------------------------------------------------
 
 @Composable
-private fun RequestsTab(live: PartySeen, theme: PartyTheme, viewModel: PartyViewModel) {
+private fun RequestsTab(
+    live: PartySeen,
+    theme: PartyTheme,
+    viewModel: PartyViewModel,
+    onAskLook: () -> Unit,
+) {
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
@@ -1077,6 +1278,21 @@ private fun RequestsTab(live: PartySeen, theme: PartyTheme, viewModel: PartyView
                 color = white45,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
             )
+        }
+        if (!live.youAreHost) {
+            item {
+                OutlinedButton(
+                    onClick = onAskLook,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, theme.accent.copy(alpha = 0.6f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.accent),
+                ) {
+                    Icon(Icons.Rounded.Star, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text(stringResource(R.string.party_theme_request_button), fontWeight = FontWeight.Bold)
+                }
+            }
         }
         if (live.requests.isEmpty()) {
             item {
@@ -1100,31 +1316,54 @@ private fun RequestRow(request: PartyRequestSeen, isHost: Boolean, theme: PartyT
         "declined" -> Color(0xFFFF5252)
         else -> theme.accent
     }
+    // A look request carries a theme key instead of a song: its swatch stands in for the cover.
+    val isTheme = request.kind == "theme"
+    val askedTheme = request.theme?.let { themeFor(it) }
     GlassCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CoverImage(
-                request.media?.artworkUrl,
-                null,
-                Modifier.size(48.dp),
-                shape = RoundedCornerShape(12.dp),
-            )
+            if (isTheme && askedTheme != null) {
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Brush.linearGradient(askedTheme.background))
+                        .border(1.dp, askedTheme.accent.copy(alpha = 0.6f), RoundedCornerShape(12.dp)),
+                )
+            } else {
+                CoverImage(
+                    request.media?.artworkUrl,
+                    null,
+                    Modifier.size(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                )
+            }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    request.media?.title ?: stringResource(R.string.party_no_song),
+                    if (isTheme && askedTheme != null) {
+                        stringResource(
+                            R.string.party_theme_request_wants,
+                            request.name.ifBlank { stringResource(R.string.party_guest_name) },
+                            stringResource(askedTheme.label),
+                        )
+                    } else {
+                        request.media?.title ?: stringResource(R.string.party_no_song)
+                    },
                     style = MaterialTheme.typography.bodyLarge,
                     color = white,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    request.media?.artist.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = white70,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (!isTheme) {
+                    Text(
+                        request.media?.artist.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = white70,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
                     request.name.ifBlank { stringResource(R.string.party_guest_name) },
                     style = MaterialTheme.typography.labelSmall,
@@ -1306,13 +1545,13 @@ private fun PartyLyricsScreen(
     val now = rememberNow(250)
     val projection = remember(live, now) { live.projection(now) }
     val playerMedia = playback.track?.media
-    val onPartyPlayer = live.youAreHost && playerMedia != null &&
+    val onPartyPlayer = live.controlsRoom && playerMedia != null &&
         live.tracks.any { it.mediaId == playerMedia.mediaId }
     val track = if (onPartyPlayer) playerMedia else live.tracks.getOrNull(projection.index)
     val position = if (onPartyPlayer) playback.estimatedPosition(now) else projection.positionMs
     val duration = track?.durationMs ?: 0L
     val playing = if (onPartyPlayer) playback.isPlaying else live.isPlaying
-    val isHost = live.youAreHost
+    val canControl = live.controlsRoom
     val loaded = (lyricsUi as? PartyLyricsUi.Loaded)?.takeIf { it.mediaId == track?.mediaId }
     val lyrics = loaded?.lyrics
     val synced = lyrics?.isSynced == true
@@ -1410,7 +1649,7 @@ private fun PartyLyricsScreen(
                                 textAlign = TextAlign.Center,
                                 lineHeight = 28.sp,
                                 modifier = Modifier.then(
-                                    if (isHost) Modifier.clickable { viewModel.seek(previous.timeMs) } else Modifier,
+                                    if (canControl) Modifier.clickable { viewModel.seek(previous.timeMs) } else Modifier,
                                 ),
                             )
                             Spacer(Modifier.height(24.dp))
@@ -1441,7 +1680,7 @@ private fun PartyLyricsScreen(
                                 textAlign = TextAlign.Center,
                                 lineHeight = 30.sp,
                                 modifier = Modifier.then(
-                                    if (isHost) Modifier.clickable { viewModel.seek(next.timeMs) } else Modifier,
+                                    if (canControl) Modifier.clickable { viewModel.seek(next.timeMs) } else Modifier,
                                 ),
                             )
                         }
@@ -1458,7 +1697,7 @@ private fun PartyLyricsScreen(
                     gapSize = 0.dp,
                 )
             }
-            if (isHost) {
+            if (canControl) {
                 Box(
                     Modifier.fillMaxWidth().padding(top = 12.dp),
                     contentAlignment = Alignment.Center,
@@ -1538,6 +1777,54 @@ private fun MemberRow(member: PartyMember, theme: PartyTheme) {
                 Modifier.clip(RoundedCornerShape(50)).background(theme.accent.copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 2.dp),
             ) {
                 Text(stringResource(R.string.party_host_badge), style = MaterialTheme.typography.labelSmall, color = theme.accent)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ThemeRequestSheet(live: PartySeen, theme: PartyTheme, viewModel: PartyViewModel, onDismiss: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color(0xFF130E1C),
+        contentColor = white,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+        ) {
+            Text(
+                stringResource(R.string.party_theme_request_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.party_theme_only_host),
+                style = MaterialTheme.typography.bodySmall,
+                color = white45,
+            )
+            Spacer(Modifier.height(14.dp))
+            partyThemes.chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { option ->
+                        ThemeOption(
+                            theme = option,
+                            selected = option.key == live.theme,
+                            onClick = {
+                                viewModel.requestTheme(option.key)
+                                onDismiss()
+                            },
+                        )
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(10.dp))
             }
         }
     }
@@ -1674,7 +1961,13 @@ private fun RowScope.ThemeOption(theme: PartyTheme, selected: Boolean, onClick: 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddSongSheet(isHost: Boolean, theme: PartyTheme, viewModel: PartyViewModel, onDismiss: () -> Unit) {
+private fun AddSongSheet(
+    isHost: Boolean,
+    canControl: Boolean,
+    theme: PartyTheme,
+    viewModel: PartyViewModel,
+    onDismiss: () -> Unit,
+) {
     val query by viewModel.query.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
     val searching by viewModel.searching.collectAsStateWithLifecycle()
@@ -1696,7 +1989,7 @@ private fun AddSongSheet(isHost: Boolean, theme: PartyTheme, viewModel: PartyVie
                 .padding(bottom = 28.dp),
         ) {
             Text(
-                stringResource(if (isHost) R.string.party_add_song else R.string.party_request_song),
+                stringResource(if (isHost || canControl) R.string.party_add_song else R.string.party_request_song),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
@@ -1754,6 +2047,15 @@ private fun AddSongSheet(isHost: Boolean, theme: PartyTheme, viewModel: PartyVie
                         ) {
                             Text(stringResource(R.string.party_add_to_end))
                         }
+                    } else if (canControl) {
+                        // Open control: a guest adds at the end of the room list. No Play next —
+                        // that would rewrite the host's queue under everyone.
+                        Button(
+                            onClick = { viewModel.addToEnd(video); onDismiss() },
+                            colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = Color.Black),
+                        ) {
+                            Text(stringResource(R.string.party_add_to_end))
+                        }
                     } else {
                         Button(
                             onClick = { viewModel.request(video); onDismiss() },
@@ -1768,6 +2070,13 @@ private fun AddSongSheet(isHost: Boolean, theme: PartyTheme, viewModel: PartyVie
                 Spacer(Modifier.height(10.dp))
                 Text(
                     stringResource(R.string.party_host_add_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = white45,
+                )
+            } else if (canControl) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    stringResource(R.string.party_control_add_hint),
                     style = MaterialTheme.typography.labelSmall,
                     color = white45,
                 )

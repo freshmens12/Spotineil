@@ -280,7 +280,26 @@ private fun MainShell(mainViewModel: MainViewModel, free: Boolean) {
     val onFullPlayer = currentEntry?.destination?.hasRoute(YouTubePlayerRoute::class) == true
     val onParty = currentEntry?.destination?.hasRoute(com.spotineil.feature.discover.free.PartyRoute::class) == true
     val showMini = hasTrack && !onFullPlayer && !onParty
-    val bottomPadding = NavBarHeight + navInsets + if (showMini) MiniPlayerHeight else 0.dp
+    // A floating mini player (Settings → Music Player Display) takes no docked space, so the
+    // lists do not keep reserving room for a bar that is not there.
+    val shellSettings = (mainViewModel.uiState.collectAsStateValue() as? MainUiState.Ready)?.settings
+    val miniDisplay = shellSettings?.miniPlayerDisplay
+    val floatingMini = miniDisplay != null && miniDisplay != com.spotineil.core.model.MiniPlayerDisplay.Bottom
+    // Arm (or disarm) the daily listening-goal reminder whenever its settings change.
+    LaunchedEffect(
+        shellSettings?.goalsEnabled,
+        shellSettings?.goalRemindersEnabled,
+        shellSettings?.goalReminderHour,
+        shellSettings?.goalReminderMinute,
+    ) {
+        val current = shellSettings ?: return@LaunchedEffect
+        if (current.goalsEnabled && current.goalRemindersEnabled) {
+            GoalsReminders.schedule(context, current.goalReminderHour, current.goalReminderMinute)
+        } else {
+            GoalsReminders.cancel(context)
+        }
+    }
+    val bottomPadding = NavBarHeight + navInsets + if (showMini && !floatingMini) MiniPlayerHeight else 0.dp
     // One song menu for every list (long press on a song).
     var songMenu by remember { mutableStateOf<com.spotineil.core.model.PlayableMedia?>(null) }
     var songMenuDownload by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -318,6 +337,7 @@ private fun MainShell(mainViewModel: MainViewModel, free: Boolean) {
                 onArtistClick = { navController.navigateToArtist(it) },
                 onAlbumClick = { navController.navigateToAlbum(it) },
                 miniPlayerModifier = Modifier.navigationBarsPadding().padding(bottom = NavBarHeight + 2.dp),
+                floatingBottomReserve = NavBarHeight + navInsets + 4.dp,
                 openLyrics = lyricsRequested,
                 onLyricsOpened = { lyricsRequested = false },
             )
@@ -415,6 +435,7 @@ private fun AppNavHost(navController: NavHostController, onMessage: (String) -> 
             onMood = { navController.navigate(com.spotineil.feature.discover.free.MoodRoute(it.title, it.browseId, it.params)) },
             onWrapped = { navController.navigate(com.spotineil.feature.discover.free.WrappedRoute) },
             onListeningMap = { navController.navigate(com.spotineil.feature.discover.free.ListeningMapRoute) },
+            onListeningTimeline = { navController.navigate(com.spotineil.feature.discover.free.ListeningTimelineRoute) { launchSingleTop = true } },
             onSpotify = { navController.navigate(SpotifyLibraryRoute) },
             onSpotifyConnect = { navController.navigate(SpotifyConnectRoute) },
             onSpotifyPlaylist = { id, name -> navController.navigate(SpotifyPlaylistRoute(id, name)) },
@@ -461,6 +482,7 @@ private fun AppNavHost(navController: NavHostController, onMessage: (String) -> 
             onMessage,
             onSpotifyConnect = { navController.navigate(SpotifyConnectRoute) },
             onSpotifyLibrary = { navController.navigate(SpotifyLibraryRoute) },
+            onOpenTimeline = { navController.navigate(com.spotineil.feature.discover.free.ListeningTimelineRoute) { launchSingleTop = true } },
         )
     }
 }

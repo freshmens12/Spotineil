@@ -217,6 +217,11 @@
                 android:resource="@xml/playlists_widget_info" />
         </receiver>
 
+        <!-- Daily listening-goal reminder (inexact alarm; only armed while the user enables it). -->
+        <receiver
+            android:name=".ui.GoalsReminderReceiver"
+            android:exported="false" />
+
         <!-- Android Auto: local-file browsing/playback via LocalPlaybackService (MediaLibraryService). -->
         <meta-data
             android:name="com.google.android.gms.car.application"

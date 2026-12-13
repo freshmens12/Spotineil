@@ -117,6 +117,7 @@ import com.spotineil.feature.discover.free.wrapped.WrappedStory
 @Serializable data class MoodRoute(val title: String, val browseId: String, val params: String? = null)
 @Serializable data object WrappedRoute
 @Serializable data object ListeningMapRoute
+@Serializable data object ListeningTimelineRoute
 
 fun NavGraphBuilder.discoveryScreens(nav: FreeNavigation) {
     composable<YtArtistRoute> { ArtistScreen(nav) }
@@ -124,6 +125,7 @@ fun NavGraphBuilder.discoveryScreens(nav: FreeNavigation) {
     composable<MoodRoute> { MoodScreen(nav) }
     composable<WrappedRoute> { WrappedScreen(nav) }
     composable<ListeningMapRoute> { ListeningMapScreen(nav) }
+    composable<ListeningTimelineRoute> { com.spotineil.feature.discover.free.wrapped.ListeningTimelineScreen(nav) }
 }
 
 /** Loading → data or a message. */

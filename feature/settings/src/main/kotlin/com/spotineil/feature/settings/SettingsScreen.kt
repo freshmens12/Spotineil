@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -38,6 +39,19 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -58,6 +72,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -82,8 +97,23 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Download
 import kotlinx.serialization.Serializable
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @Serializable data object SettingsRoute
 @Serializable data object LicensesRoute
@@ -100,9 +130,10 @@ fun NavGraphBuilder.settingsScreens(
     onMessage: (String) -> Unit,
     onSpotifyConnect: () -> Unit,
     onSpotifyLibrary: () -> Unit,
+    onOpenTimeline: () -> Unit = {},
 ) {
     composable<SettingsRoute> {
-        SettingsRoute(onBack = { navController.popBackStack() }, onAbout = { navController.navigate(AboutRoute) }, onEqualizer = { navController.navigate(EqualizerRoute) }, onStorage = { navController.navigate(DownloadsStorageRoute) }, onSpotifyConnect = onSpotifyConnect, onSpotifyLibrary = onSpotifyLibrary, onMessage = onMessage)
+        SettingsRoute(onBack = { navController.popBackStack() }, onAbout = { navController.navigate(AboutRoute) }, onEqualizer = { navController.navigate(EqualizerRoute) }, onStorage = { navController.navigate(DownloadsStorageRoute) }, onSpotifyConnect = onSpotifyConnect, onSpotifyLibrary = onSpotifyLibrary, onMessage = onMessage, onOpenTimeline = onOpenTimeline)
     }
     composable<LicensesRoute> { LicensesScreen(onBack = { navController.popBackStack() }) }
     composable<AboutRoute> {
@@ -117,6 +148,27 @@ fun NavGraphBuilder.settingsScreens(
     composable<DownloadsStorageRoute> { DownloadsStorageScreen(onBack = { navController.popBackStack() }) }
 }
 
+/**
+ * Settings is organized like a phone's Settings app: the root page lists categories (plus the
+ * account card and the support footer), and each category opens its own page with its rows.
+ * Search ignores the page and shows every category's rows under their headers.
+ */
+private enum class SettingsPage {
+    Root, Account, Appearance, Playback, Downloads, Listening, Library, Data, General,
+}
+
+private fun SettingsPage.titleRes() = when (this) {
+    SettingsPage.Root -> R.string.settings_title
+    SettingsPage.Account -> R.string.settings_account
+    SettingsPage.Appearance -> R.string.settings_appearance
+    SettingsPage.Playback -> R.string.settings_playback
+    SettingsPage.Downloads -> R.string.settings_downloads
+    SettingsPage.Listening -> R.string.settings_listening
+    SettingsPage.Library -> R.string.settings_library
+    SettingsPage.Data -> R.string.settings_data
+    SettingsPage.General -> R.string.settings_general
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsRoute(
@@ -127,6 +179,7 @@ fun SettingsRoute(
     onSpotifyConnect: () -> Unit,
     onSpotifyLibrary: () -> Unit,
     onMessage: (String) -> Unit,
+    onOpenTimeline: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.state.collectAsStateWithLifecycle()
@@ -134,9 +187,47 @@ fun SettingsRoute(
     val spotifyConnected by viewModel.spotifyConnected.collectAsStateWithLifecycle()
     val spotifyName by viewModel.spotifyName.collectAsStateWithLifecycle()
     val summary by viewModel.storageSummary.collectAsStateWithLifecycle()
+    val savedSkips by viewModel.savedSkipSegments.collectAsStateWithLifecycle()
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
+    // Search lives in the top bar: the icon turns the title into a field, and every row below
+    // is matched against its own title and description in the current language.
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val search = searchQuery.trim()
+    val searching = search.isNotEmpty()
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun closeSearch() {
+        searchOpen = false
+        searchQuery = ""
+        keyboard?.hide()
+    }
+    BackHandler(enabled = searchOpen) { closeSearch() }
+    // Which settings page is showing (root lists the categories). Back goes page → root → out.
+    var pageName by rememberSaveable { mutableStateOf(SettingsPage.Root.name) }
+    val page = runCatching { SettingsPage.valueOf(pageName) }.getOrDefault(SettingsPage.Root)
+    BackHandler(enabled = !searchOpen && page != SettingsPage.Root) { pageName = SettingsPage.Root.name }
     val clearedMsg = stringResource(R.string.settings_cache_cleared)
     val context = LocalContext.current
+    var shown = 0
+    // While searching, a category's header waits here until its first matching row, so
+    // categories with no match show no empty header.
+    var pendingHeader: Int? = null
+    fun LazyListScope.settingItem(vararg keywords: Int, content: @Composable () -> Unit) {
+        if (!searching || keywords.any { context.getString(it).contains(search, ignoreCase = true) }) {
+            shown++
+            pendingHeader?.let { header -> item { Header(stringResource(header)) } }
+            pendingHeader = null
+            item { content() }
+        }
+    }
+    /** One category's rows: shown on its page, and (under its header) in search results. */
+    fun LazyListScope.settingsSection(pageId: SettingsPage, headerRes: Int, block: LazyListScope.() -> Unit) {
+        if (searching || page == pageId) {
+            pendingHeader = if (searching) headerRes else null
+            block()
+            pendingHeader = null
+        }
+    }
     LaunchedEffect(Unit) { viewModel.cacheCleared.collect { onMessage(clearedMsg) } }
     LaunchedEffect(Unit) { viewModel.backupMessage.collect { onMessage(it) } }
     val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -156,8 +247,56 @@ fun SettingsRoute(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.settings_title)) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) } },
+                title = {
+                    if (searchOpen) {
+                        val focusRequester = remember { FocusRequester() }
+                        LaunchedEffect(Unit) { focusRequester.requestFocus() }
+                        TextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester)
+                                .testTag("settings_search"),
+                            placeholder = { Text(stringResource(R.string.settings_search)) },
+                            singleLine = true,
+                            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(Icons.Rounded.Close, stringResource(R.string.settings_search_close))
+                                    }
+                                }
+                            },
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                            ),
+                        )
+                    } else {
+                        Text(stringResource(page.titleRes()))
+                    }
+                },
+                navigationIcon = {
+                    IconButton(
+                        onClick = {
+                            if (searchOpen) closeSearch()
+                            else if (page != SettingsPage.Root) pageName = SettingsPage.Root.name
+                            else onBack()
+                        },
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, null)
+                    }
+                },
+                actions = {
+                    if (!searchOpen && page == SettingsPage.Root) {
+                        IconButton(onClick = { searchOpen = true }) {
+                            Icon(Icons.Rounded.Search, stringResource(R.string.settings_search))
+                        }
+                    }
+                },
             )
         },
     ) { padding ->
@@ -165,9 +304,64 @@ fun SettingsRoute(
             Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
             contentPadding = PaddingValues(bottom = LocalBottomContentPadding.current + 24.dp),
         ) {
-            item { Header(stringResource(R.string.settings_account)) }
-            item { PanelAccountRow(onMessage) }
-            item {
+            shown = 0
+            // Root page: the account card, then one row per category. Tapping a row opens its page.
+            if (page == SettingsPage.Root && !searching) {
+                item { PanelAccountRow(onMessage) }
+                item {
+                    CategoryRow(Icons.Rounded.Person, stringResource(R.string.settings_account), stringResource(R.string.settings_cat_account_desc)) {
+                        pageName = SettingsPage.Account.name
+                    }
+                }
+                item {
+                    CategoryRow(Icons.Rounded.Palette, stringResource(R.string.settings_appearance), stringResource(settings.themeMode.label())) {
+                        pageName = SettingsPage.Appearance.name
+                    }
+                }
+                item {
+                    CategoryRow(Icons.Rounded.MusicNote, stringResource(R.string.settings_playback), stringResource(settings.transition.label())) {
+                        pageName = SettingsPage.Playback.name
+                    }
+                }
+                item {
+                    CategoryRow(
+                        Icons.Rounded.Download,
+                        stringResource(R.string.settings_downloads),
+                        stringResource(R.string.settings_storage_total) + ": " + Formatter.formatShortFileSize(context, summary.totalBytes),
+                    ) {
+                        pageName = SettingsPage.Downloads.name
+                    }
+                }
+                item {
+                    CategoryRow(Icons.Rounded.Timeline, stringResource(R.string.settings_listening), stringResource(R.string.settings_cat_listening_desc)) {
+                        pageName = SettingsPage.Listening.name
+                    }
+                }
+                item {
+                    CategoryRow(Icons.Rounded.LibraryMusic, stringResource(R.string.settings_library), stringResource(R.string.settings_cat_library_desc)) {
+                        pageName = SettingsPage.Library.name
+                    }
+                }
+                item {
+                    CategoryRow(Icons.Rounded.Storage, stringResource(R.string.settings_data), stringResource(R.string.settings_cat_data_desc)) {
+                        pageName = SettingsPage.Data.name
+                    }
+                }
+                item {
+                    CategoryRow(Icons.Rounded.Tune, stringResource(R.string.settings_general), stringResource(settings.language.label())) {
+                        pageName = SettingsPage.General.name
+                    }
+                }
+            }
+            settingsSection(SettingsPage.Account, R.string.settings_account) {
+            settingItem(R.string.settings_account, R.string.settings_google_sign_in, R.string.settings_google_desc) {
+                PanelAccountRow(onMessage)
+            }
+            settingItem(
+                R.string.settings_spotify,
+                R.string.settings_spotify_connected,
+                R.string.settings_spotify_desc,
+            ) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_spotify)) },
                     supportingContent = {
@@ -180,15 +374,16 @@ fun SettingsRoute(
                     modifier = Modifier.clickable { if (spotifyConnected) dialog = "spotify" else onSpotifyConnect() },
                 )
             }
-            item { Header(stringResource(R.string.settings_appearance)) }
-            item {
+            }
+            settingsSection(SettingsPage.Appearance, R.string.settings_appearance) {
+            settingItem(R.string.settings_theme) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_theme)) },
                     supportingContent = { Text(stringResource(settings.themeMode.label())) },
                     modifier = Modifier.clickable { dialog = "theme" },
                 )
             }
-            item {
+            settingItem(R.string.settings_accent, R.string.settings_theme) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text(stringResource(R.string.settings_accent), style = MaterialTheme.typography.bodyLarge)
                     LazyRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -210,7 +405,7 @@ fun SettingsRoute(
                 }
             }
 
-            item {
+            settingItem(R.string.settings_text_size, R.string.settings_text_size_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_text_size)) },
                     supportingContent = { Text(stringResource(R.string.settings_text_size_desc)) },
@@ -218,14 +413,14 @@ fun SettingsRoute(
                     modifier = Modifier.clickable { dialog = "textsize" }.testTag("settings_text_size"),
                 )
             }
-            item {
+            settingItem(R.string.settings_font) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_font)) },
                     supportingContent = { Text(stringResource(settings.font.label())) },
                     modifier = Modifier.clickable { dialog = "font" }.testTag("settings_font"),
                 )
             }
-            item {
+            settingItem(R.string.settings_text_color, R.string.settings_text_color_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_text_color)) },
                     supportingContent = { Text(stringResource(R.string.settings_text_color_desc)) },
@@ -236,7 +431,7 @@ fun SettingsRoute(
 
             // Wallpaper colours are an Android 12 feature: on 10 and 11 the switch would do nothing.
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                item {
+                settingItem(R.string.settings_use_system_colors, R.string.settings_use_system_colors_desc) {
                     ListItem(
                         headlineContent = { Text(stringResource(R.string.settings_use_system_colors)) },
                         supportingContent = { Text(stringResource(R.string.settings_use_system_colors_desc)) },
@@ -245,7 +440,7 @@ fun SettingsRoute(
                     )
                 }
             }
-            item {
+            settingItem(com.spotineil.core.ui.R.string.ui_cover_style) {
                 ListItem(
                     headlineContent = { Text(stringResource(com.spotineil.core.ui.R.string.ui_cover_style)) },
                     supportingContent = { Text(stringResource(settings.coverStyle.descriptionRes())) },
@@ -253,7 +448,7 @@ fun SettingsRoute(
                     modifier = Modifier.clickable { dialog = "cover" }.testTag("settings_cover_style"),
                 )
             }
-            item {
+            settingItem(com.spotineil.core.ui.R.string.ui_visualizer, R.string.settings_cover_visualizer_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(com.spotineil.core.ui.R.string.ui_visualizer)) },
                     supportingContent = { Text(stringResource(R.string.settings_cover_visualizer_desc)) },
@@ -269,7 +464,7 @@ fun SettingsRoute(
                     modifier = Modifier.clickable { dialog = "covervisualizer" }.testTag("settings_cover_visualizer"),
                 )
             }
-            item {
+            settingItem(R.string.settings_animated_artwork, R.string.settings_animated_artwork_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_animated_artwork)) },
                     supportingContent = { Text(stringResource(R.string.settings_animated_artwork_desc)) },
@@ -278,8 +473,93 @@ fun SettingsRoute(
                 )
             }
 
-            item { Header(stringResource(R.string.settings_playback)) }
-            item {
+            if (!searching) item { Header(stringResource(R.string.settings_lyrics_header)) }
+            settingItem(R.string.settings_lyrics_header) {
+                LyricsAppearancePreview(settings.lyricsAppearance)
+            }
+            settingItem(R.string.settings_lyrics_highlight) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_lyrics_highlight)) },
+                    trailingContent = { Text(stringResource(settings.lyricsAppearance.highlight.label()), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "lyrichighlight" }.testTag("settings_lyrics_highlight"),
+                )
+            }
+            settingItem(R.string.settings_lyrics_animation) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_lyrics_animation)) },
+                    trailingContent = { Text(stringResource(settings.lyricsAppearance.animation.label()), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "lyricanimation" }.testTag("settings_lyrics_animation"),
+                )
+            }
+            settingItem(R.string.settings_lyrics_background) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_lyrics_background)) },
+                    trailingContent = { Text(stringResource(settings.lyricsAppearance.background.label()), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "lyricbackground" }.testTag("settings_lyrics_background"),
+                )
+            }
+            settingItem(R.string.settings_lyrics_layout) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_lyrics_layout)) },
+                    trailingContent = { Text(stringResource(settings.lyricsAppearance.layout.label()), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "lyriclayout" }.testTag("settings_lyrics_layout"),
+                )
+            }
+            settingItem(R.string.settings_lyrics_font) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_lyrics_font)) },
+                    trailingContent = {
+                        Text(
+                            stringResource(settings.lyricsAppearance.font?.label() ?: R.string.settings_lyrics_font_follow),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    modifier = Modifier.clickable { dialog = "lyricfont" }.testTag("settings_lyrics_font"),
+                )
+            }
+            settingItem(R.string.settings_lyrics_font_size) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_lyrics_font_size)) },
+                    trailingContent = {
+                        Text(
+                            stringResource(R.string.settings_lyrics_font_size_value, (settings.lyricsAppearance.fontScale * 100).toInt()),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    modifier = Modifier.clickable { dialog = "lyricfontsize" }.testTag("settings_lyrics_font_size"),
+                )
+            }
+            settingItem(R.string.settings_lyrics_weight) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_lyrics_weight)) },
+                    trailingContent = { Text(stringResource(settings.lyricsAppearance.weight.label()), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "lyricweight" }.testTag("settings_lyrics_weight"),
+                )
+            }
+            settingItem(R.string.settings_lyrics_active_color) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_lyrics_active_color)) },
+                    trailingContent = { Text(stringResource(settings.lyricsAppearance.activeColor.label()), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "lyricsactive" }.testTag("settings_lyrics_active_color"),
+                )
+            }
+            settingItem(R.string.settings_lyrics_inactive_color) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_lyrics_inactive_color)) },
+                    trailingContent = { Text(stringResource(settings.lyricsAppearance.inactiveColor.label()), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "lyricsinactive" }.testTag("settings_lyrics_inactive_color"),
+                )
+            }
+            settingItem(R.string.settings_lyrics_reset) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_lyrics_reset), color = MaterialTheme.colorScheme.error) },
+                    modifier = Modifier.clickable { dialog = "lyricsreset" }.testTag("settings_lyrics_reset"),
+                )
+            }
+
+            }
+            settingsSection(SettingsPage.Playback, R.string.settings_playback) {
+            settingItem(R.string.settings_lock_screen_lyrics, R.string.settings_lock_screen_lyrics_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_lock_screen_lyrics)) },
                     supportingContent = { Text(stringResource(R.string.settings_lock_screen_lyrics_desc)) },
@@ -287,7 +567,7 @@ fun SettingsRoute(
                     modifier = Modifier.clickable { viewModel.setLockScreenLyrics(!settings.lockScreenLyrics) }.testTag("settings_lock_screen_lyrics"),
                 )
             }
-            item {
+            settingItem(R.string.settings_transition) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_transition)) },
                     supportingContent = { Text(stringResource(settings.transition.description())) },
@@ -295,7 +575,15 @@ fun SettingsRoute(
                     modifier = Modifier.clickable { dialog = "transition" },
                 )
             }
-            item {
+            settingItem(R.string.settings_player_display, R.string.settings_player_display_desc) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_player_display)) },
+                    supportingContent = { Text(stringResource(R.string.settings_player_display_desc)) },
+                    trailingContent = { Text(stringResource(settings.miniPlayerDisplay.label()), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "playerdisplay" }.testTag("settings_player_display"),
+                )
+            }
+            settingItem(R.string.settings_equalizer) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_equalizer)) },
                     supportingContent = {
@@ -307,7 +595,7 @@ fun SettingsRoute(
                     modifier = Modifier.clickable(onClick = onEqualizer),
                 )
             }
-            item {
+            settingItem(R.string.settings_leveling, R.string.settings_leveling_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_leveling)) },
                     supportingContent = { Text(stringResource(R.string.settings_leveling_desc)) },
@@ -315,7 +603,7 @@ fun SettingsRoute(
                     modifier = Modifier.clickable { viewModel.setAudio(settings.audio.copy(volumeLeveling = !settings.audio.volumeLeveling)) },
                 )
             }
-            item {
+            settingItem(R.string.settings_skip_silence, R.string.settings_skip_silence_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_skip_silence)) },
                     supportingContent = { Text(stringResource(R.string.settings_skip_silence_desc)) },
@@ -323,7 +611,7 @@ fun SettingsRoute(
                     modifier = Modifier.clickable { viewModel.setAudio(settings.audio.copy(skipSilence = !settings.audio.skipSilence)) },
                 )
             }
-            item {
+            settingItem(R.string.settings_podcast_speed, R.string.settings_podcast_speed_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_podcast_speed)) },
                     supportingContent = { Text(stringResource(R.string.settings_podcast_speed_desc)) },
@@ -332,8 +620,224 @@ fun SettingsRoute(
                 )
             }
 
-            item { Header(stringResource(R.string.settings_downloads)) }
-            item {
+            if (!searching) item { Header(stringResource(R.string.settings_fade_header)) }
+            settingItem(R.string.settings_fade_in, R.string.settings_fade_in_desc) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_fade_in)) },
+                    supportingContent = { Text(stringResource(R.string.settings_fade_in_desc)) },
+                    trailingContent = { Switch(settings.audio.fadeInEnabled, viewModel::setFadeInEnabled) },
+                    modifier = Modifier.clickable { viewModel.setFadeInEnabled(!settings.audio.fadeInEnabled) }.testTag("settings_fade_in"),
+                )
+            }
+            settingItem(R.string.settings_fade_in_duration) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_fade_in_duration)) },
+                    trailingContent = { Text(stringResource(R.string.settings_fade_seconds, settings.audio.fadeInSeconds), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "fadein" }.testTag("settings_fade_in_duration"),
+                )
+            }
+            settingItem(R.string.settings_fade_out, R.string.settings_fade_out_desc) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_fade_out)) },
+                    supportingContent = { Text(stringResource(R.string.settings_fade_out_desc)) },
+                    trailingContent = { Switch(settings.audio.fadeOutEnabled, viewModel::setFadeOutEnabled) },
+                    modifier = Modifier.clickable { viewModel.setFadeOutEnabled(!settings.audio.fadeOutEnabled) }.testTag("settings_fade_out"),
+                )
+            }
+            settingItem(R.string.settings_fade_out_duration) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_fade_out_duration)) },
+                    trailingContent = { Text(stringResource(R.string.settings_fade_seconds, settings.audio.fadeOutSeconds), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "fadeout" }.testTag("settings_fade_out_duration"),
+                )
+            }
+            settingItem(R.string.settings_fade_resume, R.string.settings_fade_resume_desc) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_fade_resume)) },
+                    supportingContent = { Text(stringResource(R.string.settings_fade_resume_desc)) },
+                    trailingContent = { Switch(settings.audio.fadeOnResume, viewModel::setFadeOnResume) },
+                    modifier = Modifier.clickable { viewModel.setFadeOnResume(!settings.audio.fadeOnResume) }.testTag("settings_fade_resume"),
+                )
+            }
+            settingItem(R.string.settings_fade_skip, R.string.settings_fade_skip_desc) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_fade_skip)) },
+                    supportingContent = { Text(stringResource(R.string.settings_fade_skip_desc)) },
+                    trailingContent = { Switch(settings.audio.fadeOnSkip, viewModel::setFadeOnSkip) },
+                    modifier = Modifier.clickable { viewModel.setFadeOnSkip(!settings.audio.fadeOnSkip) }.testTag("settings_fade_skip"),
+                )
+            }
+
+            if (!searching) item { Header(stringResource(R.string.settings_gestures_header)) }
+            settingItem(R.string.settings_gesture_double_tap_artwork) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_gesture_double_tap_artwork)) },
+                    trailingContent = { Text(stringResource(settings.gestures.doubleTapArtwork.label()), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "gesture:DoubleTapArtwork" }.testTag("settings_gesture_double_tap_artwork"),
+                )
+            }
+            settingItem(R.string.settings_gesture_double_tap_right) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_gesture_double_tap_right)) },
+                    trailingContent = { Text(stringResource(settings.gestures.doubleTapRight.label()), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "gesture:DoubleTapRight" }.testTag("settings_gesture_double_tap_right"),
+                )
+            }
+            settingItem(R.string.settings_gesture_swipe_up) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_gesture_swipe_up)) },
+                    trailingContent = { Text(stringResource(settings.gestures.swipeUp.label()), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "gesture:SwipeUp" }.testTag("settings_gesture_swipe_up"),
+                )
+            }
+            settingItem(R.string.settings_gesture_swipe_down) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_gesture_swipe_down)) },
+                    trailingContent = { Text(stringResource(settings.gestures.swipeDown.label()), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "gesture:SwipeDown" }.testTag("settings_gesture_swipe_down"),
+                )
+            }
+            settingItem(R.string.settings_gesture_long_press) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_gesture_long_press)) },
+                    trailingContent = { Text(stringResource(settings.gestures.longPressArtwork.label()), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "gesture:LongPressArtwork" }.testTag("settings_gesture_long_press"),
+                )
+            }
+
+            if (!searching) item { Header(stringResource(R.string.settings_skip_header)) }
+            settingItem(R.string.settings_skip_intro, R.string.settings_skip_intro_desc) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_skip_intro)) },
+                    supportingContent = { Text(stringResource(R.string.settings_skip_intro_desc)) },
+                    trailingContent = { Switch(settings.skipIntroEnabled, viewModel::setSkipIntro) },
+                    modifier = Modifier.clickable { viewModel.setSkipIntro(!settings.skipIntroEnabled) }.testTag("settings_skip_intro"),
+                )
+            }
+            settingItem(R.string.settings_default_intro) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_default_intro)) },
+                    trailingContent = { Text(stringResource(R.string.settings_fade_seconds, settings.defaultIntroSeconds), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "skipintro" }.testTag("settings_default_intro"),
+                )
+            }
+            settingItem(R.string.settings_skip_outro, R.string.settings_skip_outro_desc) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_skip_outro)) },
+                    supportingContent = { Text(stringResource(R.string.settings_skip_outro_desc)) },
+                    trailingContent = { Switch(settings.skipOutroEnabled, viewModel::setSkipOutro) },
+                    modifier = Modifier.clickable { viewModel.setSkipOutro(!settings.skipOutroEnabled) }.testTag("settings_skip_outro"),
+                )
+            }
+            settingItem(R.string.settings_default_outro) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_default_outro)) },
+                    trailingContent = { Text(stringResource(R.string.settings_fade_seconds, settings.defaultOutroSeconds), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "skipoutro" }.testTag("settings_default_outro"),
+                )
+            }
+            settingItem(R.string.settings_skip_manage) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_skip_manage)) },
+                    trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                    modifier = Modifier.clickable { dialog = "skipmanage" }.testTag("settings_skip_manage"),
+                )
+            }
+
+            if (!searching) item { Header(stringResource(R.string.settings_buttons_header)) }
+            settingItem(R.string.settings_buttons_header) {
+                PlayerButtonsPreview(settings.playerButtons)
+            }
+            settingItem(R.string.settings_pbtn_preset) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_pbtn_preset)) },
+                    trailingContent = { Text(stringResource(settings.playerButtons.preset.label()), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "buttonpreset" }.testTag("settings_pbtn_preset"),
+                )
+            }
+            listOf(
+                com.spotineil.core.model.PlayerButtonKey.Shuffle to R.string.settings_pbtn_shuffle,
+                com.spotineil.core.model.PlayerButtonKey.Repeat to R.string.settings_pbtn_repeat,
+                com.spotineil.core.model.PlayerButtonKey.Like to R.string.settings_pbtn_like,
+                com.spotineil.core.model.PlayerButtonKey.Download to R.string.settings_pbtn_download,
+                com.spotineil.core.model.PlayerButtonKey.SleepTimer to R.string.settings_pbtn_sleep,
+                com.spotineil.core.model.PlayerButtonKey.CarMode to R.string.settings_pbtn_car,
+                com.spotineil.core.model.PlayerButtonKey.PartyMode to R.string.settings_pbtn_party,
+            ).forEach { (key, titleRes) ->
+                settingItem(titleRes) {
+                    val hidden = key in settings.playerButtons.hidden
+                    ListItem(
+                        headlineContent = { Text(stringResource(titleRes)) },
+                        trailingContent = {
+                            Switch(checked = !hidden, onCheckedChange = { viewModel.setPlayerButtonHidden(key, !it) })
+                        },
+                        modifier = Modifier
+                            .clickable { viewModel.setPlayerButtonHidden(key, !hidden) }
+                            .testTag("settings_pbtn_" + key.name.lowercase()),
+                    )
+                }
+            }
+            if (!searching) {
+                item {
+                    Text(
+                        stringResource(R.string.settings_pbtn_bottom_row),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+                    )
+                }
+            }
+            // Not a searchable row: in search results it showed under Playback for every query.
+            if (!searching) item(key = "pbtn_bottom_reorder") {
+                val reorderListState = androidx.compose.foundation.lazy.rememberLazyListState()
+                // Local copy while dragging (like the playlist screen): several moves can fire
+                // before the saved settings come back, and each must build on the one before.
+                val savedOrder = settings.playerButtons.bottomRowOrder
+                var order by remember(savedOrder) { mutableStateOf(savedOrder) }
+                val reorderState = rememberReorderableLazyListState(reorderListState) { from, to ->
+                    if (from.index in order.indices && to.index in order.indices) {
+                        order = order.toMutableList().apply { add(to.index, removeAt(from.index)) }
+                        viewModel.setBottomButtonOrder(order)
+                    }
+                }
+                LazyColumn(
+                    state = reorderListState,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp),
+                ) {
+                    itemsIndexed(order, key = { _, button -> button.name }) { _, button ->
+                        ReorderableItem(reorderState, key = button.name) { dragging ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.DragHandle,
+                                    stringResource(R.string.settings_pbtn_bottom_row),
+                                    Modifier.draggableHandle().padding(end = 12.dp),
+                                    tint = if (dragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Icon(playerButtonIcon(button), null)
+                                Spacer(Modifier.width(12.dp))
+                                Text(stringResource(button.label()), Modifier.weight(1f))
+                                Switch(
+                                    checked = button !in settings.playerButtons.hidden,
+                                    onCheckedChange = { viewModel.setPlayerButtonHidden(button, !it) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            settingItem(R.string.settings_pbtn_reset) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_pbtn_reset), color = MaterialTheme.colorScheme.error) },
+                    modifier = Modifier.clickable { dialog = "buttonreset" }.testTag("settings_pbtn_reset"),
+                )
+            }
+
+            }
+            settingsSection(SettingsPage.Downloads, R.string.settings_downloads) {
+            settingItem(R.string.settings_downloads_storage, R.string.settings_storage_total) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_downloads_storage)) },
                     supportingContent = { Text(stringResource(R.string.settings_storage_total) + ": " + Formatter.formatShortFileSize(context, summary.totalBytes)) },
@@ -341,7 +845,7 @@ fun SettingsRoute(
                     modifier = Modifier.clickable(onClick = onStorage),
                 )
             }
-            item {
+            settingItem(R.string.settings_download_format) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_download_format)) },
                     supportingContent = { Text(stringResource(com.spotineil.core.ui.songFormatHint(settings.downloads.format))) },
@@ -351,7 +855,7 @@ fun SettingsRoute(
                     modifier = Modifier.clickable { dialog = "dlformat" },
                 )
             }
-            item {
+            settingItem(R.string.settings_download_ask, R.string.settings_download_ask_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_download_ask)) },
                     supportingContent = { Text(stringResource(R.string.settings_download_ask_desc)) },
@@ -360,7 +864,11 @@ fun SettingsRoute(
                     },
                 )
             }
-            item {
+            settingItem(
+                R.string.settings_download_folder,
+                R.string.settings_download_folder_default,
+                R.string.settings_download_folder_change,
+            ) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_download_folder)) },
                     supportingContent = {
@@ -386,7 +894,7 @@ fun SettingsRoute(
                         .testTag("settings_download_folder"),
                 )
             }
-            item {
+            settingItem(R.string.settings_download_wifi_only, R.string.settings_download_wifi_only_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_download_wifi_only)) },
                     supportingContent = { Text(stringResource(R.string.settings_download_wifi_only_desc)) },
@@ -396,7 +904,7 @@ fun SettingsRoute(
                     modifier = Modifier.clickable { viewModel.setDownloadsWifiOnly(!settings.downloads.wifiOnly) },
                 )
             }
-            item {
+            settingItem(R.string.settings_download_limit, R.string.settings_download_limit_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_download_limit)) },
                     supportingContent = { Text(stringResource(R.string.settings_download_limit_desc)) },
@@ -410,7 +918,7 @@ fun SettingsRoute(
                     modifier = Modifier.clickable { dialog = "downloadcap" }.testTag("settings_download_limit"),
                 )
             }
-            item {
+            settingItem(R.string.settings_podcast_auto_download, R.string.settings_podcast_auto_download_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_podcast_auto_download)) },
                     supportingContent = { Text(stringResource(R.string.settings_podcast_auto_download_desc)) },
@@ -426,7 +934,7 @@ fun SettingsRoute(
                     },
                 )
             }
-            item {
+            settingItem(R.string.settings_download_parallel, R.string.settings_download_parallel_desc) {
                 var parallel by androidx.compose.runtime.remember(settings.downloads.maxParallel) {
                     androidx.compose.runtime.mutableFloatStateOf(settings.downloads.maxParallel.toFloat())
                 }
@@ -449,8 +957,9 @@ fun SettingsRoute(
                 }
             }
 
-            item { Header(stringResource(R.string.settings_video_downloads)) }
-            item {
+            }
+            settingsSection(SettingsPage.Downloads, R.string.settings_video_downloads) {
+            settingItem(R.string.settings_video_quality, R.string.settings_video_quality_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_video_quality)) },
                     supportingContent = { Text(stringResource(R.string.settings_video_quality_desc)) },
@@ -458,7 +967,7 @@ fun SettingsRoute(
                     modifier = Modifier.clickable { dialog = "videoquality" }.testTag("settings_video_quality"),
                 )
             }
-            item {
+            settingItem(R.string.settings_video_format) {
                 val format = settings.downloads.video.format
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_video_format)) },
@@ -467,7 +976,7 @@ fun SettingsRoute(
                     modifier = Modifier.clickable { dialog = "videoformat" }.testTag("settings_video_format"),
                 )
             }
-            item {
+            settingItem(R.string.settings_download_ask, R.string.settings_video_ask_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_download_ask)) },
                     supportingContent = { Text(stringResource(R.string.settings_video_ask_desc)) },
@@ -476,7 +985,7 @@ fun SettingsRoute(
                     },
                 )
             }
-            item {
+            settingItem(R.string.settings_video_folder, R.string.settings_video_folder_default) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_video_folder)) },
                     supportingContent = {
@@ -503,8 +1012,112 @@ fun SettingsRoute(
                 )
             }
 
-            item { Header(stringResource(R.string.settings_data)) }
-            item {
+            }
+            settingsSection(SettingsPage.Listening, R.string.settings_listening) {
+                settingItem(R.string.settings_goals_enable, R.string.settings_goals_enable_desc) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_goals_enable)) },
+                        supportingContent = { Text(stringResource(R.string.settings_goals_enable_desc)) },
+                        trailingContent = { Switch(settings.goalsEnabled, viewModel::setGoalsEnabled) },
+                        modifier = Modifier.clickable { viewModel.setGoalsEnabled(!settings.goalsEnabled) }.testTag("settings_goals"),
+                    )
+                }
+                settingItem(R.string.settings_goal_daily) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_goal_daily)) },
+                        trailingContent = { Text(stringResource(R.string.settings_goal_minutes, settings.dailyGoalMinutes), color = MaterialTheme.colorScheme.primary) },
+                        modifier = Modifier.clickable { dialog = "goaldaily" }.testTag("settings_goal_daily"),
+                    )
+                }
+                settingItem(R.string.settings_goal_weekly) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_goal_weekly)) },
+                        trailingContent = { Text(stringResource(R.string.settings_goal_minutes, settings.weeklyGoalMinutes), color = MaterialTheme.colorScheme.primary) },
+                        modifier = Modifier.clickable { dialog = "goalweekly" }.testTag("settings_goal_weekly"),
+                    )
+                }
+                settingItem(R.string.settings_goal_reminders, R.string.settings_goal_reminders_desc) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_goal_reminders)) },
+                        supportingContent = { Text(stringResource(R.string.settings_goal_reminders_desc)) },
+                        trailingContent = { Switch(settings.goalRemindersEnabled, viewModel::setGoalRemindersEnabled) },
+                        modifier = Modifier.clickable { viewModel.setGoalRemindersEnabled(!settings.goalRemindersEnabled) }.testTag("settings_goal_reminders"),
+                    )
+                }
+                settingItem(R.string.settings_goal_reminder_time) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_goal_reminder_time)) },
+                        trailingContent = {
+                            Text(
+                                String.format(java.util.Locale.US, "%02d:%02d", settings.goalReminderHour, settings.goalReminderMinute),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        },
+                        modifier = Modifier.clickable { dialog = "goalreminder" }.testTag("settings_goal_reminder_time"),
+                    )
+                }
+                settingItem(R.string.settings_goal_reset) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_goal_reset), color = MaterialTheme.colorScheme.error) },
+                        modifier = Modifier.clickable { dialog = "goalreset" }.testTag("settings_goal_reset"),
+                    )
+                }
+                settingItem(R.string.settings_timeline_open) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_timeline_open)) },
+                        trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                        modifier = Modifier.clickable(onClick = onOpenTimeline).testTag("settings_timeline_open"),
+                    )
+                }
+            }
+            settingsSection(SettingsPage.Library, R.string.settings_library) {
+                settingItem(R.string.settings_cleanup_enable, R.string.settings_cleanup_enable_desc) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_cleanup_enable)) },
+                        supportingContent = { Text(stringResource(R.string.settings_cleanup_enable_desc)) },
+                        trailingContent = { Switch(settings.playlistCleanup.enabled, viewModel::setCleanupEnabled) },
+                        modifier = Modifier.clickable { viewModel.setCleanupEnabled(!settings.playlistCleanup.enabled) }.testTag("settings_cleanup"),
+                    )
+                }
+                settingItem(R.string.settings_cleanup_duplicates) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_cleanup_duplicates)) },
+                        trailingContent = { Switch(settings.playlistCleanup.checkDuplicates, viewModel::setCleanupCheckDuplicates) },
+                        modifier = Modifier.clickable { viewModel.setCleanupCheckDuplicates(!settings.playlistCleanup.checkDuplicates) }.testTag("settings_cleanup_duplicates"),
+                    )
+                }
+                settingItem(R.string.settings_cleanup_unavailable) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_cleanup_unavailable)) },
+                        trailingContent = { Switch(settings.playlistCleanup.checkUnavailable, viewModel::setCleanupCheckUnavailable) },
+                        modifier = Modifier.clickable { viewModel.setCleanupCheckUnavailable(!settings.playlistCleanup.checkUnavailable) }.testTag("settings_cleanup_unavailable"),
+                    )
+                }
+                settingItem(R.string.settings_cleanup_inactive) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_cleanup_inactive)) },
+                        trailingContent = { Switch(settings.playlistCleanup.checkInactive, viewModel::setCleanupCheckInactive) },
+                        modifier = Modifier.clickable { viewModel.setCleanupCheckInactive(!settings.playlistCleanup.checkInactive) }.testTag("settings_cleanup_inactive"),
+                    )
+                }
+                settingItem(R.string.settings_cleanup_frequency) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_cleanup_frequency)) },
+                        trailingContent = { Text(stringResource(settings.playlistCleanup.reminderFrequency.label()), color = MaterialTheme.colorScheme.primary) },
+                        modifier = Modifier.clickable { dialog = "cleanupfreq" }.testTag("settings_cleanup_frequency"),
+                    )
+                }
+                settingItem(R.string.settings_cleanup_auto_apply, R.string.settings_cleanup_auto_apply_desc) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_cleanup_auto_apply)) },
+                        supportingContent = { Text(stringResource(R.string.settings_cleanup_auto_apply_desc)) },
+                        trailingContent = { Switch(settings.playlistCleanup.autoApplyDuplicates, viewModel::setCleanupAutoApply) },
+                        modifier = Modifier.clickable { viewModel.setCleanupAutoApply(!settings.playlistCleanup.autoApplyDuplicates) }.testTag("settings_cleanup_auto_apply"),
+                    )
+                }
+            }
+            settingsSection(SettingsPage.Data, R.string.settings_data) {
+            settingItem(R.string.settings_data_saver, R.string.settings_data_saver_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_data_saver)) },
                     supportingContent = { Text(stringResource(R.string.settings_data_saver_desc)) },
@@ -512,7 +1125,7 @@ fun SettingsRoute(
                     modifier = Modifier.clickable { viewModel.setDataSaver(!settings.dataSaver) },
                 )
             }
-            item {
+            settingItem(R.string.settings_clear_cache, R.string.settings_clear_cache_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_clear_cache)) },
                     supportingContent = { Text(stringResource(R.string.settings_clear_cache_desc)) },
@@ -520,15 +1133,16 @@ fun SettingsRoute(
                 )
             }
 
-            item { Header(stringResource(R.string.settings_backup_header)) }
-            item {
+            }
+            settingsSection(SettingsPage.Data, R.string.settings_backup_header) {
+            settingItem(R.string.settings_backup, R.string.settings_backup_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_backup)) },
                     supportingContent = { Text(stringResource(R.string.settings_backup_desc)) },
                     modifier = Modifier.clickable { exportLauncher.launch("Spotineil-backup-${java.time.LocalDate.now()}.json") },
                 )
             }
-            item {
+            settingItem(R.string.settings_restore, R.string.settings_restore_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_restore)) },
                     supportingContent = { Text(stringResource(R.string.settings_restore_desc)) },
@@ -536,15 +1150,16 @@ fun SettingsRoute(
                 )
             }
 
-            item { Header(stringResource(R.string.settings_general)) }
-            item {
+            }
+            settingsSection(SettingsPage.General, R.string.settings_general) {
+            settingItem(R.string.settings_language) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_language)) },
                     supportingContent = { Text(stringResource(settings.language.label())) },
                     modifier = Modifier.clickable { dialog = "language" },
                 )
             }
-            item {
+            settingItem(R.string.settings_share, R.string.settings_share_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_share)) },
                     supportingContent = { Text(stringResource(R.string.settings_share_desc)) },
@@ -553,7 +1168,7 @@ fun SettingsRoute(
                 )
             }
             if (loggedIn) {
-                item {
+                settingItem(R.string.settings_logout) {
                     ListItem(
                         headlineContent = { Text(stringResource(R.string.settings_logout), color = MaterialTheme.colorScheme.error) },
                         modifier = Modifier.clickable { dialog = "logout" },
@@ -561,7 +1176,7 @@ fun SettingsRoute(
                 }
             }
 
-            item {
+            settingItem(R.string.settings_about, R.string.settings_about_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_about)) },
                     supportingContent = { Text(stringResource(R.string.settings_about_desc)) },
@@ -570,16 +1185,26 @@ fun SettingsRoute(
                     modifier = Modifier.clickable(onClick = onAbout),
                 )
             }
-            item {
-                Text(
-                    stringResource(R.string.settings_attribution),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp),
-                )
             }
-            item {
+            if (page == SettingsPage.Root || searching) {
+            if (!searching) {
+                item {
+                    Text(
+                        stringResource(R.string.settings_attribution),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
+            settingItem(R.string.settings_support, R.string.settings_support_desc, R.string.settings_visit_site) {
                 Column(Modifier.padding(horizontal = 16.dp)) {
+                    OutlinedButton(onClick = { openUrl(context, SITE_URL) }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.Public, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.settings_visit_site))
+                    }
+                    Spacer(Modifier.height(8.dp))
                     Button(onClick = { openSupportPage(context) }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.Favorite, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -590,6 +1215,17 @@ fun SettingsRoute(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                }
+            }
+            }
+            if (searching && shown == 0) {
+                item {
+                    Text(
+                        stringResource(R.string.settings_search_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 32.dp),
                     )
                 }
             }
@@ -722,6 +1358,88 @@ fun SettingsRoute(
             onSelect = { viewModel.setTransition(it); dialog = null },
             onDismiss = { dialog = null },
         )
+        "playerdisplay" -> ChoiceDialog(
+            title = stringResource(R.string.settings_player_display),
+            options = com.spotineil.core.model.MiniPlayerDisplay.entries.toList(),
+            selected = settings.miniPlayerDisplay,
+            label = { stringResource(it.label()) },
+            onSelect = { viewModel.setMiniPlayerDisplay(it); dialog = null },
+            onDismiss = { dialog = null },
+        )
+        "fadein" -> ChoiceDialog(
+            title = stringResource(R.string.settings_fade_in_duration),
+            options = (1..10).toList(),
+            selected = settings.audio.fadeInSeconds,
+            label = { stringResource(R.string.settings_fade_seconds, it) },
+            onSelect = { viewModel.setFadeInSeconds(it); dialog = null },
+            onDismiss = { dialog = null },
+        )
+        "fadeout" -> ChoiceDialog(
+            title = stringResource(R.string.settings_fade_out_duration),
+            options = (1..10).toList(),
+            selected = settings.audio.fadeOutSeconds,
+            label = { stringResource(R.string.settings_fade_seconds, it) },
+            onSelect = { viewModel.setFadeOutSeconds(it); dialog = null },
+            onDismiss = { dialog = null },
+        )
+        "skipintro" -> ChoiceDialog(
+            title = stringResource(R.string.settings_default_intro),
+            options = listOf(0, 5, 10, 15, 30, 60),
+            selected = settings.defaultIntroSeconds,
+            label = { stringResource(R.string.settings_fade_seconds, it) },
+            onSelect = { viewModel.setDefaultIntroSeconds(it); dialog = null },
+            onDismiss = { dialog = null },
+        )
+        "skipoutro" -> ChoiceDialog(
+            title = stringResource(R.string.settings_default_outro),
+            options = listOf(0, 5, 10, 15, 30, 60),
+            selected = settings.defaultOutroSeconds,
+            label = { stringResource(R.string.settings_fade_seconds, it) },
+            onSelect = { viewModel.setDefaultOutroSeconds(it); dialog = null },
+            onDismiss = { dialog = null },
+        )
+        "skipmanage" -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text(stringResource(R.string.settings_skip_manage)) },
+            text = {
+                if (savedSkips.isEmpty()) {
+                    Text(stringResource(R.string.settings_skip_manage_empty))
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(savedSkips.entries.toList(), key = { it.key }) { (mediaId, segment) ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        segment.title.ifBlank { mediaId },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        skipClock(segment.introMs) + " → " + skipClock(segment.outroStartMs),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(onClick = { viewModel.deleteSkipSegment(mediaId) }) {
+                                    Icon(
+                                        Icons.Rounded.Delete,
+                                        stringResource(R.string.settings_skip_clear),
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.settings_cancel)) }
+            },
+        )
         "logout" -> AlertDialog(containerColor = dialogContainer(), 
             onDismissRequest = { dialog = null },
             title = { Text(stringResource(R.string.settings_logout)) },
@@ -729,7 +1447,258 @@ fun SettingsRoute(
             confirmButton = { TextButton(onClick = { dialog = null; viewModel.logout() }) { Text(stringResource(R.string.settings_logout)) } },
             dismissButton = { TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.settings_cancel)) } },
         )
+        "lyrichighlight" -> ChoiceDialog(
+            title = stringResource(R.string.settings_lyrics_highlight),
+            options = com.spotineil.core.model.LyricsHighlight.entries.toList(),
+            selected = settings.lyricsAppearance.highlight,
+            label = { stringResource(it.label()) },
+            onSelect = { picked ->
+                viewModel.updateLyricsAppearance { it.copy(highlight = picked) }
+                dialog = null
+            },
+            onDismiss = { dialog = null },
+        )
+        "lyricanimation" -> ChoiceDialog(
+            title = stringResource(R.string.settings_lyrics_animation),
+            options = com.spotineil.core.model.LyricsAnimation.entries.toList(),
+            selected = settings.lyricsAppearance.animation,
+            label = { stringResource(it.label()) },
+            onSelect = { picked ->
+                viewModel.updateLyricsAppearance { it.copy(animation = picked) }
+                dialog = null
+            },
+            onDismiss = { dialog = null },
+        )
+        "lyricbackground" -> ChoiceDialog(
+            title = stringResource(R.string.settings_lyrics_background),
+            options = com.spotineil.core.model.LyricsBackground.entries.toList(),
+            selected = settings.lyricsAppearance.background,
+            label = { stringResource(it.label()) },
+            onSelect = { picked ->
+                viewModel.updateLyricsAppearance { it.copy(background = picked) }
+                dialog = null
+            },
+            onDismiss = { dialog = null },
+        )
+        "lyriclayout" -> ChoiceDialog(
+            title = stringResource(R.string.settings_lyrics_layout),
+            options = com.spotineil.core.model.LyricsLayout.entries.toList(),
+            selected = settings.lyricsAppearance.layout,
+            label = { stringResource(it.label()) },
+            onSelect = { picked ->
+                viewModel.updateLyricsAppearance { it.copy(layout = picked) }
+                dialog = null
+            },
+            onDismiss = { dialog = null },
+        )
+        "lyricfont" -> ChoiceDialog(
+            title = stringResource(R.string.settings_lyrics_font),
+            options = listOf<com.spotineil.core.model.AppFont?>(null) + com.spotineil.core.model.AppFont.entries,
+            selected = settings.lyricsAppearance.font,
+            label = { picked ->
+                if (picked == null) stringResource(R.string.settings_lyrics_font_follow)
+                else stringResource(picked.label())
+            },
+            onSelect = { picked ->
+                viewModel.updateLyricsAppearance { it.copy(font = picked) }
+                dialog = null
+            },
+            onDismiss = { dialog = null },
+        )
+        "lyricfontsize" -> GoalMinutesDialog(
+            title = stringResource(R.string.settings_lyrics_font_size),
+            initial = (settings.lyricsAppearance.fontScale * 100).toInt(),
+            min = 80,
+            max = 160,
+            step = 5,
+            onSave = { picked ->
+                viewModel.updateLyricsAppearance { it.copy(fontScale = picked / 100f) }
+            },
+            onDismiss = { dialog = null },
+            labelRes = R.string.settings_lyrics_font_size_value,
+        )
+        "lyricweight" -> ChoiceDialog(
+            title = stringResource(R.string.settings_lyrics_weight),
+            options = com.spotineil.core.model.LyricsWeight.entries.toList(),
+            selected = settings.lyricsAppearance.weight,
+            label = { stringResource(it.label()) },
+            onSelect = { picked ->
+                viewModel.updateLyricsAppearance { it.copy(weight = picked) }
+                dialog = null
+            },
+            onDismiss = { dialog = null },
+        )
+        "lyricsactive" -> ChoiceDialog(
+            title = stringResource(R.string.settings_lyrics_active_color),
+            options = com.spotineil.core.model.TextColor.entries.toList(),
+            selected = settings.lyricsAppearance.activeColor,
+            label = { stringResource(it.label()) },
+            swatch = { TextColorSwatch(it) },
+            onSelect = { picked ->
+                viewModel.updateLyricsAppearance { it.copy(activeColor = picked) }
+                dialog = null
+            },
+            onDismiss = { dialog = null },
+        )
+        "lyricsinactive" -> ChoiceDialog(
+            title = stringResource(R.string.settings_lyrics_inactive_color),
+            options = com.spotineil.core.model.TextColor.entries.toList(),
+            selected = settings.lyricsAppearance.inactiveColor,
+            label = { stringResource(it.label()) },
+            swatch = { TextColorSwatch(it) },
+            onSelect = { picked ->
+                viewModel.updateLyricsAppearance { it.copy(inactiveColor = picked) }
+                dialog = null
+            },
+            onDismiss = { dialog = null },
+        )
+        "lyricsreset" -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text(stringResource(R.string.settings_lyrics_reset)) },
+            text = { Text(stringResource(R.string.settings_lyrics_reset_confirm)) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.resetLyricsAppearance(); dialog = null }) {
+                    Text(stringResource(R.string.settings_lyrics_reset), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.settings_cancel)) }
+            },
+        )
+        "buttonpreset" -> ChoiceDialog(
+            title = stringResource(R.string.settings_pbtn_preset),
+            options = com.spotineil.core.model.PlayerButtonPreset.entries.toList(),
+            selected = settings.playerButtons.preset,
+            label = { stringResource(it.label()) },
+            onSelect = { picked ->
+                viewModel.applyPlayerButtonPreset(picked)
+                dialog = null
+            },
+            onDismiss = { dialog = null },
+        )
+        "buttonreset" -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text(stringResource(R.string.settings_pbtn_reset)) },
+            text = { Text(stringResource(R.string.settings_pbtn_reset_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.setPlayerButtonsLayout(com.spotineil.core.model.PlayerButtonLayout())
+                    dialog = null
+                }) {
+                    Text(stringResource(R.string.settings_pbtn_reset), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.settings_cancel)) }
+            },
+        )
+        "cleanupfreq" -> ChoiceDialog(
+            title = stringResource(R.string.settings_cleanup_frequency),
+            options = com.spotineil.core.model.CleanupReminderFrequency.entries.toList(),
+            selected = settings.playlistCleanup.reminderFrequency,
+            label = { stringResource(it.label()) },
+            onSelect = { picked ->
+                viewModel.setCleanupFrequency(picked)
+                dialog = null
+            },
+            onDismiss = { dialog = null },
+        )
+        "goaldaily" -> GoalMinutesDialog(
+            title = stringResource(R.string.settings_goal_daily),
+            initial = settings.dailyGoalMinutes,
+            min = 5,
+            max = 480,
+            step = 5,
+            onSave = { viewModel.setDailyGoalMinutes(it) },
+            onDismiss = { dialog = null },
+        )
+        "goalweekly" -> GoalMinutesDialog(
+            title = stringResource(R.string.settings_goal_weekly),
+            initial = settings.weeklyGoalMinutes,
+            min = 30,
+            max = 1500,
+            step = 15,
+            onSave = { viewModel.setWeeklyGoalMinutes(it) },
+            onDismiss = { dialog = null },
+        )
+        "goalreminder" -> {
+            val timePickerState = androidx.compose.material3.rememberTimePickerState(
+                initialHour = settings.goalReminderHour,
+                initialMinute = settings.goalReminderMinute,
+                is24Hour = true,
+            )
+            AlertDialog(
+                onDismissRequest = { dialog = null },
+                title = { Text(stringResource(R.string.settings_goal_reminder_time)) },
+                text = { androidx.compose.material3.TimePicker(state = timePickerState) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        viewModel.setGoalReminderTime(timePickerState.hour, timePickerState.minute)
+                        dialog = null
+                    }) { Text(stringResource(android.R.string.ok)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.settings_cancel)) }
+                },
+            )
+        }
+        "goalreset" -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text(stringResource(R.string.settings_goal_reset)) },
+            text = { Text(stringResource(R.string.settings_goal_reset_confirm)) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.resetGoalStats(); dialog = null }) {
+                    Text(stringResource(R.string.settings_goal_reset), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.settings_cancel)) }
+            },
+        )
+        else -> {
+            // Player gesture rows open "gesture:<slot>"; one dialog serves all five.
+            val slot = dialog?.removePrefix("gesture:")
+                ?.let { runCatching { com.spotineil.core.model.GestureSlot.valueOf(it) }.getOrNull() }
+            if (slot != null) {
+                ChoiceDialog(
+                    title = stringResource(slot.label()),
+                    options = com.spotineil.core.model.GestureAction.entries.toList(),
+                    selected = settings.gestures.actionFor(slot),
+                    label = { stringResource(it.label()) },
+                    onSelect = { viewModel.setGesture(slot, it); dialog = null },
+                    onDismiss = { dialog = null },
+                )
+            }
+        }
     }
+}
+
+private fun com.spotineil.core.model.GestureSlot.label() = when (this) {
+    com.spotineil.core.model.GestureSlot.DoubleTapArtwork -> R.string.settings_gesture_double_tap_artwork
+    com.spotineil.core.model.GestureSlot.DoubleTapRight -> R.string.settings_gesture_double_tap_right
+    com.spotineil.core.model.GestureSlot.SwipeUp -> R.string.settings_gesture_swipe_up
+    com.spotineil.core.model.GestureSlot.SwipeDown -> R.string.settings_gesture_swipe_down
+    com.spotineil.core.model.GestureSlot.LongPressArtwork -> R.string.settings_gesture_long_press
+}
+
+private fun com.spotineil.core.model.GestureAction.label() = when (this) {
+    com.spotineil.core.model.GestureAction.None -> R.string.settings_gesture_none
+    com.spotineil.core.model.GestureAction.Like -> R.string.settings_gesture_like
+    com.spotineil.core.model.GestureAction.OpenLyrics -> R.string.settings_gesture_open_lyrics
+    com.spotineil.core.model.GestureAction.Minimize -> R.string.settings_gesture_minimize
+    com.spotineil.core.model.GestureAction.Forward10 -> R.string.settings_gesture_forward10
+    com.spotineil.core.model.GestureAction.Back10 -> R.string.settings_gesture_back10
+    com.spotineil.core.model.GestureAction.Next -> R.string.settings_gesture_next
+    com.spotineil.core.model.GestureAction.Previous -> R.string.settings_gesture_previous
+    com.spotineil.core.model.GestureAction.TogglePlayPause -> R.string.settings_gesture_toggle_play
+    com.spotineil.core.model.GestureAction.CoverSheet -> R.string.settings_gesture_cover_sheet
+    com.spotineil.core.model.GestureAction.Visualizer -> R.string.settings_gesture_visualizer
+}
+
+private fun com.spotineil.core.model.MiniPlayerDisplay.label() = when (this) {
+    com.spotineil.core.model.MiniPlayerDisplay.Bottom -> R.string.settings_player_display_bottom
+    com.spotineil.core.model.MiniPlayerDisplay.FloatingIcon -> R.string.settings_player_display_floating_icon
+    com.spotineil.core.model.MiniPlayerDisplay.FloatingBar -> R.string.settings_player_display_floating_bar
 }
 
 private fun ThemeMode.label() = when (this) {
@@ -843,6 +1812,253 @@ private fun TransitionMode.description() = when (this) {
     TransitionMode.Off -> R.string.settings_transition_off_desc
     TransitionMode.Crossfade -> R.string.settings_transition_crossfade_desc
     TransitionMode.AutoMix -> R.string.settings_transition_automix_desc
+}
+
+private fun skipClock(ms: Long): String {
+    val totalSeconds = (ms.coerceAtLeast(0) / 1000)
+    return String.format(java.util.Locale.US, "%d:%02d", totalSeconds / 60, totalSeconds % 60)
+}
+
+/** A goal target picker: a slider in whole minutes, applied on OK. */
+@Composable
+private fun GoalMinutesDialog(
+    title: String,
+    initial: Int,
+    min: Int,
+    max: Int,
+    step: Int,
+    onSave: (Int) -> Unit,
+    onDismiss: () -> Unit,
+    labelRes: Int = R.string.settings_goal_minutes,
+) {
+    var draft by remember(initial) { mutableFloatStateOf(initial.toFloat()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                Text(
+                    stringResource(labelRes, draft.toInt()),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+                Slider(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    valueRange = min.toFloat()..max.toFloat(),
+                    steps = ((max - min) / step - 1).coerceAtLeast(0),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(draft.toInt()); onDismiss() }) {
+                Text(stringResource(android.R.string.ok))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.settings_cancel)) }
+        },
+    )
+}
+
+private fun com.spotineil.core.model.LyricsHighlight.label() = when (this) {
+    com.spotineil.core.model.LyricsHighlight.Solid -> R.string.settings_lyrics_hl_solid
+    com.spotineil.core.model.LyricsHighlight.Gradient -> R.string.settings_lyrics_hl_gradient
+    com.spotineil.core.model.LyricsHighlight.Underline -> R.string.settings_lyrics_hl_underline
+    com.spotineil.core.model.LyricsHighlight.Glow -> R.string.settings_lyrics_hl_glow
+    com.spotineil.core.model.LyricsHighlight.WordReveal -> R.string.settings_lyrics_hl_word
+}
+
+private fun com.spotineil.core.model.LyricsAnimation.label() = when (this) {
+    com.spotineil.core.model.LyricsAnimation.Fade -> R.string.settings_lyrics_anim_fade
+    com.spotineil.core.model.LyricsAnimation.SlideUp -> R.string.settings_lyrics_anim_slide
+    com.spotineil.core.model.LyricsAnimation.Scale -> R.string.settings_lyrics_anim_scale
+    com.spotineil.core.model.LyricsAnimation.WordReveal -> R.string.settings_lyrics_anim_word
+    com.spotineil.core.model.LyricsAnimation.None -> R.string.settings_gesture_none
+}
+
+private fun com.spotineil.core.model.LyricsBackground.label() = when (this) {
+    com.spotineil.core.model.LyricsBackground.Default -> R.string.settings_text_color_default
+    com.spotineil.core.model.LyricsBackground.Solid -> R.string.settings_lyrics_bg_solid
+    com.spotineil.core.model.LyricsBackground.Dark -> R.string.settings_lyrics_bg_dark
+    com.spotineil.core.model.LyricsBackground.Gradient -> R.string.settings_lyrics_bg_gradient
+    com.spotineil.core.model.LyricsBackground.Accent -> R.string.settings_lyrics_bg_accent
+}
+
+private fun com.spotineil.core.model.LyricsLayout.label() = when (this) {
+    com.spotineil.core.model.LyricsLayout.Full -> R.string.settings_lyrics_layout_full
+    com.spotineil.core.model.LyricsLayout.Focused -> R.string.settings_lyrics_layout_focused
+    com.spotineil.core.model.LyricsLayout.CurrentOnly -> R.string.settings_lyrics_layout_current
+    com.spotineil.core.model.LyricsLayout.Centered -> R.string.settings_lyrics_layout_centered
+    com.spotineil.core.model.LyricsLayout.Karaoke -> R.string.settings_lyrics_layout_karaoke
+}
+
+private fun com.spotineil.core.model.LyricsWeight.label() = when (this) {
+    com.spotineil.core.model.LyricsWeight.Follow -> R.string.settings_lyrics_font_follow
+    com.spotineil.core.model.LyricsWeight.Normal -> R.string.settings_lyrics_weight_normal
+    com.spotineil.core.model.LyricsWeight.Bold -> R.string.settings_lyrics_weight_bold
+    com.spotineil.core.model.LyricsWeight.ExtraBold -> R.string.settings_lyrics_weight_extra
+}
+
+/** A live sample of the lyrics look, right where each choice is made. */
+@Composable
+private fun LyricsAppearancePreview(appearance: com.spotineil.core.model.LyricsAppearance) {
+    val onAccentBg = appearance.background == com.spotineil.core.model.LyricsBackground.Accent
+    val active = if (onAccentBg) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        appearance.activeColor.argb?.let { androidx.compose.ui.graphics.Color(it) }
+            ?: MaterialTheme.colorScheme.onSurface
+    }
+    val inactive = if (onAccentBg) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        appearance.inactiveColor.argb?.let { androidx.compose.ui.graphics.Color(it) }
+            ?: MaterialTheme.colorScheme.onSurface
+    }
+    val centered = appearance.layout == com.spotineil.core.model.LyricsLayout.Centered ||
+        appearance.layout == com.spotineil.core.model.LyricsLayout.Karaoke
+    val scale = appearance.fontScale * if (appearance.layout == com.spotineil.core.model.LyricsLayout.Karaoke) 1.4f else 1f
+    val weight = when (appearance.weight) {
+        com.spotineil.core.model.LyricsWeight.Follow -> androidx.compose.ui.text.font.FontWeight.ExtraBold
+        com.spotineil.core.model.LyricsWeight.Normal -> androidx.compose.ui.text.font.FontWeight.Normal
+        com.spotineil.core.model.LyricsWeight.Bold -> androidx.compose.ui.text.font.FontWeight.Bold
+        com.spotineil.core.model.LyricsWeight.ExtraBold -> androidx.compose.ui.text.font.FontWeight.ExtraBold
+    }
+    val bg = when (appearance.background) {
+        com.spotineil.core.model.LyricsBackground.Default -> Modifier
+        com.spotineil.core.model.LyricsBackground.Solid ->
+            Modifier.background(MaterialTheme.colorScheme.surface)
+        com.spotineil.core.model.LyricsBackground.Dark ->
+            Modifier.background(androidx.compose.ui.graphics.Color(0xFF0A0A0A))
+        com.spotineil.core.model.LyricsBackground.Gradient -> Modifier.background(
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.surface),
+            ),
+        )
+        com.spotineil.core.model.LyricsBackground.Accent ->
+            Modifier.background(MaterialTheme.colorScheme.primary)
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+            .then(bg)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        PreviewLine(stringResource(R.string.settings_lyrics_preview_prev), inactive.copy(alpha = 0.55f), appearance, centered, scale, weight, active = false)
+        PreviewLine(stringResource(R.string.settings_lyrics_preview_current), active, appearance, centered, scale, weight, active = true)
+        PreviewLine(stringResource(R.string.settings_lyrics_preview_next), inactive.copy(alpha = 0.35f), appearance, centered, scale, weight, active = false)
+    }
+}
+
+@Composable
+private fun PreviewLine(
+    text: String,
+    color: androidx.compose.ui.graphics.Color,
+    appearance: com.spotineil.core.model.LyricsAppearance,
+    centered: Boolean,
+    scale: Float,
+    weight: androidx.compose.ui.text.font.FontWeight,
+    active: Boolean,
+) {
+    val base = MaterialTheme.typography.headlineSmall
+    Column {
+        Text(
+            text,
+            style = base.copy(
+                fontFamily = appearance.font?.let {
+                    com.spotineil.core.designsystem.theme.appFontFamily(it)
+                } ?: base.fontFamily,
+                fontSize = base.fontSize * scale,
+                fontWeight = weight,
+                textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
+                shadow = if (active && appearance.highlight == com.spotineil.core.model.LyricsHighlight.Glow) {
+                    androidx.compose.ui.graphics.Shadow(color = color, offset = androidx.compose.ui.geometry.Offset.Zero, blurRadius = 16f)
+                } else null,
+            ),
+            color = color,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (active && appearance.highlight == com.spotineil.core.model.LyricsHighlight.Underline) {
+            Box(
+                Modifier.fillMaxWidth(0.6f).height(3.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                    .background(color),
+            )
+        }
+    }
+}
+
+private fun com.spotineil.core.model.CleanupReminderFrequency.label() = when (this) {
+    com.spotineil.core.model.CleanupReminderFrequency.Never -> R.string.settings_cleanup_freq_never
+    com.spotineil.core.model.CleanupReminderFrequency.Weekly -> R.string.settings_cleanup_freq_weekly
+    com.spotineil.core.model.CleanupReminderFrequency.Monthly -> R.string.settings_cleanup_freq_monthly
+}
+
+private fun com.spotineil.core.model.PlayerButtonPreset.label() = when (this) {
+    com.spotineil.core.model.PlayerButtonPreset.Minimal -> R.string.settings_pbtn_minimal
+    com.spotineil.core.model.PlayerButtonPreset.Standard -> R.string.settings_pbtn_standard
+    com.spotineil.core.model.PlayerButtonPreset.Advanced -> R.string.settings_pbtn_advanced
+    com.spotineil.core.model.PlayerButtonPreset.Custom -> R.string.settings_pbtn_custom
+}
+
+private fun com.spotineil.core.model.PlayerButtonKey.label() = when (this) {
+    com.spotineil.core.model.PlayerButtonKey.Shuffle -> R.string.settings_pbtn_shuffle
+    com.spotineil.core.model.PlayerButtonKey.Repeat -> R.string.settings_pbtn_repeat
+    com.spotineil.core.model.PlayerButtonKey.Like -> R.string.settings_pbtn_like
+    com.spotineil.core.model.PlayerButtonKey.Download -> R.string.settings_pbtn_download
+    com.spotineil.core.model.PlayerButtonKey.SleepTimer -> R.string.settings_pbtn_sleep
+    com.spotineil.core.model.PlayerButtonKey.CarMode -> R.string.settings_pbtn_car
+    com.spotineil.core.model.PlayerButtonKey.PartyMode -> R.string.settings_pbtn_party
+    com.spotineil.core.model.PlayerButtonKey.Devices -> R.string.settings_pbtn_devices
+    com.spotineil.core.model.PlayerButtonKey.Lyrics -> R.string.settings_pbtn_lyrics
+    com.spotineil.core.model.PlayerButtonKey.AddToPlaylist -> R.string.settings_pbtn_playlist
+    com.spotineil.core.model.PlayerButtonKey.Queue -> R.string.settings_pbtn_queue
+}
+
+private fun playerButtonIcon(button: com.spotineil.core.model.PlayerButtonKey): androidx.compose.ui.graphics.vector.ImageVector =
+    when (button) {
+        com.spotineil.core.model.PlayerButtonKey.Devices -> Icons.Rounded.Devices
+        com.spotineil.core.model.PlayerButtonKey.Lyrics -> Icons.Rounded.Lyrics
+        com.spotineil.core.model.PlayerButtonKey.AddToPlaylist -> Icons.AutoMirrored.Rounded.PlaylistAdd
+        com.spotineil.core.model.PlayerButtonKey.Queue -> Icons.AutoMirrored.Rounded.QueueMusic
+        else -> Icons.Rounded.MusicNote
+    }
+
+/** A peek at the bottom action row as arranged now (hidden buttons left out). */
+@Composable
+private fun PlayerButtonsPreview(layout: com.spotineil.core.model.PlayerButtonLayout) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        layout.bottomRowOrder.filter { it !in layout.hidden }.forEach { button ->
+            Icon(
+                playerButtonIcon(button),
+                stringResource(button.label()),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** One root-page category row: icon, title, a line saying what is set inside, and a chevron. */
+@Composable
+private fun CategoryRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(subtitle) },
+        leadingContent = { Icon(icon, null) },
+        trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+        modifier = Modifier.clickable(onClick = onClick),
+    )
 }
 
 @Composable
@@ -1000,13 +2216,11 @@ private fun CreditRow(credit: Credit) {
 
 private const val SUPPORT_URL = "https://vincentos.vercel.app/#/wallet"
 
+private const val SITE_URL = "https://spotineil.vercel.app/"
+
 /** Opens the developer's support page in the browser. */
 private fun openSupportPage(context: Context) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SUPPORT_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (_: ActivityNotFoundException) {
-        // No browser installed: nothing more to do.
-    }
+    openUrl(context, SUPPORT_URL)
 }
 
 private const val SOURCE_URL = "https://github.com/freshmens12/Spotineil"

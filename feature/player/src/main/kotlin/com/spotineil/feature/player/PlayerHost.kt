@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,6 +44,8 @@ fun PlayerHost(
     onAlbumClick: (String) -> Unit,
     modifier: Modifier = Modifier,
     miniPlayerModifier: Modifier = Modifier,
+    /** Space kept clear at the bottom for the floating mini player (the nav bar's height). */
+    floatingBottomReserve: androidx.compose.ui.unit.Dp = 88.dp,
     /** True to open on the lyrics (the line on another Now playing screen was tapped). */
     openLyrics: Boolean = false,
     onLyricsOpened: () -> Unit = {},
@@ -59,6 +62,8 @@ fun PlayerHost(
     var partyCode by rememberSaveable { mutableStateOf<String?>(null) }
     var partyLocked by rememberSaveable { mutableStateOf(false) }
     var passcodeAsk by rememberSaveable { mutableStateOf<String?>(null) }
+    // Opened by a customizable player gesture (cover sheet / visualizer section).
+    var coverSheetSection by remember { mutableStateOf<com.spotineil.core.ui.CoverSheetSection?>(null) }
     // Outside controls (notification, lock screen, Bluetooth, Auto, widgets) read this lock
     // through the session player; the passcode itself never leaves this screen.
     androidx.compose.runtime.LaunchedEffect(partyMode, partyLocked) {
@@ -122,6 +127,9 @@ fun PlayerHost(
         onAlbumClick = {
             state.track?.albumUri?.substringAfterLast(':')?.let { onExpandedChange(false); onAlbumClick(it) }
         },
+        onOpenLyrics = { showLyrics = true },
+        onSeekBy = viewModel::seekBy,
+        onOpenCoverSheet = { coverSheetSection = it },
     )
 
     SharedTransitionLayout(modifier) {
@@ -143,6 +151,10 @@ fun PlayerHost(
                 FullPlayer(
                     state = state,
                     actions = actions,
+                    gestures = viewModel.gestureConfig.collectAsStateWithLifecycle().value,
+                    skipSegment = viewModel.savedSkipSegment.collectAsStateWithLifecycle().value,
+                    onSaveSkipSegment = viewModel::saveSkipSegment,
+                    buttonLayout = viewModel.playerButtons.collectAsStateWithLifecycle().value,
                     showLyrics = showLyrics,
                     lyricsContent = {
                         val lyrics by lyricsViewModel.state.collectAsStateWithLifecycle()
@@ -154,6 +166,11 @@ fun PlayerHost(
                             viewModel::seekTo,
                             onShareLine = { line -> shareLyricLine(context, line, state.track?.name.orEmpty(), state.track?.artists.orEmpty()) },
                             onKaraoke = { karaoke = true },
+                            offsetMs = lyricsViewModel.offsetMs.collectAsStateWithLifecycle().value,
+                            onOffsetChange = lyricsViewModel::setOffsetAbsolute,
+                            onSaveLine = { line -> lyricsViewModel.saveLine(line) },
+                            onShowSavedLines = { sheet = "savedlyrics" },
+                            appearance = viewModel.lyricsAppearance.collectAsStateWithLifecycle().value,
                             translation = lyricsViewModel.translation.collectAsStateWithLifecycle().value,
                             onTranslate = lyricsViewModel::toggleTranslate,
                             onDownload = { loaded -> saveLyrics(loaded, state.track?.name.orEmpty(), state.track?.artists.orEmpty()) },
@@ -168,12 +185,30 @@ fun PlayerHost(
                             state.positionMs,
                             onClick = { showLyrics = true },
                             modifier = Modifier.padding(top = 8.dp),
+                            offsetMs = lyricsViewModel.offsetMs.collectAsStateWithLifecycle().value,
                         )
                     },
                 )
             } else {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                    MiniPlayer(state, actions, miniPlayerModifier, artworkModifier = artwork, titleModifier = title)
+                val displayMode by viewModel.miniPlayerDisplay.collectAsStateWithLifecycle()
+                if (displayMode == com.spotineil.core.model.MiniPlayerDisplay.Bottom) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                        MiniPlayer(state, actions, miniPlayerModifier, artworkModifier = artwork, titleModifier = title)
+                    }
+                } else {
+                    val fraction by viewModel.floatingFraction.collectAsStateWithLifecycle()
+                    FloatingMiniPlayer(
+                        state = state,
+                        actions = actions,
+                        mode = displayMode,
+                        artworkModifier = artwork,
+                        titleModifier = title,
+                        bottomReserve = floatingBottomReserve,
+                        savedFraction = fraction,
+                        onDrop = viewModel::settleFloatingDrop,
+                        onRectChanged = viewModel::reportFloatingRect,
+                        onHidden = viewModel::clearFloatingRect,
+                    )
                 }
             }
         }
@@ -309,5 +344,15 @@ fun PlayerHost(
             )
         }
         "sleep" -> SleepTimerSheet(state.sleepTimer, viewModel::setSleepTimer) { sheet = null }
+        "savedlyrics" -> SavedLyricsSheet(lyricsViewModel) { sheet = null }
+    }
+
+    // A customizable gesture asked for the cover style/visualizer sheet.
+    coverSheetSection?.let { section ->
+        com.spotineil.core.ui.CoverStyleSheet(
+            previewImageUrl = state.track?.imageUrl,
+            onDismiss = { coverSheetSection = null },
+            initialSection = section,
+        )
     }
 }

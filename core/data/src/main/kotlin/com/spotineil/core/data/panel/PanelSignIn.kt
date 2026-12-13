@@ -58,8 +58,9 @@ class PanelSignIn @Inject constructor(
             when (idToken) {
                 PickerOutcome.Cancelled -> return SignInResult.Cancelled
                 is PickerOutcome.Token -> {
-                    val account = runCatching { panel.completeGoogleSignIn(idToken.value) }.getOrNull()
-                        ?: return SignInResult.Failed
+                    val account = runCatching {
+                        panel.completeGoogleSignIn(idToken.value, idToken.picture)
+                    }.getOrNull() ?: return SignInResult.Failed
                     runCatching { panel.syncAccount() }
                     return SignInResult.Done(account)
                 }
@@ -97,10 +98,11 @@ class PanelSignIn @Inject constructor(
         ) {
             return PickerOutcome.Unavailable
         }
-        val token = runCatching { GoogleIdTokenCredential.createFrom(credential.data) }.getOrNull()
-            ?.idToken
+        val google = runCatching { GoogleIdTokenCredential.createFrom(credential.data) }.getOrNull()
             ?: return PickerOutcome.Unavailable
-        return PickerOutcome.Token(token)
+        // Google's account picker also hands over the profile picture; the panel may not return
+        // one, so this keeps the picture working on the in-app sign-in path.
+        return PickerOutcome.Token(google.idToken, google.profilePictureUri?.toString())
     }
 
     private suspend fun openCustomTab(context: Context, url: String): SignInResult =
@@ -122,7 +124,7 @@ class PanelSignIn @Inject constructor(
         }
 
     private sealed interface PickerOutcome {
-        data class Token(val value: String) : PickerOutcome
+        data class Token(val value: String, val picture: String? = null) : PickerOutcome
         data object Cancelled : PickerOutcome
         data object Unavailable : PickerOutcome
     }

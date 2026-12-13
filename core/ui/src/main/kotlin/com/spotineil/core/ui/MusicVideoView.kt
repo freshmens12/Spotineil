@@ -159,7 +159,7 @@ private fun SwitchPart(label: String, on: Boolean, loading: Boolean, onClick: ()
                 modifier = Modifier.padding(end = 6.dp).size(14.dp).testTag("video_loading"),
             )
         }
-        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = front)
+        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = front, maxLines = 1, softWrap = false)
     }
 }
 

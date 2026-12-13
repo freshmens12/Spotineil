@@ -22,7 +22,7 @@ heartbeat's track fields are sent empty on purpose (`PanelSync.sendHeartbeat`); 
 | GitHub | [`freshmens12/Spotineil`](https://github.com/freshmens12/Spotineil) — public, GPL-3.0 |
 | Default branch | `main` |
 | Owner / sole contributor | `freshmens12 <204819485+freshmens12@users.noreply.github.com>` |
-| Current version | **1.25.0** (versionCode 31) |
+| Current version | **1.26.0** (versionCode 32) |
 | Package | `com.spotineil.app` (debug: `com.spotineil.app.debug`) |
 | Languages | English, Spanish (`es`), Filipino/Tagalog (`fil`) |
 
@@ -42,6 +42,7 @@ These are the owner's rules. Breaking one is worse than not finishing the task.
 | **Never push the `backup/old-v1.1.0` branch** | It holds old commits that still carry Claude trailers. Never `git push --all`, never `git push --tags` blindly, and never recreate tag `v1.1.0`. |
 | **Signing and mapping folders stay where they are** | `C:\Users\Admin1\Documents\Spotineil-signing\` and `C:\Users\Admin1\Documents\Spotineil-mappings\` — do not move, rename or delete them. Mappings are needed to read crash reports from released builds. |
 | **Be careful with destructive commands** | `git clean -fdx` would delete `local.properties` — **do not run it**. Look at a file before overwriting or deleting it. |
+| **Clean build leftovers after a build** | Disk space is tight. Once a build is finished and its APK handed off, run `./gradlew --stop`, then delete **generated output only**: every module's `build/`, the project `.gradle/` and `.kotlin/`, and in `%USERPROFILE%\.gradle\` the old Gradle-version caches (`caches\<old version>`), `caches\build-cache-1`, the `daemon\` logs, `jdks\*.zip*` leftovers, and wrapper dists that are not the current version. A clean tree is ~65 MB. The first build after a cleanup recompiles everything and is slower — expected. **Never** delete sources, `.git`, `local.properties`, the current-version cache (`caches\9.8*`, `modules-2`) or the current wrapper dist, and never touch the signing or mappings folders. Spotineil's panel repo (`Desktop\spotineil-web`) cleans the same way: `.next\` is generated output. |
 | **No ripping, no login bypass, no ad blocking** | No cookie or account login to YouTube/Spotify, no circumventing reCAPTCHA or TOTP, no ad blocking. This is a hard line the owner has drawn, independent of what is technically possible. |
 | **Test on the phone, trust the phone** | The emulator has known faults (see §8). If the owner reports a bug from their phone, the phone is right. |
 
@@ -128,14 +129,14 @@ named arguments.
 ### Release build (~13 min)
 
 ```bash
-./gradlew :app:assembleRelease -PappVersionName=1.25.0 -PappVersionCode=31
+./gradlew :app:assembleRelease -PappVersionName=1.26.0 -PappVersionCode=32
 ./gradlew --stop
 ```
 
 `-PappVersionName` / `-PappVersionCode` override the defaults in `app/build.gradle.kts`; they are
 also how you build a deliberately *older* debug APK to make the in-app Update dialog appear.
 
-**Under PowerShell, quote each one** — `"-PappVersionName=1.25.0"` — or PowerShell splits the
+**Under PowerShell, quote each one** — `"-PappVersionName=1.26.0"` — or PowerShell splits the
 argument at the `=` and Gradle fails with `Task '.21.3' not found`.
 
 ### Verify the signature before publishing
@@ -249,9 +250,19 @@ navigation, pause and replay. Shares as a tall 1080×1920 story card.
 
 **Listening map** — a calendar heatmap of minutes per day for any year with listening, plus a
 year-by-year list (minutes, songs, most-played artist, % change). Counted on the phone from the
-timestamps already in the play log. Opens from Wrapped's header and from Your Library.
+timestamps already in the play log. Opens from Wrapped's header and from Your Library. **Daily timeline** (the map header's clock
+button, or Settings → Listening: one day at a time with prev/today/next, start times, artwork,
+listened durations with a "cut short" badge, day summary — minutes, songs, distinct artists,
+top artist/song, busiest hour — tap a song to replay it; all from the same play log, nothing
+uploaded) and **listening goals** (Settings → Listening: daily/weekly minute targets counted
+like Wrapped's 30 s rule, streaks from the daily totals in `goalStreaks`, a card on the map and
+timeline, and an optional daily reminder alarm in `app/.../ui/GoalsReminder.kt` (monochrome small icon,
+tapping it opens the app, posted only after a `POST_NOTIFICATIONS` check — lint's
+`MissingPermission` fails `:app` without it); reset moves a
+baseline date, the log itself is kept).
 
-**Music videos** — Song/Video switch on Now playing; the song never stops while the video follows
+**Music videos** — Song/Video switch on Now playing (its own centred row under the header —
+beside the car/party/sleep/⋮ buttons it had ~75 dp and "Video" wrapped one letter per line); the song never stops while the video follows
 it, lined up by comparing both soundtracks on the phone; tap for play/pause and full screen
 (forced landscape, own controls, fill/fit); black-bar cropping; 1080p Wi-Fi / 720p mobile /
 480p Data saver with automatic step-down.
@@ -273,7 +284,35 @@ Vinyl, Disc, Beat, Tilt, Ripples, Cassette, Neon — long-press the cover to cha
 animated artwork; an audio-reactive cover visualizer (**Off, Bars, Waves, Lights, Dots, All**), picked
 from the same long-press sheet, which has a **Cover style | Cover visualizer | All** switcher and a
 live preview on every choice, or from Settings (one "Cover visualizer" row, no switch); swipe to
-skip; mini player; queue
+skip; mini player — docked at the bottom by default, or (Settings → Playback → **Music Player
+Display**, `MiniPlayerDisplay` in `core/model/.../Settings.kt`) a **floating icon** (animated
+equalizer bars; tap to expand) or a **floating mini-player** bar (`FloatingMiniPlayer` in
+`feature/player/.../FloatingMiniPlayer.kt`, hosted by `PlayerHost`): both draggable anywhere,
+tap to open the full player, remembered spot saved as fractions in the settings DataStore,
+hidden exactly where the docked bar hides (each drag starts from where the widget is drawn,
+`animX/animY` — the gesture block is not restarted when the spot changes, so reading the
+composition's target there made a second drag jump back to the first spot); both widgets dip on press, lift (scale + shadow) while
+dragged, spring into their resting spot on drop, and the icon/bar size animates when expanding or
+collapsing. The floating player and the Home microphone share
+their rects through `FloatingWidgetsState` (`core/data/.../repository/`), and whichever is
+dropped second steps aside (`resolveFloatingOverlap` in `core/model/.../FloatingLayout.kt`,
+unit-tested) so they can never rest on top of each other; **customizable player gestures**
+(Settings → Playback → Player Gestures: double-tap artwork/right side, swipe up/down,
+long-press artwork, each mapped to a `GestureAction` — any action works on long-press too,
+through `NowPlayingCover(onCoverLongPress)`; defaults keep today's behaviour:
+swipe down minimizes, long-press opens the cover sheet with the visualizer section one tap
+away; double-tap waits briefly before the cover's video tap fires); **custom playback fades**
+(Settings → Playback → Playback Fade: independent fade-in/out switches, 1–10 s durations,
+fade-on-resume and fade-on-skip, all off by default) run by `DefaultPlaybackController` beside
+the sleep-timer fade — one fade job owns the volume, it always restores to full, it stays out
+of the sleep timer's way and of Crossfade/AutoMix auto-advances, and a locked party mode
+pauses instantly instead of fading first; **intro/outro skipping** (per-song sliders in the
+player's ⋮ menu, global on/off + defaults in Settings → Playback, stored by stable uri in
+`SkipSegmentsRepository`; the controller watcher seeks past the intro once and moves on at the
+outro only when approached from below, so manual seeks into the outro are respected);
+**customizable player buttons** (Settings → Playback → Player Buttons: Minimal/Standard/
+Advanced/Custom presets, visibility switches, drag-reordered bottom row with preview —
+Previous/Play/Next always stay); queue
 (reorder, remove, save as playlist); car mode; **party mode** (car mode's big controls, skipping,
 pausing and leaving it behind an optional 4-digit passcode — the locked controls show a small lock;
 while locked, the media notification, lock screen, Bluetooth, Android Auto and widget buttons are
@@ -312,7 +351,19 @@ caption transcript via innertubex becomes the timed lines — same Room cache, s
 see `DefaultLyricsRepository`, `captionCuesToLines`, `pickLyricsCandidate` in `core/data`);
 the sung line under the song name, in
 the notification and on the lock screen; translated lyrics; tap a synced line to jump there
-(long-press shares it); karaoke with on-device vocal removal;
+(long-press offers share-as-picture or **save line** into the personal collection);
+**manual lyrics sync** — the Sync button in the lyrics pill nudges this song's lines earlier or
+later (steppers + slider, Reset), saved per song (mediaId → ms) in `LyricsSyncRepository`
+(`core/data`) and applied to highlighting, tap-to-seek and the lyric peek on this phone only;
+**saved lyric lines** — the bookmark button in the same pill opens the collection sheet
+(`SavedLyricsSheet`), grouped by song with artwork, share-as-image, delete and tap-to-play,
+stored as JSON in the same repository (`SavedLyricLine` in `core/model`);
+**lyrics appearance** (Settings → Appearance → Lyrics appearance with a live preview: highlight
+style solid/gradient/underline/glow/word-by-word — word timings are estimated by splitting the
+line, since LRCLIB has none — line animation fade/slide/scale/word-reveal/none, background
+default/solid/dark/gradient/accent, layout full/focused/current-only/centered/karaoke, font via
+the global font list or Follow app, size 80–160%, weight, active/inactive colors; defaults
+reproduce the old panel, party/karaoke screens unchanged); karaoke with on-device vocal removal;
 share a line as a picture. **The three buttons never disappear**: when a song has no lyrics,
 Translate and Download stay on the panel and show "Lyrics not available" (no request is made),
 and Karaoke opens its screen, which says the same in the middle. Translate shows "Already in your
@@ -330,7 +381,15 @@ show** (`PodcastPlaybackRepository.setShowSpeed`, applied in `AudioEffectsContro
 so a playlist moves to another phone without an account), full history with a filter, followed
 podcasts, saved stations, on-device music files (deletable from the app), backup & restore to a file.
 **Smart playlists** (Recently added, Never played, Top this month / year / all time, Forgotten gems)
-built on the phone from the library and play log. **Keep downloaded** on Liked Songs and own playlists:
+built on the phone from the library and play log. **Automatic playlist cleanup** (own playlist
+⋮ → Clean up playlist: duplicates by stable id with keep-first default, unavailable detection
+that never treats network trouble as unavailable, 90-day inactive suggestions; preview with
+per-section select/deselect, confirm dialog, positional removal behind an undo snapshot,
+optional duplicate auto-apply; switches in Settings → Library, reminder badge from the last
+scan stamp; Liked Songs is never offered). A tick always means "remove" in all three sections
+(extra duplicate copies start ticked), and removal goes **by mediaId** (unique per playlist,
+the table's key) — never by scan index, which goes stale when a shared playlist syncs or a
+row cannot be decoded, and then deleted the wrong song. **Keep downloaded** on Liked Songs and own playlists:
 `AutoDownloader` saves songs added later, following the global Wi-Fi-only setting. On screens
 600 dp and wider (`IsTwoPane()` in `core/ui/.../AdaptiveLayout.kt`) smart playlists open in a second
 pane, and so do Liked Songs, History, Wrapped and the listening map in the free library (plus
@@ -378,14 +437,33 @@ chosen font and size; `SpotineilTheme` folds the chosen colour into the scheme's
 colour at the call site does not change. The three values live in the settings DataStore
 (`text_size`, `font`, `text_color`) and are passed in from `MainActivity`. Each choice in the Theme,
 Font and Text color dialogs shows a small preview beside it (a chip of the theme's colours, "Aa" in
-the font, a chip of the colour), so the person sees what they pick before they pick it.
+the font, a chip of the colour), so the person sees what they pick before they pick it. Settings
+also has a **search**: the magnifier beside the title turns the title into a field, rows match
+their localized title and description (`context.getString`), headers hide while searching, and an
+empty result says "No settings found". Settings itself is **category-based** like a phone's
+Settings app: the root page shows the account card, one row per category (Account, Appearance,
+Playback, Downloads, Listening, Library, Data, General) and the support footer; each category
+opens its own page (Back returns to the root), and search ignores the page and shows matching
+rows under their category headers — a header appears only once one of its rows matches
+(`pendingHeader`), and the player-button reorder list stays out of search results. The
+reorder list keeps a local copy while dragging and saves the whole order
+(`setBottomButtonOrder`), like the playlist screen. The per-category rows live in `settingsSection` blocks in
+`SettingsScreen.kt` (`SettingsPage` enum); About and Downloads storage remain their own routes. The Google account row shows the **Google profile picture**
+when there is one (the in-app picker supplies it at once; after a browser sign-in it comes from the
+panel's `picture` field once deployed), with the account-circle icon as fallback. An outlined
+**Visit the Spotineil site** button above Support the developer opens `https://spotineil.vercel.app/`.
 
-The **Home top row is fixed**: the profile (Settings) button on the left, then the scrolling filter
+The **Home top row is fixed**: the profile (Settings) button on the left — it shows the Google
+profile picture when there is one (`ProfileButton` in `FreeUi.kt`, fed by `panel.account` in
+`FreeHomeViewModel`), the account initial otherwise, a person icon when signed out — then the scrolling filter
 pills, then the notifications bell. Only the pills scroll; the row uses
 `FilterPills(contentPadding = ...)` inside `Modifier.weight(1f).clipToBounds()`, so no pill slides
 under the bell. The **microphone is a round floating button** (`FloatingVoiceButton` in `FreeHome.kt`)
-over the shelves: a tap opens speech, press and hold then move the finger to carry it anywhere. Its
-place is kept in the screen (`remember`), not in the settings DataStore. While the speech screen is
+over the shelves: a tap opens speech, press and move to carry it anywhere (no long-press — the same
+immediate drag as the floating mini player, with press/drag scale, shadow lift and a spring settle
+on drop; a scroll that starts on the mic moves the mic instead). Its
+place is kept in the screen (`remember`), not in the settings DataStore, and it cannot be
+dropped under the bottom bar or mini player (`maxY` subtracts `LocalBottomContentPadding`). While the speech screen is
 open the mic pulses two rings outwards and a "Spotineil is listening" pill sits above the mini
 player; both stop when speech comes back or cannot open.
 
@@ -480,10 +558,23 @@ so personal playback and party playback stay separate while the party carries on
 that phone, and joining always lands this phone on the party song. A room with no users auto-ends on the panel after **60 seconds** (empty-room sweep;
 the public list hides empty rooms at once). The menu has **Leave party** (the room keeps playing
 for everyone else) and, for the host, **End party** (deletes the room, queue, chat and requests
-for everyone). The app talks to `/api/v1/party`; the **v2 routes are not deployed yet** — against
+for everyone). **Google sign-in is required** in the app: with nobody signed in, setup shows a sign-in card
+instead of the create/join cards, and `PartyRepository` refuses create/join too. The **party
+display name** defaults to the Google account's name (then the email's first part) and anyone can
+change it any time from the ⋮ menu → **Your name** (saved in the `listen_party` prefs as
+`display_name` and re-sent with the join, which the deployed panel already applies to the member
+row, so new chat bubbles use it at once; renames work against today's panel). There are now
+**twelve looks** (Ocean, Galaxy, Forest, Candy, Fire and Aurora added to the original six).
+Guests can **ask for a look** from the Requests tab; the host approves or declines it like a song
+request (the panel then applies the theme). When approval is off and the panel sends
+`can_control`, guests get the host's transport, seek slider, queue jumps and **Add to end** (no
+Play next), and their phones report room state like the host does (`PartySync` guest branch) —
+hidden entirely until the panel sends the flag. The app talks to `/api/v1/party`; the **v2 routes are not deployed yet** — against
 today's panel the room creates, joins and follows, while chat, requests and settings answer "The
 party service needs an update", and the public list, `is_public` and the 60-second sweep are
-waiting on the follow-up panel prompt (see §11). Nothing here is needed for normal playback.
+waiting on the panel prompts (see §11). The newest round (Google picture, Google-only parties,
+new look keys, theme requests, guest open control) is built in the app and waits on
+`Desktop\Spotineil-party-account-panel-prompt.md`. Nothing here is needed for normal playback.
 Home's bell holds **panel messages** for this phone (by device id, signed in or not): the list
 scrolls, a **red dot** (Material error, same colour as the bell count) marks unread — tapping a
 message opens it and clears its dot, and **Mark all as read** clears the rest. Messages and their
@@ -527,6 +618,7 @@ no-ops) removes it. Unsend before collection needs no app code: the panel simply
 | Panel client, account sync, sign in | `core/data/.../panel/{PanelClient,PanelRepository,PanelSignIn}.kt` |
 | Shared playlists (code, sync, join) | `core/data/.../repository/SharedPlaylistRepository.kt`, `feature/discover/.../UserPlaylists.kt`, `FreeLibrary.kt`, panel `src/lib/collab.ts` + `src/app/api/v1/collab/` |
 | Listen Party (full-screen room, chat, requests, themes, guest timeline) | `feature/discover/.../free/party/{PartyScreen,PartyViewModel}.kt`, `core/data/.../panel/{PartyRepository,PartyProjection,PanelClient}.kt`, `app/.../PartySync.kt`; v2 web routes pending (see §11) |
+| Party/account panel follow-up (not deployed) | `Desktop\Spotineil-party-account-panel-prompt.md` — picture field, Google-only parties, new look keys, theme requests, `can_control` + guest state pushes |
 | DLNA casting (discovery, file server, AVTransport) | `core/player/.../dlna/{DlnaDiscovery,DlnaCaster}.kt`, Devices sheet in `feature/player/.../PlayerSheets.kt` |
 | Access Suspended lock (server bans) | `core/common/.../BanGate.kt`, ban state in `PanelRepository`, stop-on-ban in `app/.../PanelSync.kt`, `app/.../ui/BannedScreen.kt` |
 | App-link return from Google | `app/src/main/AndroidManifest.xml`, panel `public/.well-known/assetlinks.json` |
@@ -558,7 +650,8 @@ no-ops) removes it. Unsend before collection needs no app code: the panel simply
 
 | Version | Date | Highlights |
 |---|---|---|
-| **1.25.0** | 2026-12-12 | Listen Party, shared playlists, voice control (pause/next/seek/speed), floating Home mic, DLNA casting of local files, text size/font/colour, Midnight blue and Sepia themes, caption lyrics fallback, widget lyric line and seek; fixed: titles with control words ("play Stop This Train") paused instead of playing, "normal speed" forced episodes to 1×, volume stuck low after leaving a party mid-fade, unreadable text colours |
+| **1.26.0** | 2026-12-13 | Settings by category with search, intro/outro skip, daily timeline and listening goals, lyrics appearance, lyrics sync and saved lines, player buttons, gestures and fades, floating mini player, playlist cleanup, Google picture, Google-only parties with names, six more party looks, theme requests, guest control; fixed: Song/Video switch wrapping, cleanup removing the wrong song, floating player jumping on a second drag, empty search headers, button reorder, long-press gestures, lyrics buttons off small screens |
+| 1.25.0 | 2026-12-12 | Listen Party, shared playlists, voice control (pause/next/seek/speed), floating Home mic, DLNA casting of local files, text size/font/colour, Midnight blue and Sepia themes, caption lyrics fallback, widget lyric line and seek; fixed: titles with control words ("play Stop This Train") paused instead of playing, "normal speed" forced episodes to 1×, volume stuck low after leaving a party mid-fade, unreadable text colours |
 | 1.24.0 | 2026-12-11 | YouTube links open in the app, headphone-unplug fade, tap-to-seek lyrics, app-icon shortcuts, automatic podcast downloads, download storage limit, lyrics widget, car-mode and Assistant voice, queue in the account backup, party lock outside the app, Access Suspended screen; fixed: Google sign-in not showing until leaving the page (`singleTask`), account switch wiping the library on a failed read, restore clearing before reading, empty paged Local files on Android 11+; heartbeat no longer sends the song |
 | 1.23.0 | 2026-12-11 | Optional Google account: sign in from Settings or Welcome, library/history sync to the account, other-account sign-in replaces the phone library, dropdown beside the account with Switch account / Sign out, panel messages with unread bell on Home; no Room schema change |
 | **1.22.0** | 2026-12-09 | Smart playlists, Keep downloaded, podcast progress and per-show speed, listening map, EQ curve and playlist export/import, two new widgets, party mode with passcode, offline screen, queue restored after reopening, hidden Diagnostics, tablet two-pane for smart playlists; songs always start from the beginning, crash logs opt-in; scrobbling removed |
@@ -633,6 +726,7 @@ adb shell run-as com.spotineil.app.debug cp /data/local/tmp/whats_new.xml \
 3. If you added strings: check `values-es/` and `values-fil/` of the same module.
 4. `./gradlew lintDebug --continue` if you touched manifests, permissions or resources.
 5. **Stop and report** what you built and what you verified. **Wait for go.**
+6. Once the APK is handed off, clean the generated outputs (§2, "Clean build leftovers after a build") so the laptop keeps its space.
 
 ### Before committing
 
@@ -728,7 +822,28 @@ from queue edits — is only written up as a paste-ready prompt
 (`Desktop\Spotineil-listen-party-public-panel-prompt.md`); it is not applied to `spotineil-web`
 and not deployed. None of the new party behaviour (public discovery/join, auto-end, back-equals-
 leave on a real phone, host shortcut rejoin, lyrics sync) has been tried on a phone or against
-the live panel yet.
+the live panel yet. The newest app round (the Google-only party gate, party display names and
+rename from the ⋮ menu, six new looks, guest theme requests, and guest open control behind the
+panel's `can_control`) is built and compiles but likewise untried on a phone; renames work
+against today's panel (the join route updates the member name), while the new look keys, theme
+requests and `can_control` answer "The party service needs an update" or stay hidden until
+`Desktop\Spotineil-party-account-panel-prompt.md` is applied. The same goes for the Settings
+search, the Visit-the-site button and the Google picture (the picker path supplies it at once;
+the browser path needs the panel to return `picture`). The same goes for the **floating mini
+player modes** (Settings → Music Player Display): the overlap math is unit-tested
+(`FloatingLayoutTest`), but dragging feel, tap-vs-drag behaviour, the mic step-aside on a real
+phone, and the remembered spot across rotation/restarts have not been tried on a device yet.
+The same goes for **manual lyrics sync offsets, saved lyric lines, customizable player
+gestures and custom playback fades**: compiled, linted and unit-tested where pure (serde +
+controller compile; the fake in `PlayerViewModelTest` covers the new settings calls), but
+gesture conflicts (double-tap vs the cover's video tap, vertical swipes vs cover skip),
+fade timing by ear, and the saved-lines sheet have not been tried on a phone yet. The same goes
+for the **category-based Settings** (row `testTag`s kept, but anything tapping a row straight
+from the root page now needs one extra tap into its category), **intro/outro skipping**,
+**daily timeline and listening goals** (streak math is unit-tested in `ListeningGoalsTest`;
+the reminder alarm is compiled only), **lyrics appearance**, **player button layout**, and
+**playlist cleanup** (unavailable detection leans on `videoById` returning null for a missing
+video, so a false positive is possible — which is why nothing is ever removed unapproved).
 - A plain M3U written by another app only plays here when its lines are YouTube links or direct
   audio URLs; Spotineil's own M3U keeps every song exactly.
 - Full 4K video download — never confirmed end to end.

@@ -11,6 +11,10 @@ import com.spotify.android.appremote.api.error.NotLoggedInException
 import com.spotineil.core.common.ApplicationScope
 import com.spotineil.core.data.repository.ConnectRepository
 import com.spotineil.core.data.repository.QueuePersistenceRepository
+import com.spotineil.core.data.repository.SettingsRepository
+import com.spotineil.core.data.repository.SkipSegmentsRepository
+import com.spotineil.core.model.TransitionMode
+import com.spotineil.core.model.UserSettings
 import com.spotineil.core.model.Device
 import com.spotineil.core.model.LocalTrack
 import com.spotineil.core.model.PlayableMedia
@@ -56,7 +60,17 @@ class DefaultPlaybackController @Inject constructor(
     private val queuePersistence: QueuePersistenceRepository,
     @ApplicationScope private val scope: CoroutineScope,
     private val clock: Clock,
+    private val settingsRepo: SettingsRepository,
+    private val skipSegmentsRepo: SkipSegmentsRepository,
 ) : PlaybackController {
+
+    /** Latest settings, for the custom fade transitions (see the fade helpers below). */
+    private val settingsState = settingsRepo.settings
+        .stateIn(scope, SharingStarted.Eagerly, UserSettings())
+
+    /** Every per-song intro/outro skip setting, for the watcher below. */
+    private val skipSegmentsState = skipSegmentsRepo.segments
+        .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     /** True after the user starts local playback; false once Spotify content is requested. */
     private val localActive = MutableStateFlow(false)
@@ -259,6 +273,7 @@ class DefaultPlaybackController @Inject constructor(
         if (remote.isConnected && remote.state.value?.isPlaying == true) runCatching { remote.pause() }
         localActive.value = true
         local.play(items, startIndex, startPositionMs)
+        startFadeIn()
     }
 
     override fun stop() = command {
@@ -276,7 +291,16 @@ class DefaultPlaybackController @Inject constructor(
     override fun togglePlayPause() = command {
         val playing = state.value.isPlaying
         when (routeEnsuringRemote()) {
-            Route.Local -> local.togglePlayPause()
+            Route.Local -> {
+                val audio = settingsState.value.audio
+                if (playing && audio.fadeOutEnabled) {
+                    // Fade out first, then pause (the sleep timer's pattern, on this phone only).
+                    startFadeOutThen(audio.fadeOutSeconds * 1000L) { local.pause() }
+                } else {
+                    local.togglePlayPause()
+                    if (!playing && audio.fadeInEnabled && audio.fadeOnResume) startFadeIn()
+                }
+            }
             Route.Remote -> if (playing) remote.pause() else remote.resume()
             Route.None -> Unit
             Route.Connect -> {
@@ -288,7 +312,7 @@ class DefaultPlaybackController @Inject constructor(
 
     override fun next() = command {
         when (routeEnsuringRemote()) {
-            Route.Local -> local.next()
+            Route.Local -> skipWithFade(next = true)
             Route.Remote -> remote.next()
             Route.None -> Unit
             Route.Connect -> { connectRepository.next(); connect.refreshSoon() }
@@ -297,7 +321,7 @@ class DefaultPlaybackController @Inject constructor(
 
     override fun previous() = command {
         when (routeEnsuringRemote()) {
-            Route.Local -> local.previous()
+            Route.Local -> skipWithFade(next = false)
             Route.Remote -> remote.previous()
             Route.None -> Unit
             Route.Connect -> { connectRepository.previous(); connect.refreshSoon() }
@@ -434,6 +458,163 @@ class DefaultPlaybackController @Inject constructor(
         for (i in 1..steps) {
             runCatching { local.setVolume(1f - i.toFloat() / steps) }
             delay(durationMs / steps)
+        }
+    }
+
+    // ---- Custom playback fades (Settings → Playback → Playback Fade) ----
+    // One fade job at a time, like the sleep timer's: a new fade cancels the running one and
+    // the volume always comes back to full. Fades never run while the sleep timer is active
+    // (its own fade owns the volume then), nor while party mode is locked (a refused pause
+    // must not first fade the music away), and automatic track changes keep Crossfade/AutoMix
+    // to themselves. Disabled (the default), nothing here runs at all.
+
+    private var fadeJob: kotlinx.coroutines.Job? = null
+    private var fadeGeneration = 0
+
+    private fun fadeAllowed(): Boolean =
+        route() == Route.Local &&
+            !_sleepTimer.value.isActive &&
+            !com.spotineil.core.player.local.PartyGate.locked.value
+
+    /** Fades the volume in from silence over the fade-in duration. No-op unless enabled here. */
+    private fun startFadeIn() {
+        val audio = settingsState.value.audio
+        if (!audio.fadeInEnabled || !fadeAllowed()) return
+        fadeJob?.cancel()
+        val generation = ++fadeGeneration
+        fadeJob = scope.launch {
+            try {
+                runCatching { local.setVolume(0f) }
+                rampVolume(0f, 1f, audio.fadeInSeconds * 1000L)
+            } finally {
+                if (generation == fadeGeneration) restoreFullVolume()
+            }
+        }
+    }
+
+    /** Fades out over [durationMs], runs [after] (pause/skip), then restores the volume. */
+    private fun startFadeOutThen(durationMs: Long, after: suspend () -> Unit) {
+        if (!fadeAllowed()) {
+            scope.launch { after() }
+            return
+        }
+        fadeJob?.cancel()
+        val generation = ++fadeGeneration
+        fadeJob = scope.launch {
+            try {
+                rampVolume(1f, 0f, durationMs)
+                after()
+            } finally {
+                if (generation == fadeGeneration) restoreFullVolume()
+            }
+        }
+    }
+
+    /** Next/previous on this phone, with the skip fades when the listener turned them on. */
+    private suspend fun skipWithFade(next: Boolean) {
+        val audio = settingsState.value.audio
+        val go: suspend () -> Unit = { if (next) local.next() else local.previous() }
+        if (audio.fadeOutEnabled && audio.fadeOnSkip && state.value.isPlaying) {
+            // Capped at 2 s so skipping stays snappy; the full duration is for pausing.
+            startFadeOutThen(minOf(audio.fadeOutSeconds * 1000L, 2_000L)) {
+                go()
+                startFadeIn()
+            }
+        } else {
+            go()
+            if (audio.fadeOnSkip) startFadeIn()
+        }
+    }
+
+    private suspend fun rampVolume(from: Float, to: Float, durationMs: Long) {
+        if (durationMs <= 0) {
+            runCatching { local.setVolume(to) }
+            return
+        }
+        val steps = 30
+        for (i in 1..steps) {
+            runCatching { local.setVolume(from + (to - from) * i / steps) }
+            delay(durationMs / steps)
+        }
+    }
+
+    private suspend fun restoreFullVolume() {
+        withContext(NonCancellable) {
+            if (route() == Route.Local) runCatching { local.setVolume(1f) }
+        }
+    }
+
+    init {
+        // A song that starts by itself (queue advance) fades in too — unless Crossfade/AutoMix
+        // is carrying the change, which would fight the ramp.
+        var lastUri: String? = null
+        var seenTrack = false
+        scope.launch {
+            state.collect { s ->
+                val uri = s.track?.uri
+                val advanced = seenTrack && lastUri != null && uri != null && uri != lastUri
+                lastUri = uri
+                seenTrack = true
+                if (advanced && s.isPlaying && settingsState.value.transition == TransitionMode.Off) {
+                    startFadeIn()
+                }
+            }
+        }
+    }
+
+    init {
+        // Intro/outro skipping: on a song's start, jump over its intro once; approaching its
+        // outro from below moves on to the next song. A manual seek that lands inside the
+        // outro disarms it until the position comes back under the outro point, so seeking is
+        // always respected. Per-song settings win over the global defaults; either switch
+        // turned off disables its half without forgetting the saved values.
+        var currentUri: String? = null
+        var introAppliedFor: String? = null
+        var outroArmed = true
+        var lastPositionMs = 0L
+        scope.launch {
+            while (isActive) {
+                val s = state.value
+                val uri = s.track?.uri
+                val duration = s.track?.durationMs ?: 0L
+                if (uri != currentUri) {
+                    currentUri = uri
+                    introAppliedFor = null
+                    outroArmed = true
+                    lastPositionMs = 0L
+                }
+                if (s.isPlaying && uri != null && duration > 0 && route() == Route.Local) {
+                    val settings = settingsState.value
+                    val saved = skipSegmentsState.value[uri]
+                    val introMs = when {
+                        !settings.skipIntroEnabled -> 0L
+                        saved != null -> saved.introMs
+                        else -> settings.defaultIntroSeconds * 1000L
+                    }
+                    val outroStartMs = when {
+                        !settings.skipOutroEnabled -> 0L
+                        saved != null -> saved.outroStartMs
+                        settings.defaultOutroSeconds > 0 -> duration - settings.defaultOutroSeconds * 1000L
+                        else -> 0L
+                    }
+                    val pos = s.estimatedPosition(clock.now())
+                    if (introMs > 0 && introAppliedFor != uri && pos < introMs && introMs < duration - 1000) {
+                        introAppliedFor = uri
+                        seekTo(introMs)
+                    }
+                    if (outroStartMs > introMs + 3000 && outroStartMs < duration - 500) {
+                        if (pos < outroStartMs) {
+                            outroArmed = true
+                        } else if (outroArmed && lastPositionMs < outroStartMs) {
+                            outroArmed = false
+                            // A jump forward of seconds is a manual seek into the outro: respect it.
+                            if (pos - lastPositionMs <= 3000) next()
+                        }
+                    }
+                    lastPositionMs = pos
+                }
+                delay(250)
+            }
         }
     }
 

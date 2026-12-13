@@ -131,15 +131,19 @@ data class PartyMessage(
     val mine: Boolean,
 )
 
-/** One song request: a guest asks the host to add it to the party queue. */
+/** One guest request in a party room: a song to add, or a look to change to. */
 data class PartyRequest(
     val id: String,
     val name: String,
-    /** The song, encoded the same way as [PartySnapshot.tracks]. */
+    /** The song, encoded the same way as [PartySnapshot.tracks]. Empty for a look request. */
     val track: String,
     /** pending, approved or declined. */
     val status: String,
     val mine: Boolean,
+    /** song or theme. Song requests from older panels have no kind and count as songs. */
+    val kind: String = "song",
+    /** The requested party theme key, set when [kind] is theme. */
+    val theme: String? = null,
 )
 
 /** What the panel answered to a join attempt. */
@@ -184,6 +188,11 @@ data class PartySnapshot(
     val isPublic: Boolean,
     val messages: List<PartyMessage>,
     val requests: List<PartyRequest>,
+    /**
+     * True when this phone may drive the room like the host: the panel sends it for a guest
+     * when the host turned approval off. Absent (false) until the panel supports it.
+     */
+    val canControl: Boolean = false,
 )
 
 /** One public party in the discoverable list. [track] is the room's current song, encoded like [PartySnapshot.tracks]. */
@@ -200,8 +209,13 @@ data class PartyPublicRoom(
     val serverNow: Long,
 )
 
-/** The Google account signed in in the panel. */
-data class PanelAccount(val userId: String, val email: String, val name: String?)
+/** The Google account signed in in the panel. [pictureUrl] is null when Google gave no picture. */
+data class PanelAccount(
+    val userId: String,
+    val email: String,
+    val name: String?,
+    val pictureUrl: String? = null,
+)
 
 /**
  * A playlist several phones can change, joined by a short code. [rev] goes up on every change,
@@ -427,6 +441,7 @@ class PanelClient @Inject constructor(
         isPlaying: Boolean,
         positionMs: Long,
         isPublic: Boolean = false,
+        memberName: String? = null,
     ): PartySnapshot? = parseParty(
         post("/api/v1/party", buildJsonObject {
             put("device_id", deviceId)
@@ -435,6 +450,9 @@ class PanelClient @Inject constructor(
             put("is_playing", isPlaying)
             put("position_ms", positionMs)
             put("is_public", isPublic)
+            // The name everyone sees for the host. Older panels ignore it and use the account
+            // name; the phone re-joins after creating to set it there too.
+            memberName?.let { put("member_name", it) }
         }),
     )
 
@@ -527,6 +545,15 @@ class PanelClient @Inject constructor(
             put("device_id", deviceId)
             put("code", code)
             put("track", track)
+        }) != null
+
+    /** Asks the host for a party look. The panel applies it when the host approves. */
+    fun sendPartyThemeRequest(deviceId: String, code: String, theme: String): Boolean =
+        post("/api/v1/party/requests", buildJsonObject {
+            put("device_id", deviceId)
+            put("code", code)
+            put("kind", "theme")
+            put("theme", theme)
         }) != null
 
     /** Host only: adds a requested song to the queue or turns it down. */
@@ -667,6 +694,8 @@ class PanelClient @Inject constructor(
                                 ?: r["json"]?.jsonPrimitive?.contentOrNullSafe().orEmpty(),
                             status = r["status"]?.jsonPrimitive?.contentOrNullSafe() ?: "pending",
                             mine = r["mine"]?.jsonPrimitive?.contentOrNullSafe().let { it == "true" || it == "1" },
+                            kind = r["kind"]?.jsonPrimitive?.contentOrNullSafe() ?: "song",
+                            theme = r["theme"]?.jsonPrimitive?.contentOrNullSafe(),
                         )
                     }
                 }.getOrNull()
@@ -700,16 +729,20 @@ class PanelClient @Inject constructor(
             isPublic = flag("is_public"),
             messages = messages,
             requests = requests,
+            canControl = flag("can_control"),
         )
     }
 
     private fun accountFrom(answer: JsonObject?): PanelAccount? {
         val obj = answer ?: return null
         val userId = obj["user_id"]?.jsonPrimitive?.contentOrNullSafe() ?: return null
+        fun text(key: String): String? = obj[key]?.jsonPrimitive?.contentOrNullSafe()
         return PanelAccount(
             userId = userId,
-            email = obj["email"]?.jsonPrimitive?.contentOrNullSafe().orEmpty(),
-            name = obj["name"]?.jsonPrimitive?.contentOrNullSafe(),
+            email = text("email").orEmpty(),
+            name = text("name"),
+            // The panel may name it picture, picture_url or avatar_url, depending on the route.
+            pictureUrl = text("picture") ?: text("picture_url") ?: text("avatar_url"),
         )
     }
 }

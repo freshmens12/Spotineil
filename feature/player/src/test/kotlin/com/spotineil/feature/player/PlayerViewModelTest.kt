@@ -74,6 +74,51 @@ private class FakeCatalog : com.spotineil.core.data.innertube.InnerTubeCatalogRe
         Result.success(emptyList<com.spotineil.core.model.Playlist>())
 }
 
+/** Settings that never change; the player tests do not exercise the settings flows. */
+private class FakeSettingsRepository : com.spotineil.core.data.repository.SettingsRepository {
+    override val settings = kotlinx.coroutines.flow.flowOf(com.spotineil.core.model.UserSettings())
+    override suspend fun setThemeMode(mode: com.spotineil.core.model.ThemeMode) = Unit
+    override suspend fun setAccent(accent: com.spotineil.core.model.AccentColor) = Unit
+    override suspend fun setTextSize(size: com.spotineil.core.model.TextSize) = Unit
+    override suspend fun setFont(font: com.spotineil.core.model.AppFont) = Unit
+    override suspend fun setTextColor(color: com.spotineil.core.model.TextColor) = Unit
+    override suspend fun setDataSaver(enabled: Boolean) = Unit
+    override suspend fun setLanguage(language: com.spotineil.core.model.AppLanguage) = Unit
+    override suspend fun setLibrarySort(sort: com.spotineil.core.model.LibrarySort) = Unit
+    override suspend fun setLibraryGrid(grid: Boolean) = Unit
+    override suspend fun setGuestMode(enabled: Boolean) = Unit
+    override suspend fun setTransition(mode: com.spotineil.core.model.TransitionMode) = Unit
+    override suspend fun setAudio(audio: com.spotineil.core.model.AudioSettings) = Unit
+    override suspend fun setDownloads(downloads: com.spotineil.core.model.DownloadSettings) = Unit
+    override suspend fun setDownloadsWifiOnly(enabled: Boolean) = Unit
+    override suspend fun setCoverStyle(style: com.spotineil.core.model.CoverStyle) = Unit
+    override suspend fun setAnimatedArtwork(enabled: Boolean) = Unit
+    override suspend fun setUseSystemColors(enabled: Boolean) = Unit
+    override suspend fun setVisualizerEnabled(enabled: Boolean) = Unit
+    override suspend fun setVisualizerStyle(style: com.spotineil.core.model.VisualizerStyle) = Unit
+    override suspend fun setLockScreenLyrics(enabled: Boolean) = Unit
+    override suspend fun setCrashLogsEnabled(enabled: Boolean) = Unit
+    override suspend fun setMiniPlayerDisplay(mode: com.spotineil.core.model.MiniPlayerDisplay) = Unit
+    override suspend fun setGesture(slot: com.spotineil.core.model.GestureSlot, action: com.spotineil.core.model.GestureAction) = Unit
+    override suspend fun setSkipIntro(enabled: Boolean) = Unit
+    override suspend fun setSkipOutro(enabled: Boolean) = Unit
+    override suspend fun setDefaultIntroSeconds(seconds: Int) = Unit
+    override suspend fun setDefaultOutroSeconds(seconds: Int) = Unit
+    override suspend fun setGoalsEnabled(enabled: Boolean) = Unit
+    override suspend fun setDailyGoalMinutes(minutes: Int) = Unit
+    override suspend fun setWeeklyGoalMinutes(minutes: Int) = Unit
+    override suspend fun setGoalRemindersEnabled(enabled: Boolean) = Unit
+    override suspend fun setGoalReminderTime(hour: Int, minute: Int) = Unit
+    override suspend fun resetGoalStats() = Unit
+    override suspend fun setLyricsAppearance(appearance: com.spotineil.core.model.LyricsAppearance) = Unit
+    override suspend fun setPlayerButtons(layout: com.spotineil.core.model.PlayerButtonLayout) = Unit
+    override suspend fun setPlaylistCleanup(settings: com.spotineil.core.model.PlaylistCleanupSettings) = Unit
+    override suspend fun setCleanupLastScanAt(epochMs: Long) = Unit
+    override suspend fun setFloatingPlayerPosition(x: Float?, y: Float?) = Unit
+    override val eqPresets = kotlinx.coroutines.flow.flowOf(emptyList<com.spotineil.core.model.SavedEqPreset>())
+    override suspend fun setEqPresets(presets: List<com.spotineil.core.model.SavedEqPreset>) = Unit
+}
+
 class PlayerViewModelTest {
 
     @get:Rule val mainRule = MainDispatcherRule()
@@ -85,7 +130,7 @@ class PlayerViewModelTest {
     @Test
     fun `like state is loaded for the current track and can be toggled`() = runTest {
         val library = FakeLibrary()
-        val vm = PlayerViewModel(player, library, FakeLikedMedia(), FakeUsers(Product.Premium), { error("not used") }, com.spotineil.core.player.VoiceCommandRunner(player, FakeCatalog()))
+        val vm = PlayerViewModel(player, library, FakeLikedMedia(), FakeUsers(Product.Premium), { error("not used") }, com.spotineil.core.player.VoiceCommandRunner(player, FakeCatalog()), FakeSettingsRepository(), com.spotineil.core.data.repository.FloatingWidgetsState())
         vm.uiState.test {
             var state = awaitItem()
             while (state.isLiked == null) state = awaitItem()
@@ -109,7 +154,7 @@ class PlayerViewModelTest {
             )
         }
         val liked = FakeLikedMedia()
-        val vm = PlayerViewModel(local, FakeLibrary(), liked, FakeUsers(Product.Free), { error("not used") }, com.spotineil.core.player.VoiceCommandRunner(local, FakeCatalog()))
+        val vm = PlayerViewModel(local, FakeLibrary(), liked, FakeUsers(Product.Free), { error("not used") }, com.spotineil.core.player.VoiceCommandRunner(local, FakeCatalog()), FakeSettingsRepository(), com.spotineil.core.data.repository.FloatingWidgetsState())
         vm.uiState.test {
             var state = awaitItem()
             while (state.isLiked == null) state = awaitItem()
@@ -125,7 +170,7 @@ class PlayerViewModelTest {
     @Test
     fun `free accounts see the friendly notice`() = runTest {
         player.canPlayOnDemand.value = null
-        val vm = PlayerViewModel(player, FakeLibrary(), FakeLikedMedia(), FakeUsers(Product.Free), { error("not used") }, com.spotineil.core.player.VoiceCommandRunner(player, FakeCatalog()))
+        val vm = PlayerViewModel(player, FakeLibrary(), FakeLikedMedia(), FakeUsers(Product.Free), { error("not used") }, com.spotineil.core.player.VoiceCommandRunner(player, FakeCatalog()), FakeSettingsRepository(), com.spotineil.core.data.repository.FloatingWidgetsState())
         vm.uiState.test {
             var state = awaitItem()
             while (!state.showFreeNotice) state = awaitItem()
@@ -136,7 +181,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `controls are forwarded to the playback controller`() {
-        val vm = PlayerViewModel(player, FakeLibrary(), FakeLikedMedia(), FakeUsers(Product.Premium), { error("not used") }, com.spotineil.core.player.VoiceCommandRunner(player, FakeCatalog()))
+        val vm = PlayerViewModel(player, FakeLibrary(), FakeLikedMedia(), FakeUsers(Product.Premium), { error("not used") }, com.spotineil.core.player.VoiceCommandRunner(player, FakeCatalog()), FakeSettingsRepository(), com.spotineil.core.data.repository.FloatingWidgetsState())
         vm.togglePlayPause(); vm.next(); vm.previous(); vm.seekTo(1234); vm.toggleShuffle(); vm.cycleRepeat()
         assertEquals(listOf("toggle", "next", "previous", "seek:1234", "shuffle", "repeat"), player.commands)
     }

@@ -71,6 +71,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -91,7 +92,25 @@ class UserPlaylistViewModel @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val freePlayer: FreePlayer,
     private val sharedPlaylists: com.spotineil.core.data.repository.SharedPlaylistRepository,
+    settingsRepo: com.spotineil.core.data.repository.SettingsRepository,
 ) : ViewModel() {
+
+    /** True when this playlist is due a cleanup check again (Settings → Library frequency). */
+    val cleanupStale: StateFlow<Boolean> = settingsRepo.settings
+        .map { s ->
+            val cleanup = s.playlistCleanup
+            if (!cleanup.enabled || cleanup.reminderFrequency == com.spotineil.core.model.CleanupReminderFrequency.Never) {
+                false
+            } else {
+                val intervalMs = if (cleanup.reminderFrequency == com.spotineil.core.model.CleanupReminderFrequency.Weekly) {
+                    7L * 24 * 60 * 60 * 1000
+                } else {
+                    30L * 24 * 60 * 60 * 1000
+                }
+                s.cleanupLastScanAt == 0L || System.currentTimeMillis() - s.cleanupLastScanAt > intervalMs
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val id = savedState.toRoute<UserPlaylistRoute>().id
     val playlist = repository.playlist(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val songs: StateFlow<List<PlayableMedia>?> = repository.songs(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -165,6 +184,7 @@ fun UserPlaylistScreen(nav: FreeNavigation, viewModel: UserPlaylistViewModel = h
     val songs by viewModel.songs.collectAsStateWithLifecycle()
     val sharedCode by viewModel.sharedCode.collectAsStateWithLifecycle()
     val sharedMembers by viewModel.sharedMembers.collectAsStateWithLifecycle()
+    val cleanupStale by viewModel.cleanupStale.collectAsStateWithLifecycle()
     // While the playlist is open, keep it in step with the people who share it.
     androidx.compose.runtime.LaunchedEffect(sharedCode) {
         if (sharedCode == null) return@LaunchedEffect
@@ -207,6 +227,10 @@ fun UserPlaylistScreen(nav: FreeNavigation, viewModel: UserPlaylistViewModel = h
                         onClick = { menuOpen = false; dialog = "share" },
                     )
                     DropdownMenuItem(text = { Text(stringResource(R.string.playlist_rename)) }, onClick = { menuOpen = false; dialog = "rename" })
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.playlist_cleanup) + if (cleanupStale) " •" else "") },
+                        onClick = { menuOpen = false; dialog = "cleanup" },
+                    )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.playlist_export_json)) },
                         onClick = { menuOpen = false; jsonLauncher.launch(exportFileName(playlist?.name) + ".json") },
@@ -307,6 +331,7 @@ fun UserPlaylistScreen(nav: FreeNavigation, viewModel: UserPlaylistViewModel = h
             },
             dismissButton = { TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.playlist_cancel)) } },
         )
+        "cleanup" -> PlaylistCleanupSheet(playlistId = viewModel.id, onDismiss = { dialog = null })
     }
 }
 

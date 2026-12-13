@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.ArrowDropDown
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.spotineil.core.designsystem.component.CoverImage
 import com.spotineil.core.designsystem.theme.menuContainer
 import com.spotineil.core.data.panel.PanelRepository
 import com.spotineil.core.data.panel.PanelSignIn
@@ -164,10 +166,17 @@ fun PanelAccountRow(onMessage: (String) -> Unit, viewModel: PanelAccountViewMode
             )
         },
         leadingContent = {
-            if (busy && signedIn == null) {
-                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-            } else {
-                Icon(Icons.Rounded.AccountCircle, contentDescription = null)
+            val picture = signedIn?.pictureUrl
+            when {
+                busy && signedIn == null -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                // The Google picture when there is one, the old account circle otherwise.
+                !picture.isNullOrBlank() -> CoverImage(
+                    url = picture,
+                    contentDescription = null,
+                    modifier = Modifier.size(40.dp),
+                    shape = CircleShape,
+                )
+                else -> Icon(Icons.Rounded.AccountCircle, contentDescription = null)
             }
         },
         // Signed in: the dropdown beside the account holds Switch account and Sign out.

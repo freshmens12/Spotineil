@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Spotineil</string>
+    <string name="goals_reminder_channel">Listening goals</string>
+    <string name="goals_reminder_title">Daily goal check-in</string>
+    <string name="goals_reminder_body">%1$d of %2$d minutes today. Keep going.</string>
+    <string name="goals_reminder_body_done">Goal reached today: %1$d minutes. Nice listening.</string>
     <string name="welcome_tagline">Your music, your way.</string>
     <string name="welcome_feature_music">Millions of full-length songs, ready to play</string>
     <string name="welcome_feature_radio">Live radio, podcasts and the music on your phone</string>

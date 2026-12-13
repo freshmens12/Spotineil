@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="welcome_tagline">Tu música, a tu manera.</string>
+    <string name="goals_reminder_channel">Metas de escucha</string>
+    <string name="goals_reminder_title">Revisión diaria de tu meta</string>
+    <string name="goals_reminder_body">%1$d de %2$d minutos hoy. ¡Sigue así!</string>
+    <string name="goals_reminder_body_done">Meta alcanzada hoy: %1$d minutos. Buena escucha.</string>
     <string name="welcome_feature_music">Millones de canciones completas, listas para reproducir</string>
     <string name="welcome_feature_radio">Radio en vivo, podcasts y la música de tu teléfono</string>
     <string name="welcome_feature_free">Gratis, sin cuenta y sin iniciar sesión</string>

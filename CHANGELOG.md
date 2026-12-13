@@ -4,6 +4,49 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.26.0] - 2026-12-13
+
+### Added
+- **Settings by category**: Settings now opens like a phone's Settings app — your account card on top, then Account, Appearance, Playback, Downloads, Listening, Library, Data and General, each with its own page. Search still finds everything.
+- **Skip intro/outro**: the player's ⋮ menu sets how much of a song's start to jump over and where its outro begins, saved per song. Global on/off switches and defaults live in Settings → Playback, with a list of saved songs to manage.
+- **Daily timeline**: from the listening map's clock button (or Settings → Listening) — one day at a time with previous/today/next, start times, artwork, how long each song actually played, and the day's summary (minutes, songs, top artist/song, busiest hour). Tap a song to play it again.
+- **Listening goals**: daily and weekly minute targets with progress, remaining minutes, and streaks on the listening map and timeline, plus an optional daily reminder. Settings → Listening.
+- **Lyrics appearance**: highlight styles, line animations, backgrounds, layouts (full list, focused, current-only, centered, karaoke), font, size, weight and colors — with a live preview. Settings → Appearance.
+- **Player buttons**: choose a Minimal, Standard or Advanced preset, show or hide shuffle/repeat/like/download/sleep/car/party buttons, and drag the bottom row into your order. Settings → Playback.
+- **Playlist cleanup**: open one of your playlists → ⋮ → Clean up playlist to find duplicates (first copy kept by default), unavailable songs and songs not played in 90+ days. You review everything, confirm, and can undo. Settings → Library.
+- **Music Player Display**: Settings → Playback now chooses where the mini player lives — the bottom bar as before, a floating music button you can drag anywhere (tap it to expand), or the whole mini-player as a draggable floating bar. It remembers where you left it, and it never sits on top of the Home microphone button.
+- **Lyrics sync**: in the lyrics panel, the sync button moves a song's words earlier or later (100 ms steps or a slider, with Reset) when they run out of time. Saved for that song on this phone.
+- **Saved lyric lines**: long-press a lyric line and choose Save line. The bookmark button in the lyrics panel opens your collection — grouped by song with artwork — where each line can be shared as a picture, deleted, or tapped to play its song.
+- **Player gestures**: Settings → Playback → Player Gestures remaps double-tap artwork, double-tap right side, swipe up, swipe down, and long-press artwork (like, lyrics, minimize, ±10 seconds, next/previous, play/pause, cover/visualizer sheet, or none).
+- **Playback fade**: Settings → Playback → Playback Fade adds independent fade-in and fade-out (1–10 seconds), with optional fades on resume and on skipping. Off by default, so playback sounds exactly as before until you turn it on.
+- **Google picture in Settings**: your Google profile picture shows beside your account (the plain account icon stays when Google gives none).
+- **Google picture on Home**: the round profile button at the top left shows your Google profile picture instead of your initial.
+- **Search in Settings**: tap the magnifier beside "Settings" and type to find a setting by its name or description.
+- **Visit the Spotineil site**: a new button in Settings, above "Support the developer".
+- **Listen Party needs a Google sign-in**: the party screen asks you to sign in first, so everyone in a room has a name.
+- **Your party name**: your Google name is used in a party by default, and you can change it any time from the ⋮ menu → Your name.
+- **Six more party looks**: Ocean, Galaxy, Forest, Candy, Fire and Aurora join Disco, Neon, Sunset, Retro, Chill and Mono.
+- **Ask for a look**: guests can ask the host for a different party look from the Requests tab, and the host approves or declines.
+- **Open control when approval is off**: guests can then pause, skip, seek, tap a song in the queue and add songs at the end, like the host.
+
+### Changed
+- With approval off, the Requests tab now says anyone can add songs and control playback.
+- **Home microphone button**: drag it straight away now, no long-press needed — and both it and the floating mini player dip on press, lift with a shadow while carried, and spring into place when dropped.
+
+### Fixed
+- The Song / Video switch on Now playing no longer squeezes "Video" into one letter per line; it has its own row.
+- Playlist cleanup could remove the wrong song when the playlist changed after the scan; it now removes exactly the songs you ticked. A tick now means "remove" in every section.
+- The floating mini player no longer jumps back to its old spot when you drag it a second time.
+- The Home microphone can no longer be dropped out of reach under the bottom bar.
+- Settings search no longer shows empty category headers, and the player-button order list stays out of the results.
+- Dragging the player buttons into a new order no longer drops them in the wrong place.
+- Touch and hold on the cover now does what you chose in Player Gestures (like, next, lyrics…), not only the cover sheet.
+- The lyrics buttons no longer get pushed off small screens by the "Already in your language" note.
+- The daily timeline always shows the day you picked, even when tapping quickly.
+- The goal reminder has a proper icon, opens Spotineil when tapped, and is only posted when notifications are allowed.
+- The intro/outro sliders move smoothly instead of drawing a dot for every second.
+- "Now playing" stays on one line in every language.
+
 ## [1.25.0] - 2026-12-12
 
 ### Added

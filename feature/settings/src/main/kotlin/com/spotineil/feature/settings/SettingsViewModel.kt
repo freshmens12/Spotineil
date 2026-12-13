@@ -44,7 +44,14 @@ class SettingsViewModel @Inject constructor(
     private val cacheManager: CacheManager,
     private val player: PlaybackController,
     config: SpotifyAppConfig,
+    private val skipSegments: com.spotineil.core.data.repository.SkipSegmentsRepository,
 ) : ViewModel() {
+
+    /** Every saved per-song intro/outro skip setting, for Settings → Playback → Manage saved. */
+    val savedSkipSegments: StateFlow<Map<String, com.spotineil.core.model.SkipSegment>> =
+        skipSegments.segments.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    fun deleteSkipSegment(mediaId: String) = viewModelScope.launch { skipSegments.clear(mediaId) }
 
     val appVersion: String = config.appVersion
 
@@ -131,6 +138,82 @@ class SettingsViewModel @Inject constructor(
     fun setDataSaver(enabled: Boolean) = viewModelScope.launch { settings.setDataSaver(enabled) }
     fun setLanguage(language: AppLanguage) = viewModelScope.launch { settings.setLanguage(language) }
     fun setTransition(mode: TransitionMode) = viewModelScope.launch { settings.setTransition(mode) }
+
+    fun setMiniPlayerDisplay(mode: com.spotineil.core.model.MiniPlayerDisplay) =
+        viewModelScope.launch { settings.setMiniPlayerDisplay(mode) }
+
+    private fun updateAudio(transform: (com.spotineil.core.model.AudioSettings) -> com.spotineil.core.model.AudioSettings) =
+        viewModelScope.launch { settings.setAudio(transform(state.value.audio)) }
+
+    fun setFadeInEnabled(enabled: Boolean) = updateAudio { it.copy(fadeInEnabled = enabled) }
+    fun setFadeOutEnabled(enabled: Boolean) = updateAudio { it.copy(fadeOutEnabled = enabled) }
+    fun setFadeInSeconds(seconds: Int) = updateAudio { it.copy(fadeInSeconds = seconds.coerceIn(1, 10)) }
+    fun setFadeOutSeconds(seconds: Int) = updateAudio { it.copy(fadeOutSeconds = seconds.coerceIn(1, 10)) }
+    fun setFadeOnResume(enabled: Boolean) = updateAudio { it.copy(fadeOnResume = enabled) }
+    fun setFadeOnSkip(enabled: Boolean) = updateAudio { it.copy(fadeOnSkip = enabled) }
+
+    fun setGesture(slot: com.spotineil.core.model.GestureSlot, action: com.spotineil.core.model.GestureAction) =
+        viewModelScope.launch { settings.setGesture(slot, action) }
+
+    fun setSkipIntro(enabled: Boolean) = viewModelScope.launch { settings.setSkipIntro(enabled) }
+    fun setSkipOutro(enabled: Boolean) = viewModelScope.launch { settings.setSkipOutro(enabled) }
+    fun setDefaultIntroSeconds(seconds: Int) = viewModelScope.launch { settings.setDefaultIntroSeconds(seconds) }
+    fun setDefaultOutroSeconds(seconds: Int) = viewModelScope.launch { settings.setDefaultOutroSeconds(seconds) }
+
+    fun setGoalsEnabled(enabled: Boolean) = viewModelScope.launch { settings.setGoalsEnabled(enabled) }
+    fun setDailyGoalMinutes(minutes: Int) = viewModelScope.launch { settings.setDailyGoalMinutes(minutes) }
+    fun setWeeklyGoalMinutes(minutes: Int) = viewModelScope.launch { settings.setWeeklyGoalMinutes(minutes) }
+    fun setGoalRemindersEnabled(enabled: Boolean) = viewModelScope.launch { settings.setGoalRemindersEnabled(enabled) }
+    fun setGoalReminderTime(hour: Int, minute: Int) = viewModelScope.launch { settings.setGoalReminderTime(hour, minute) }
+    fun resetGoalStats() = viewModelScope.launch { settings.resetGoalStats() }
+
+    fun updateLyricsAppearance(
+        transform: (com.spotineil.core.model.LyricsAppearance) -> com.spotineil.core.model.LyricsAppearance,
+    ) = viewModelScope.launch { settings.setLyricsAppearance(transform(state.value.lyricsAppearance)) }
+
+    fun resetLyricsAppearance() =
+        viewModelScope.launch { settings.setLyricsAppearance(com.spotineil.core.model.LyricsAppearance()) }
+
+    private fun updateCleanup(
+        transform: (com.spotineil.core.model.PlaylistCleanupSettings) -> com.spotineil.core.model.PlaylistCleanupSettings,
+    ) = viewModelScope.launch { settings.setPlaylistCleanup(transform(state.value.playlistCleanup)) }
+
+    fun setCleanupEnabled(enabled: Boolean) = updateCleanup { it.copy(enabled = enabled) }
+    fun setCleanupCheckDuplicates(enabled: Boolean) = updateCleanup { it.copy(checkDuplicates = enabled) }
+    fun setCleanupCheckUnavailable(enabled: Boolean) = updateCleanup { it.copy(checkUnavailable = enabled) }
+    fun setCleanupCheckInactive(enabled: Boolean) = updateCleanup { it.copy(checkInactive = enabled) }
+    fun setCleanupFrequency(frequency: com.spotineil.core.model.CleanupReminderFrequency) =
+        updateCleanup { it.copy(reminderFrequency = frequency) }
+    fun setCleanupAutoApply(enabled: Boolean) = updateCleanup { it.copy(autoApplyDuplicates = enabled) }
+
+    fun setPlayerButtonsLayout(layout: com.spotineil.core.model.PlayerButtonLayout) =
+        viewModelScope.launch { settings.setPlayerButtons(layout) }
+
+    fun applyPlayerButtonPreset(preset: com.spotineil.core.model.PlayerButtonPreset) {
+        val current = state.value.playerButtons
+        setPlayerButtonsLayout(com.spotineil.core.model.PlayerButtonLayout.forPreset(preset, current))
+    }
+
+    /** Shows or hides one optional player button; manual changes switch the preset to Custom. */
+    fun setPlayerButtonHidden(button: com.spotineil.core.model.PlayerButtonKey, hidden: Boolean) {
+        val current = state.value.playerButtons
+        val nextHidden = if (hidden) current.hidden + button else current.hidden - button
+        setPlayerButtonsLayout(
+            current.copy(preset = com.spotineil.core.model.PlayerButtonPreset.Custom, hidden = nextHidden),
+        )
+    }
+
+    /** Moves one bottom-row button to a new position in the order. */
+    /** Saves the bottom row's whole new order (the screen keeps its own copy while dragging). */
+    fun setBottomButtonOrder(order: List<com.spotineil.core.model.PlayerButtonKey>) {
+        val current = state.value.playerButtons
+        setPlayerButtonsLayout(
+            current.copy(
+                preset = com.spotineil.core.model.PlayerButtonPreset.Custom,
+                bottomRowOrder = order,
+            ),
+        )
+    }
     fun setAudio(audio: com.spotineil.core.model.AudioSettings) = viewModelScope.launch { settings.setAudio(audio) }
     fun setAnimatedArtwork(enabled: Boolean) = viewModelScope.launch { settings.setAnimatedArtwork(enabled) }
 

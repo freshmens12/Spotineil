@@ -2,6 +2,7 @@
 
 package com.spotineil.feature.player
 
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import com.spotineil.core.designsystem.theme.LocalGlass
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
@@ -53,8 +55,12 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -102,6 +108,12 @@ data class PlayerActions(
     val onPartyMode: (() -> Unit)? = null,
     val onArtistClick: () -> Unit = {},
     val onAlbumClick: () -> Unit = {},
+    /** Opens the lyrics panel (not a toggle): used by the customizable swipe-up gesture. */
+    val onOpenLyrics: () -> Unit = {},
+    /** Seeks by a relative amount (the ±10 second gestures). */
+    val onSeekBy: (Long) -> Unit = {},
+    /** Opens the cover style/visualizer sheet on the given section. */
+    val onOpenCoverSheet: (com.spotineil.core.ui.CoverSheetSection) -> Unit = {},
 )
 
 /** Docked above the bottom navigation. Tap or swipe up to expand. */
@@ -214,6 +226,14 @@ fun FullPlayer(
     titleModifier: Modifier = Modifier,
     /** The line being sung, under the song's name while the cover shows (tapping it opens the lyrics). */
     lyricPeek: (@Composable () -> Unit)? = null,
+    /** What the customizable player gestures do (Settings → Playback → Player Gestures). */
+    gestures: com.spotineil.core.model.GestureConfig = com.spotineil.core.model.GestureConfig(),
+    /** This song's saved intro/outro skip setting, shown in the overflow dialog. */
+    skipSegment: com.spotineil.core.model.SkipSegment? = null,
+    /** Saves (or with null, clears) this song's intro/outro skip setting. */
+    onSaveSkipSegment: (com.spotineil.core.model.SkipSegment?) -> Unit = {},
+    /** Which optional buttons show, and the bottom row's order (Settings → Player Buttons). */
+    buttonLayout: com.spotineil.core.model.PlayerButtonLayout = com.spotineil.core.model.PlayerButtonLayout(),
 ) {
     val track = state.track
     val background = opaqueBackground()
@@ -228,12 +248,47 @@ fun FullPlayer(
     }
     val restrictions = state.playback.restrictions
 
+    var menuOpen by remember { mutableStateOf(false) }
+    var skipDialogOpen by remember { mutableStateOf(false) }
+
+    // One runner for every customizable gesture (double-taps, swipes, long-press via the cover).
+    fun runGestureAction(action: com.spotineil.core.model.GestureAction) {
+        when (action) {
+            com.spotineil.core.model.GestureAction.None -> Unit
+            com.spotineil.core.model.GestureAction.Like -> if (state.canLike) actions.onLike()
+            com.spotineil.core.model.GestureAction.OpenLyrics -> actions.onOpenLyrics()
+            com.spotineil.core.model.GestureAction.Minimize -> actions.onCollapse()
+            com.spotineil.core.model.GestureAction.Forward10 -> actions.onSeekBy(10_000L)
+            com.spotineil.core.model.GestureAction.Back10 -> actions.onSeekBy(-10_000L)
+            com.spotineil.core.model.GestureAction.Next -> if (restrictions.canSkipNext) controlActions.onNext()
+            com.spotineil.core.model.GestureAction.Previous -> if (restrictions.canSkipPrevious) controlActions.onPrevious()
+            com.spotineil.core.model.GestureAction.TogglePlayPause -> actions.onTogglePlay()
+            com.spotineil.core.model.GestureAction.CoverSheet ->
+                actions.onOpenCoverSheet(com.spotineil.core.ui.CoverSheetSection.Style)
+            com.spotineil.core.model.GestureAction.Visualizer ->
+                actions.onOpenCoverSheet(com.spotineil.core.ui.CoverSheetSection.Visualizer)
+        }
+    }
+
     Box(
         modifier
             .fillMaxSize()
             .background(background)
-            .pointerInput(Unit) {
-                detectVerticalDragGestures { _, dragAmount -> if (dragAmount > 24) actions.onCollapse() }
+            .pointerInput(gestures) {
+                // Swipe up/down on the player, once per gesture past a clear threshold.
+                // Sideways cover swipes still skip, handled by the cover itself.
+                var totalY = 0f
+                var fired = false
+                detectDragGestures(
+                    onDragStart = { totalY = 0f; fired = false },
+                    onDrag = { _, dragAmount ->
+                        totalY += dragAmount.y
+                        if (!fired && kotlin.math.abs(totalY) > 72.dp.toPx()) {
+                            fired = true
+                            if (totalY < 0) runGestureAction(gestures.swipeUp) else runGestureAction(gestures.swipeDown)
+                        }
+                    },
+                )
             }
             .testTag("full_player"),
     ) {
@@ -257,25 +312,63 @@ fun FullPlayer(
                     Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.player_collapse), Modifier.size(32.dp))
                 }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(stringResource(R.string.player_now_playing), style = MaterialTheme.typography.labelMedium)
+                    // One line each: beside up to five buttons this column is narrow on most phones.
+                    Text(stringResource(R.string.player_now_playing), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     state.playback.deviceName?.let {
-                        Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    if (!showLyrics) com.spotineil.core.ui.SongVideoSwitch(Modifier.padding(top = 4.dp))
                 }
-                actions.onCarMode?.let { car ->
-                    IconButton(onClick = car) { Icon(Icons.Rounded.DirectionsCar, stringResource(R.string.player_car_mode)) }
+                if (com.spotineil.core.model.PlayerButtonKey.CarMode !in buttonLayout.hidden) {
+                    actions.onCarMode?.let { car ->
+                        IconButton(onClick = car) { Icon(Icons.Rounded.DirectionsCar, stringResource(R.string.player_car_mode)) }
+                    }
                 }
-                actions.onPartyMode?.let { party ->
-                    IconButton(onClick = party) { Icon(Icons.Rounded.Celebration, stringResource(R.string.player_party_mode)) }
+                if (com.spotineil.core.model.PlayerButtonKey.PartyMode !in buttonLayout.hidden) {
+                    actions.onPartyMode?.let { party ->
+                        IconButton(onClick = party) { Icon(Icons.Rounded.Celebration, stringResource(R.string.player_party_mode)) }
+                    }
                 }
-                IconButton(onClick = actions.onShowSleepTimer) {
-                    Icon(
-                        Icons.Rounded.Bedtime,
-                        stringResource(R.string.player_sleep_timer),
-                        tint = if (state.sleepTimer.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    )
+                if (com.spotineil.core.model.PlayerButtonKey.SleepTimer !in buttonLayout.hidden) {
+                    IconButton(onClick = actions.onShowSleepTimer) {
+                        Icon(
+                            Icons.Rounded.Bedtime,
+                            stringResource(R.string.player_sleep_timer),
+                            tint = if (state.sleepTimer.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Rounded.MoreVert, stringResource(R.string.player_skip_settings))
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.player_skip_settings)) },
+                            onClick = { menuOpen = false; skipDialogOpen = true },
+                        )
+                    }
+                }
+            }
+            // Its own row: beside up to five header buttons it had ~75 dp and "Video" wrapped letter by letter.
+            if (!showLyrics) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    com.spotineil.core.ui.SongVideoSwitch()
+                }
+            }
+            if (skipDialogOpen) {
+                SkipSegmentDialog(
+                    durationMs = track?.durationMs ?: 0L,
+                    initial = skipSegment,
+                    onSave = { segment ->
+                        onSaveSkipSegment(segment)
+                        skipDialogOpen = false
+                    },
+                    onClear = {
+                        onSaveSkipSegment(null)
+                        skipDialogOpen = false
+                    },
+                    onDismiss = { skipDialogOpen = false },
+                )
             }
 
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -297,6 +390,31 @@ fun FullPlayer(
                         album = track?.album,
                         // Music videos use the whole width of the screen (past this page's padding).
                         videoOverhang = 24.dp,
+                        onCoverDoubleTap = if (
+                            gestures.doubleTapArtwork == com.spotineil.core.model.GestureAction.None &&
+                            gestures.doubleTapRight == com.spotineil.core.model.GestureAction.None
+                        ) {
+                            null
+                        } else {
+                            { rightSide ->
+                                runGestureAction(
+                                    if (rightSide) gestures.doubleTapRight else gestures.doubleTapArtwork,
+                                )
+                            }
+                        },
+                        coverSheetInitialSection = if (gestures.longPressArtwork == com.spotineil.core.model.GestureAction.Visualizer) {
+                            com.spotineil.core.ui.CoverSheetSection.Visualizer
+                        } else {
+                            com.spotineil.core.ui.CoverSheetSection.Style
+                        },
+                        longPressOpensSheet = gestures.longPressArtwork == com.spotineil.core.model.GestureAction.CoverSheet ||
+                            gestures.longPressArtwork == com.spotineil.core.model.GestureAction.Visualizer,
+                        // Any other long-press choice (Like, Next, Lyrics…) used to do nothing.
+                        onCoverLongPress = if (gestures.longPressArtwork == com.spotineil.core.model.GestureAction.None) {
+                            null
+                        } else {
+                            { runGestureAction(gestures.longPressArtwork) }
+                        },
                     )
                 }
             }
@@ -322,36 +440,131 @@ fun FullPlayer(
                     )
                 }
                 // Songs from YouTube Music: the song or its music video, like on the cover.
-                if (state.playback.source == com.spotineil.core.model.PlaybackSource.Local) {
+                if (state.playback.source == com.spotineil.core.model.PlaybackSource.Local &&
+                    com.spotineil.core.model.PlayerButtonKey.Download !in buttonLayout.hidden
+                ) {
                     com.spotineil.core.ui.SongDownloadButton(track?.media?.takeIf { !it.isLive })
                 }
-                if (state.canLike) IconButton(onClick = actions.onLike, Modifier.testTag("like_button")) { LikeIcon(state.isLiked == true) }
+                if (state.canLike && com.spotineil.core.model.PlayerButtonKey.Like !in buttonLayout.hidden) {
+                    IconButton(onClick = actions.onLike, Modifier.testTag("like_button")) { LikeIcon(state.isLiked == true) }
+                }
             }
             if (!showLyrics) lyricPeek?.invoke()
 
             SeekBar(state, actions.onSeek)
-            Controls(state, controlActions)
+            Controls(state, controlActions, buttonLayout)
 
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = actions.onShowDevices) { Icon(Icons.Rounded.Devices, stringResource(R.string.player_devices)) }
-                IconButton(onClick = actions.onToggleLyrics, modifier = Modifier.testTag("lyrics_toggle")) {
-                    Icon(
-                        Icons.Rounded.Lyrics,
-                        stringResource(R.string.player_lyrics),
-                        tint = if (showLyrics) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                actions.onAddToPlaylist?.let { add ->
-                    IconButton(onClick = add) { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.player_add_to_playlist)) }
-                }
-                IconButton(onClick = actions.onShowQueue) { Icon(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.player_queue)) }
+                // The customizable bottom row: order and visibility from Settings → Player Buttons.
+                buttonLayout.bottomRowOrder
+                    .filter { it !in buttonLayout.hidden }
+                    .forEach { button ->
+                        when (button) {
+                            com.spotineil.core.model.PlayerButtonKey.Devices ->
+                                IconButton(onClick = actions.onShowDevices) {
+                                    Icon(Icons.Rounded.Devices, stringResource(R.string.player_devices))
+                                }
+                            com.spotineil.core.model.PlayerButtonKey.Lyrics ->
+                                IconButton(onClick = actions.onToggleLyrics, modifier = Modifier.testTag("lyrics_toggle")) {
+                                    Icon(
+                                        Icons.Rounded.Lyrics,
+                                        stringResource(R.string.player_lyrics),
+                                        tint = if (showLyrics) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            com.spotineil.core.model.PlayerButtonKey.AddToPlaylist ->
+                                actions.onAddToPlaylist?.let { add ->
+                                    IconButton(onClick = add) {
+                                        Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.player_add_to_playlist))
+                                    }
+                                }
+                            com.spotineil.core.model.PlayerButtonKey.Queue ->
+                                IconButton(onClick = actions.onShowQueue) {
+                                    Icon(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.player_queue))
+                                }
+                            else -> Unit
+                        }
+                    }
             }
         }
     }
+}
+
+/**
+ * Per-song intro/outro skip editor (the Now playing overflow menu). Sliders pick the intro
+ * length to jump over and the timestamp the outro starts at; Clear forgets the song's
+ * setting so the global defaults apply again. Unknown-length streams (live) disable both.
+ */
+@Composable
+private fun SkipSegmentDialog(
+    durationMs: Long,
+    initial: com.spotineil.core.model.SkipSegment?,
+    onSave: (com.spotineil.core.model.SkipSegment) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val durationSec = (durationMs / 1000L).toFloat().coerceAtLeast(0f)
+    var introSec by remember(initial) {
+        androidx.compose.runtime.mutableFloatStateOf((initial?.introMs ?: 0L).toFloat() / 1000f)
+    }
+    var outroSec by remember(initial) {
+        androidx.compose.runtime.mutableFloatStateOf((initial?.outroStartMs ?: 0L).toFloat() / 1000f)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.player_skip_settings)) },
+        text = {
+            Column {
+                Text(
+                    stringResource(R.string.player_skip_intro, formatDuration((introSec * 1000).toLong())),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Slider(
+                    value = introSec,
+                    // Smooth, rounded to whole seconds: a tick per second drew hundreds of dots.
+                    onValueChange = { introSec = kotlin.math.round(it) },
+                    valueRange = 0f..180f,
+                    enabled = durationMs > 0,
+                    modifier = Modifier.testTag("skip_intro_slider"),
+                )
+                Text(
+                    stringResource(R.string.player_skip_outro, formatDuration((outroSec * 1000).toLong())),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Slider(
+                    value = outroSec.coerceAtMost(durationSec),
+                    onValueChange = { outroSec = kotlin.math.round(it) },
+                    valueRange = 0f..durationSec,
+                    enabled = durationMs > 0,
+                    modifier = Modifier.testTag("skip_outro_slider"),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onSave(
+                    com.spotineil.core.model.SkipSegment(
+                        introMs = (introSec * 1000).toLong(),
+                        outroStartMs = (outroSec * 1000).toLong(),
+                    ),
+                )
+            }) {
+                Text(stringResource(R.string.player_skip_save))
+            }
+        },
+        dismissButton = {
+            Row {
+                if (initial != null) {
+                    TextButton(onClick = onClear) { Text(stringResource(R.string.player_skip_clear)) }
+                }
+                TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+            }
+        },
+    )
 }
 
 @Composable
@@ -386,7 +599,7 @@ private fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
 }
 
 @Composable
-private fun Controls(state: PlayerUiState, actions: PlayerActions) {
+private fun Controls(state: PlayerUiState, actions: PlayerActions, layout: com.spotineil.core.model.PlayerButtonLayout) {
     val r = state.playback.restrictions
     val active = MaterialTheme.colorScheme.primary
     val normal = MaterialTheme.colorScheme.onSurface
@@ -395,8 +608,10 @@ private fun Controls(state: PlayerUiState, actions: PlayerActions) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = actions.onShuffle, enabled = r.canToggleShuffle) {
-            Icon(Icons.Rounded.Shuffle, stringResource(R.string.player_shuffle), tint = if (state.playback.shuffle) active else normal)
+        if (com.spotineil.core.model.PlayerButtonKey.Shuffle !in layout.hidden) {
+            IconButton(onClick = actions.onShuffle, enabled = r.canToggleShuffle) {
+                Icon(Icons.Rounded.Shuffle, stringResource(R.string.player_shuffle), tint = if (state.playback.shuffle) active else normal)
+            }
         }
         IconButton(onClick = actions.onPrevious, enabled = r.canSkipPrevious, modifier = Modifier.size(56.dp)) {
             Icon(Icons.Rounded.SkipPrevious, stringResource(R.string.player_previous), Modifier.size(40.dp))
@@ -424,12 +639,14 @@ private fun Controls(state: PlayerUiState, actions: PlayerActions) {
         IconButton(onClick = actions.onNext, enabled = r.canSkipNext, modifier = Modifier.size(56.dp).testTag("next_button")) {
             Icon(Icons.Rounded.SkipNext, stringResource(R.string.player_next), Modifier.size(40.dp))
         }
-        IconButton(onClick = actions.onRepeat, enabled = r.canRepeat) {
-            Icon(
-                if (state.playback.repeat == RepeatMode.One) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                stringResource(R.string.player_repeat),
-                tint = if (state.playback.repeat != RepeatMode.Off) active else normal,
-            )
+        if (com.spotineil.core.model.PlayerButtonKey.Repeat !in layout.hidden) {
+            IconButton(onClick = actions.onRepeat, enabled = r.canRepeat) {
+                Icon(
+                    if (state.playback.repeat == RepeatMode.One) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                    stringResource(R.string.player_repeat),
+                    tint = if (state.playback.repeat != RepeatMode.Off) active else normal,
+                )
+            }
         }
     }
 }

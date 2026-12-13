@@ -82,6 +82,16 @@ class UserPlaylistRepository @Inject constructor(
         dao.touch(id, System.currentTimeMillis())
     }
 
+    /** The playlist's rows exactly as stored (cleanup snapshots for undo). */
+    suspend fun snapshotItems(id: String): List<UserPlaylistItemEntity> = dao.items(id)
+
+    /** Puts a [snapshotItems] snapshot back whole (cleanup undo). */
+    suspend fun restoreItems(id: String, items: List<UserPlaylistItemEntity>) {
+        dao.clearItems(id)
+        dao.upsertItems(items)
+        dao.touch(id, System.currentTimeMillis())
+    }
+
     /** Moves the song at [from] to [to] (indices in the playlist's order). */
     suspend fun move(id: String, from: Int, to: Int) {
         val items = dao.items(id).toMutableList()

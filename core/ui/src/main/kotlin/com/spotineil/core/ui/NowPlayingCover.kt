@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -106,6 +107,18 @@ fun NowPlayingCover(
     album: String? = null,
     /** How far the music video may go past the cover on each side (up to the edges of the screen). */
     videoOverhang: Dp = 0.dp,
+    /**
+     * Called on a double-tap on the cover, true when the tap landed on the right side.
+     * Null (the default) keeps single taps instant; setting it makes the cover wait briefly
+     * to tell a double-tap from a single one.
+     */
+    onCoverDoubleTap: ((Boolean) -> Unit)? = null,
+    /** Which section the long-press sheet opens on. */
+    coverSheetInitialSection: CoverSheetSection = CoverSheetSection.Style,
+    /** Whether long-pressing the cover opens the style/visualizer sheet at all. */
+    longPressOpensSheet: Boolean = true,
+    /** Runs instead when the long-press is set to another action (Like, Next, Lyrics…). */
+    onCoverLongPress: (() -> Unit)? = null,
 ) {
     val video = rememberNowPlayingVideo()
     val toggleVideo by rememberUpdatedState(video?.toggle)
@@ -135,8 +148,10 @@ fun NowPlayingCover(
     val swipeNext by rememberUpdatedState(onSwipeNext)
     val swipePrevious by rememberUpdatedState(onSwipePrevious)
     var pickStyle by remember { mutableStateOf(false) }
+    val coverDoubleTap by rememberUpdatedState(onCoverDoubleTap)
+    val coverLongPress by rememberUpdatedState(onCoverLongPress)
     // On the cover, and on the video too: it is wider than the cover.
-    val taps = Modifier.pointerInput(Unit) {
+    val taps = Modifier.pointerInput(onCoverDoubleTap != null, longPressOpensSheet) {
         detectTapGestures(
             onTap = {
                 if (videoShowingNow) {
@@ -148,9 +163,19 @@ fun NowPlayingCover(
                     }
                 }
             },
+            onDoubleTap = coverDoubleTap?.let { tap ->
+                { offset: Offset -> tap(offset.x > size.width * 0.55f) }
+            },
             onLongPress = {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                pickStyle = true
+                if (longPressOpensSheet) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    pickStyle = true
+                } else {
+                    coverLongPress?.let { action ->
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        action()
+                    }
+                }
             },
         )
     }
@@ -316,7 +341,11 @@ fun NowPlayingCover(
         )
     }
 
-    if (pickStyle) CoverStyleSheet(previewImageUrl = imageUrl, onDismiss = { pickStyle = false })
+    if (pickStyle) CoverStyleSheet(
+        previewImageUrl = imageUrl,
+        onDismiss = { pickStyle = false },
+        initialSection = coverSheetInitialSection,
+    )
 }
 
 private const val SLIDE_MS = 420

@@ -5,3 +5,7 @@ plugins {
 android {
     namespace = "com.spotineil.feature.settings"
 }
+
+dependencies {
+    implementation(libs.reorderable)
+}

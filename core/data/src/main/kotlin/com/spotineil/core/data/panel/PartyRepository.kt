@@ -42,13 +42,17 @@ data class PartyPublicSeen(
     val current: PlayableMedia?,
 )
 
-/** One song request with its song already decoded. */
+/** One guest request with its song (or requested look) already decoded. */
 data class PartyRequestSeen(
     val id: String,
     val name: String,
     val media: PlayableMedia?,
     val status: String,
     val mine: Boolean,
+    /** song or theme. */
+    val kind: String = "song",
+    /** The requested party theme key, set when [kind] is theme. */
+    val theme: String? = null,
 )
 
 /** A room snapshot with its songs decoded, ready to play on this phone. */
@@ -74,6 +78,8 @@ data class PartySeen(
     val isPublic: Boolean,
     val messages: List<PartyMessage>,
     val requests: List<PartyRequestSeen>,
+    /** True for a guest when the host turned approval off: this phone may drive the room. */
+    val canControl: Boolean = false,
 ) {
     val current: PlayableMedia? get() = tracks.getOrNull(currentIndex)
 
@@ -91,7 +97,7 @@ data class PartySeen(
 }
 
 /** How a join attempt ended, so the screen can say which. */
-enum class PartyJoinResult { Ok, NotFound, Full, Failed }
+enum class PartyJoinResult { Ok, NotFound, Full, Failed, NeedsSignIn }
 
 /**
  * Listen Party: one phone (the host) plays music, friends with the room code hear the same
@@ -189,9 +195,49 @@ class PartyRepository @Inject constructor(
 
     fun isHost(): Boolean = _room.value?.isHost == true
 
-    private fun memberName(): String = Build.MODEL?.takeIf { it.isNotBlank() } ?: "This phone"
+    /**
+     * The name this phone shows in a party (chat bubbles, the member list, requests). A name
+     * the person typed here wins; otherwise the Google account's name, then the part of the
+     * email before the @, then the phone model. Saved on this phone only.
+     */
+    fun memberName(): String {
+        val custom = prefs.getString(KEY_DISPLAY_NAME, null)?.trim()?.takeIf { it.isNotEmpty() }
+        if (custom != null) return custom
+        val account = panel.account.value
+        if (!account?.name.isNullOrBlank()) return account.name.orEmpty()
+        val emailName = account?.email?.substringBefore("@")?.trim()?.takeIf { it.isNotEmpty() }
+        if (emailName != null) return emailName
+        return Build.MODEL?.takeIf { it.isNotBlank() } ?: "This phone"
+    }
 
-    /** Starts a room from [tracks] (the host's queue). False when the panel cannot be reached. */
+    /** Saves the person's own party name (blank clears it, back to the Google account name). */
+    fun setDisplayName(name: String) {
+        val clean = name.trim().take(40)
+        prefs.edit().apply {
+            if (clean.isEmpty()) remove(KEY_DISPLAY_NAME) else putString(KEY_DISPLAY_NAME, clean)
+        }.apply()
+    }
+
+    /**
+     * Renames this phone in the room it is in: saves the name, then re-joins so the panel
+     * updates the member row (new chat bubbles use the new name straight away).
+     */
+    suspend fun rename(name: String): Boolean = withContext(Dispatchers.IO) {
+        setDisplayName(name)
+        val code = _room.value?.code ?: return@withContext true
+        when (val answer = client.joinParty(panel.deviceId, code, memberName())) {
+            is PartyJoinAnswer.Joined -> {
+                applySnapshot(answer.snapshot)
+                true
+            }
+            else -> false
+        }
+    }
+
+    /**
+     * Starts a room from [tracks] (the host's queue). False when the panel cannot be reached,
+     * including when nobody is signed in with Google (parties need a Google account).
+     */
     suspend fun create(
         name: String,
         tracks: List<PlayableMedia>,
@@ -201,9 +247,16 @@ class PartyRepository @Inject constructor(
     ): Boolean =
         withContext(Dispatchers.IO) {
             if (!panel.isConfigured || panel.isBanned()) return@withContext false
-            val snapshot = client.createParty(panel.deviceId, name, encode(tracks), isPlaying, positionMs, isPublic)
-                ?: return@withContext false
-            remember(snapshot)
+            if (panel.account.value == null) return@withContext false
+            val displayName = memberName()
+            val snapshot = client.createParty(
+                panel.deviceId, name, encode(tracks), isPlaying, positionMs, isPublic, displayName,
+            ) ?: return@withContext false
+            // Older panels use the account name for the host member; re-joining with our name
+            // updates it there too (the join route rewrites the member's name).
+            val named = (client.joinParty(panel.deviceId, snapshot.code, displayName)
+                as? PartyJoinAnswer.Joined)?.snapshot
+            remember(named ?: snapshot)
             true
         }
 
@@ -228,6 +281,8 @@ class PartyRepository @Inject constructor(
     /** Joins a room by code, or comes back as its host when this is the host's phone. */
     suspend fun join(code: String): PartyJoinResult = withContext(Dispatchers.IO) {
         if (!panel.isConfigured || panel.isBanned()) return@withContext PartyJoinResult.Failed
+        // Listen Party is Google-only: a guest device row is not enough to be in a room.
+        if (panel.account.value == null) return@withContext PartyJoinResult.NeedsSignIn
         val clean = code.trim().uppercase().filter { it.isLetterOrDigit() }
         if (clean.length < 4) return@withContext PartyJoinResult.NotFound
         when (val answer = client.joinParty(panel.deviceId, clean, memberName())) {
@@ -281,9 +336,12 @@ class PartyRepository @Inject constructor(
         client.replacePartyTracks(panel.deviceId, code, encode(tracks))
     }
 
-    /** Adds one song to the end of the room's list. */
-    suspend fun appendTrack(media: PlayableMedia): Unit = withContext(Dispatchers.IO) {
-        val code = _room.value?.code ?: return@withContext
+    /**
+     * Adds one song to the end of the room's list. The host uses it for their own picks; a
+     * guest may use it only when approval is off (the panel then allows the write).
+     */
+    suspend fun appendTrack(media: PlayableMedia): Boolean = withContext(Dispatchers.IO) {
+        val code = _room.value?.code ?: return@withContext false
         client.appendPartyTrack(panel.deviceId, code, encode(listOf(media)).firstOrNull().orEmpty())
     }
 
@@ -318,6 +376,14 @@ class PartyRepository @Inject constructor(
         val code = _room.value?.code ?: return@withContext false
         val track = encode(listOf(media)).firstOrNull() ?: return@withContext false
         val ok = client.sendPartyRequest(panel.deviceId, code, track)
+        if (ok) poll()
+        ok
+    }
+
+    /** A guest asks the host for a party look; the panel applies it when the host approves. */
+    suspend fun requestTheme(theme: String): Boolean = withContext(Dispatchers.IO) {
+        val code = _room.value?.code ?: return@withContext false
+        val ok = client.sendPartyThemeRequest(panel.deviceId, code, theme)
         if (ok) poll()
         ok
     }
@@ -434,8 +500,11 @@ class PartyRepository @Inject constructor(
                     media = decodeTrack(it.track),
                     status = it.status,
                     mine = it.mine,
+                    kind = it.kind,
+                    theme = it.theme,
                 )
             },
+            canControl = canControl,
         )
     }
 
@@ -457,6 +526,7 @@ class PartyRepository @Inject constructor(
         const val KEY_NAME = "name"
         const val KEY_HOST_CODE = "host_code"
         const val KEY_HOST_NAME = "host_name"
+        const val KEY_DISPLAY_NAME = "display_name"
         const val MAX_MESSAGE = 300
     }
 }

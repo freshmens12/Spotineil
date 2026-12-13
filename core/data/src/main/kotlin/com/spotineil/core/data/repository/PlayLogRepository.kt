@@ -25,6 +25,9 @@ data class ListeningSummary(
 /** How long one day was listened to, for the listening map. */
 data class DayMinutes(val date: java.time.LocalDate, val minutes: Long)
 
+/** One logged listen with its song decoded, for the daily timeline. */
+data class TimelineEntry(val media: PlayableMedia, val playedAt: Long, val listenedMs: Long)
+
 /** One year of listening, for the year-by-year comparison. */
 data class YearListening(
     val year: Int,
@@ -105,6 +108,12 @@ class PlayLogRepository @Inject constructor(
     /** Songs you played a lot but not in the last [quietDays] days. */
     suspend fun forgotten(quietDays: Int, limit: Int): List<SongStat> =
         dao.forgotten(System.currentTimeMillis() - quietDays * DAY_MS, minPlays = 2, limit = limit).mapNotNull { it.toStat() }
+
+    /** Every logged listen between [startMs] and [endMs] (exclusive), oldest first, songs decoded. */
+    suspend fun entriesBetween(startMs: Long, endMs: Long): List<TimelineEntry> =
+        dao.entriesBetween(startMs, endMs).mapNotNull { row ->
+            decode(row.json)?.let { TimelineEntry(it, row.playedAt, row.listenedMs) }
+        }
 
     /** When each song was last played (at least 30 s), by media id. For download tidying. */
     suspend fun lastPlayedAt(): Map<String, Long> =

@@ -2,12 +2,17 @@ package com.spotineil.feature.player
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.spotineil.core.data.repository.FloatingWidgetsState
 import com.spotineil.core.data.repository.LibraryRepository
 import com.spotineil.core.data.repository.LikedMediaRepository
 import com.spotineil.core.data.repository.LyricsQuery
 import com.spotineil.core.data.repository.LyricsRepository
+import com.spotineil.core.data.repository.SettingsRepository
 import com.spotineil.core.data.repository.UserRepository
+import com.spotineil.core.model.FloatRect
 import com.spotineil.core.model.Lyrics
+import com.spotineil.core.model.MiniPlayerDisplay
+import com.spotineil.core.model.resolveFloatingOverlap
 import com.spotineil.core.model.NowPlayingTrack
 import com.spotineil.core.model.PlaybackQueue
 import com.spotineil.core.model.PlaybackSource
@@ -73,7 +78,77 @@ class PlayerViewModel @Inject constructor(
     users: UserRepository,
     private val userPlaylists: javax.inject.Provider<com.spotineil.core.data.repository.UserPlaylistRepository>,
     private val voice: com.spotineil.core.player.VoiceCommandRunner,
+    private val settingsRepo: SettingsRepository,
+    private val widgets: FloatingWidgetsState,
+    // Nullable so the plain unit tests can construct this VM without a DataStore; Hilt always provides it.
+    private val skipSegments: com.spotineil.core.data.repository.SkipSegmentsRepository? = null,
 ) : ViewModel() {
+
+    /** This song's saved intro/outro skip setting, if any (see SkipSegmentsRepository). */
+    val savedSkipSegment: StateFlow<com.spotineil.core.model.SkipSegment?> =
+        if (skipSegments == null) {
+            MutableStateFlow(null)
+        } else {
+            combine(
+                player.state.map { it.track?.uri }.distinctUntilChanged(),
+                skipSegments.segments,
+            ) { uri, segments -> uri?.let { segments[it] } }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        }
+
+    /** Saves (or with null, clears) the current song's intro/outro skip setting. */
+    fun saveSkipSegment(segment: com.spotineil.core.model.SkipSegment?) {
+        val repo = skipSegments ?: return
+        val track = player.state.value.track ?: return
+        viewModelScope.launch {
+            if (segment == null) {
+                repo.clear(track.uri)
+            } else {
+                repo.set(track.uri, segment.copy(title = track.name, artist = track.artists))
+            }
+        }
+    }
+
+    /** Where the mini player is shown: docked at the bottom, or a draggable floating widget. */
+    val miniPlayerDisplay: StateFlow<MiniPlayerDisplay> = settingsRepo.settings
+        .map { it.miniPlayerDisplay }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, MiniPlayerDisplay.Bottom)
+
+    /** Where the floating mini player was left (fractions of its moving range), if anywhere. */
+    val floatingFraction: StateFlow<Pair<Float, Float>?> = settingsRepo.settings
+        .map { s -> s.floatingPlayerX?.let { x -> s.floatingPlayerY?.let { y -> x to y } } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** The Home microphone's rect, so a dropped floating player can move aside for it. */
+    val micRect: StateFlow<FloatRect?> = widgets.micRect
+
+    /**
+     * A floating-player drop just ended at [rect] inside a container the widget can move
+     * across by ([maxX], [maxY]) pixels: settle it clear of the microphone, remember the
+     * spot, report the rect for the mic's sake, and hand the resting rect back.
+     */
+    fun settleFloatingDrop(rect: FloatRect, maxX: Float, maxY: Float): FloatRect {
+        val resolved = resolveFloatingOverlap(
+            moved = rect,
+            fixed = widgets.micRect.value,
+            boundsWidth = maxX + rect.width,
+            boundsHeight = maxY + rect.height,
+        )
+        widgets.reportPlayer(resolved)
+        viewModelScope.launch {
+            settingsRepo.setFloatingPlayerPosition(
+                if (maxX > 0f) resolved.left / maxX else null,
+                if (maxY > 0f) resolved.top / maxY else null,
+            )
+        }
+        return resolved
+    }
+
+    /** Reports the floating player's rect as shown (expanded or collapsed), without moving it. */
+    fun reportFloatingRect(rect: FloatRect) = widgets.reportPlayer(rect)
+
+    /** The floating player left the screen (docked mode, or the full player is open). */
+    fun clearFloatingRect() = widgets.clearPlayer()
 
     private val liked = MutableStateFlow<Boolean?>(null)
 
@@ -118,6 +193,27 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun togglePlayPause() = player.togglePlayPause()
+
+    /** Seeks [deltaMs] from the current position (the ±10 second player gestures). */
+    fun seekBy(deltaMs: Long) {
+        val target = player.state.value.estimatedPosition(System.currentTimeMillis()) + deltaMs
+        player.seekTo(target.coerceAtLeast(0L))
+    }
+
+    /** What the customizable player gestures do (Settings → Playback → Player Gestures). */
+    val gestureConfig: StateFlow<com.spotineil.core.model.GestureConfig> = settingsRepo.settings
+        .map { it.gestures }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.spotineil.core.model.GestureConfig())
+
+    /** Which optional player buttons show, and the bottom row's order. */
+    val playerButtons: StateFlow<com.spotineil.core.model.PlayerButtonLayout> = settingsRepo.settings
+        .map { it.playerButtons }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.spotineil.core.model.PlayerButtonLayout())
+
+    /** The lyrics panel's look (Settings → Appearance → Lyrics appearance). */
+    val lyricsAppearance: StateFlow<com.spotineil.core.model.LyricsAppearance> = settingsRepo.settings
+        .map { it.lyricsAppearance }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.spotineil.core.model.LyricsAppearance())
     fun next() = player.next()
     fun previous() = player.previous()
     fun seekTo(ms: Long) = player.seekTo(ms)
@@ -195,10 +291,62 @@ sealed interface LyricsUiState {
 
 @HiltViewModel
 class LyricsViewModel @Inject constructor(
-    player: PlaybackController,
+    private val player: PlaybackController,
     private val repository: LyricsRepository,
     private val translator: com.spotineil.core.data.repository.LyricsTranslator,
+    private val sync: com.spotineil.core.data.repository.LyricsSyncRepository,
+    private val json: kotlinx.serialization.json.Json,
 ) : ViewModel() {
+
+    /** This song's manual sync offset (ms; positive shows lines later), saved per song. */
+    val offsetMs: StateFlow<Long> = combine(
+        player.state.map { it.track?.uri }.distinctUntilChanged(),
+        sync.offsets,
+    ) { uri, offsets -> uri?.let { offsets[it] ?: 0L } ?: 0L }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+
+    fun setOffsetAbsolute(offsetMs: Long) {
+        val uri = player.state.value.track?.uri ?: return
+        viewModelScope.launch { sync.setOffset(uri, offsetMs) }
+    }
+
+    fun shiftOffset(deltaMs: Long) = setOffsetAbsolute(offsetMs.value + deltaMs)
+
+    fun resetOffset() = setOffsetAbsolute(0L)
+
+    /** The personal collection of saved lyric lines, newest first. */
+    val savedLines: StateFlow<List<com.spotineil.core.model.SavedLyricLine>> = sync.savedLines
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Saves one line from the song playing now into the collection. */
+    fun saveLine(line: com.spotineil.core.model.LyricLine) {
+        val track = player.state.value.track ?: return
+        val entry = com.spotineil.core.model.SavedLyricLine(
+            text = line.text,
+            timeMs = line.timeMs,
+            title = track.name,
+            artist = track.artists,
+            artworkUrl = track.imageUrl,
+            mediaId = track.uri,
+            mediaJson = track.media?.let { media ->
+                runCatching { json.encodeToString(com.spotineil.core.model.PlayableMedia.serializer(), media) }.getOrNull()
+            },
+            createdAtEpochMs = System.currentTimeMillis(),
+        )
+        viewModelScope.launch { sync.saveLine(entry) }
+    }
+
+    fun deleteSavedLine(entry: com.spotineil.core.model.SavedLyricLine) {
+        viewModelScope.launch { sync.deleteLine(entry.createdAtEpochMs) }
+    }
+
+    /** Plays the song a saved line came from (when its media was kept). */
+    fun playSavedLine(entry: com.spotineil.core.model.SavedLyricLine) {
+        val media = entry.mediaJson?.let { text ->
+            runCatching { json.decodeFromString(com.spotineil.core.model.PlayableMedia.serializer(), text) }.getOrNull()
+        } ?: return
+        player.playMedia(listOf(media), 0)
+    }
 
     val state: StateFlow<LyricsUiState> = player.state
         .map { it.track }

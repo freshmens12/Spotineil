@@ -5,6 +5,9 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.spotineil.core.model.AccentColor
@@ -13,6 +16,9 @@ import com.spotineil.core.model.AppLanguage
 import com.spotineil.core.model.EqPresetFile
 import com.spotineil.core.model.SavedEqPreset
 import com.spotineil.core.model.sanitized
+import com.spotineil.core.model.GestureAction
+import com.spotineil.core.model.GestureConfig
+import com.spotineil.core.model.GestureSlot
 import com.spotineil.core.model.LibrarySort
 import com.spotineil.core.model.TextColor
 import com.spotineil.core.model.TextSize
@@ -50,6 +56,38 @@ interface SettingsRepository {
     suspend fun setVisualizerStyle(style: com.spotineil.core.model.VisualizerStyle)
     suspend fun setLockScreenLyrics(enabled: Boolean)
     suspend fun setCrashLogsEnabled(enabled: Boolean)
+    suspend fun setMiniPlayerDisplay(mode: com.spotineil.core.model.MiniPlayerDisplay)
+
+    /** Where the floating mini player was left (fractions of its moving range); null clears it. */
+    suspend fun setFloatingPlayerPosition(x: Float?, y: Float?)
+
+    /** What one customizable player gesture does. */
+    suspend fun setGesture(slot: GestureSlot, action: GestureAction)
+
+    suspend fun setSkipIntro(enabled: Boolean)
+    suspend fun setSkipOutro(enabled: Boolean)
+    suspend fun setDefaultIntroSeconds(seconds: Int)
+    suspend fun setDefaultOutroSeconds(seconds: Int)
+
+    suspend fun setGoalsEnabled(enabled: Boolean)
+    suspend fun setDailyGoalMinutes(minutes: Int)
+    suspend fun setWeeklyGoalMinutes(minutes: Int)
+    suspend fun setGoalRemindersEnabled(enabled: Boolean)
+    suspend fun setGoalReminderTime(hour: Int, minute: Int)
+    /** Restarts streak counting from now (the play log itself is kept). */
+    suspend fun resetGoalStats()
+
+    /** The whole lyrics-panel look at once (Settings → Appearance → Lyrics appearance). */
+    suspend fun setLyricsAppearance(appearance: com.spotineil.core.model.LyricsAppearance)
+
+    /** Which optional player buttons show, and their order. */
+    suspend fun setPlayerButtons(layout: com.spotineil.core.model.PlayerButtonLayout)
+
+    /** The playlist cleanup switches, all at once. */
+    suspend fun setPlaylistCleanup(settings: com.spotineil.core.model.PlaylistCleanupSettings)
+
+    /** Stamps the last cleanup scan time (drives the reminder badge). */
+    suspend fun setCleanupLastScanAt(epochMs: Long)
 
     /** Equalizer curves the listener saved (or imported from another phone). */
     val eqPresets: Flow<List<SavedEqPreset>>
@@ -84,6 +122,64 @@ class DataStoreSettingsRepository @Inject constructor(
                 volumeLeveling = p[LEVELING] ?: false,
                 skipSilence = p[SKIP_SILENCE] ?: false,
                 podcastSpeed = p[PODCAST_SPEED]?.toFloatOrNull() ?: 1f,
+                fadeInEnabled = p[FADE_IN_ON] ?: defaults.audio.fadeInEnabled,
+                fadeOutEnabled = p[FADE_OUT_ON] ?: defaults.audio.fadeOutEnabled,
+                fadeInSeconds = (p[FADE_IN_SECONDS] ?: defaults.audio.fadeInSeconds).coerceIn(1, 10),
+                fadeOutSeconds = (p[FADE_OUT_SECONDS] ?: defaults.audio.fadeOutSeconds).coerceIn(1, 10),
+                fadeOnResume = p[FADE_ON_RESUME] ?: defaults.audio.fadeOnResume,
+                fadeOnSkip = p[FADE_ON_SKIP] ?: defaults.audio.fadeOnSkip,
+            ),
+            gestures = GestureConfig(
+                doubleTapArtwork = p[GESTURE_DOUBLE_TAP_ARTWORK].toEnum(defaults.gestures.doubleTapArtwork),
+                doubleTapRight = p[GESTURE_DOUBLE_TAP_RIGHT].toEnum(defaults.gestures.doubleTapRight),
+                swipeUp = p[GESTURE_SWIPE_UP].toEnum(defaults.gestures.swipeUp),
+                swipeDown = p[GESTURE_SWIPE_DOWN].toEnum(defaults.gestures.swipeDown),
+                longPressArtwork = p[GESTURE_LONG_PRESS_ARTWORK].toEnum(defaults.gestures.longPressArtwork),
+            ),
+            skipIntroEnabled = p[SKIP_INTRO_ON] ?: defaults.skipIntroEnabled,
+            skipOutroEnabled = p[SKIP_OUTRO_ON] ?: defaults.skipOutroEnabled,
+            defaultIntroSeconds = (p[DEFAULT_INTRO_SECONDS] ?: defaults.defaultIntroSeconds).coerceIn(0, 600),
+            defaultOutroSeconds = (p[DEFAULT_OUTRO_SECONDS] ?: defaults.defaultOutroSeconds).coerceIn(0, 600),
+            goalsEnabled = p[GOALS_ON] ?: defaults.goalsEnabled,
+            dailyGoalMinutes = (p[DAILY_GOAL_MINUTES] ?: defaults.dailyGoalMinutes).coerceIn(1, 1440),
+            weeklyGoalMinutes = (p[WEEKLY_GOAL_MINUTES] ?: defaults.weeklyGoalMinutes).coerceIn(1, 10080),
+            goalRemindersEnabled = p[GOAL_REMINDERS_ON] ?: defaults.goalRemindersEnabled,
+            goalReminderHour = (p[GOAL_REMINDER_HOUR] ?: defaults.goalReminderHour).coerceIn(0, 23),
+            goalReminderMinute = (p[GOAL_REMINDER_MINUTE] ?: defaults.goalReminderMinute).coerceIn(0, 59),
+            goalsBaselineEpochMs = p[GOALS_BASELINE] ?: defaults.goalsBaselineEpochMs,
+            lyricsAppearance = com.spotineil.core.model.LyricsAppearance(
+                highlight = p[LYRICS_HIGHLIGHT].toEnum(defaults.lyricsAppearance.highlight),
+                animation = p[LYRICS_ANIMATION].toEnum(defaults.lyricsAppearance.animation),
+                background = p[LYRICS_BACKGROUND].toEnum(defaults.lyricsAppearance.background),
+                layout = p[LYRICS_LAYOUT].toEnum(defaults.lyricsAppearance.layout),
+                font = p[LYRICS_FONT]?.takeIf { it != LYRICS_FONT_FOLLOW }
+                    ?.let { name -> AppFont.entries.firstOrNull { it.name == name } },
+                fontScale = (p[LYRICS_FONT_SCALE] ?: defaults.lyricsAppearance.fontScale).coerceIn(0.8f, 1.6f),
+                weight = p[LYRICS_WEIGHT].toEnum(defaults.lyricsAppearance.weight),
+                activeColor = p[LYRICS_ACTIVE_COLOR].toEnum(defaults.lyricsAppearance.activeColor),
+                inactiveColor = p[LYRICS_INACTIVE_COLOR].toEnum(defaults.lyricsAppearance.inactiveColor),
+            ),
+            playlistCleanup = com.spotineil.core.model.PlaylistCleanupSettings(
+                enabled = p[CLEANUP_ENABLED] ?: defaults.playlistCleanup.enabled,
+                checkDuplicates = p[CLEANUP_CHECK_DUPLICATES] ?: defaults.playlistCleanup.checkDuplicates,
+                checkUnavailable = p[CLEANUP_CHECK_UNAVAILABLE] ?: defaults.playlistCleanup.checkUnavailable,
+                checkInactive = p[CLEANUP_CHECK_INACTIVE] ?: defaults.playlistCleanup.checkInactive,
+                reminderFrequency = p[CLEANUP_REMINDER_FREQUENCY]
+                    .toEnum(defaults.playlistCleanup.reminderFrequency),
+                autoApplyDuplicates = p[CLEANUP_AUTO_APPLY] ?: defaults.playlistCleanup.autoApplyDuplicates,
+            ),
+            cleanupLastScanAt = p[CLEANUP_LAST_SCAN_AT] ?: defaults.cleanupLastScanAt,
+            playerButtons = com.spotineil.core.model.PlayerButtonLayout(
+                preset = p[PLAYER_BUTTONS_PRESET].toEnum(defaults.playerButtons.preset),
+                hidden = p[PLAYER_BUTTONS_HIDDEN].toButtons().toSet(),
+                bottomRowOrder = p[PLAYER_BUTTONS_ORDER].toButtons()
+                    .filter { it in com.spotineil.core.model.PlayerButtonLayout.DEFAULT_BOTTOM_ROW_ORDER }
+                    .ifEmpty { defaults.playerButtons.bottomRowOrder }
+                    .let { saved ->
+                        // Keep any button missing from an older saved order, at the end.
+                        saved + com.spotineil.core.model.PlayerButtonLayout.DEFAULT_BOTTOM_ROW_ORDER
+                            .filter { it !in saved }
+                    },
             ),
             // Before there were styles, the animation could only be switched off.
             coverStyle = p[COVER_STYLE].toEnum(
@@ -95,6 +191,9 @@ class DataStoreSettingsRepository @Inject constructor(
             visualizerStyle = p[VISUALIZER_STYLE].toEnum(defaults.visualizerStyle),
             lockScreenLyrics = p[LOCK_SCREEN_LYRICS] ?: defaults.lockScreenLyrics,
             crashLogsEnabled = p[CRASH_LOGS] ?: defaults.crashLogsEnabled,
+            miniPlayerDisplay = p[MINI_PLAYER_DISPLAY].toEnum(defaults.miniPlayerDisplay),
+            floatingPlayerX = p[FLOATING_PLAYER_X]?.takeIf { it.isFinite() },
+            floatingPlayerY = p[FLOATING_PLAYER_Y]?.takeIf { it.isFinite() },
             downloads = com.spotineil.core.model.DownloadSettings(
                 folderUri = p[DL_FOLDER_URI],
                 folderName = p[DL_FOLDER_NAME],
@@ -126,6 +225,93 @@ class DataStoreSettingsRepository @Inject constructor(
             it[LEVELING] = audio.volumeLeveling
             it[SKIP_SILENCE] = audio.skipSilence
             it[PODCAST_SPEED] = audio.podcastSpeed.toString()
+            it[FADE_IN_ON] = audio.fadeInEnabled
+            it[FADE_OUT_ON] = audio.fadeOutEnabled
+            it[FADE_IN_SECONDS] = audio.fadeInSeconds.coerceIn(1, 10)
+            it[FADE_OUT_SECONDS] = audio.fadeOutSeconds.coerceIn(1, 10)
+            it[FADE_ON_RESUME] = audio.fadeOnResume
+            it[FADE_ON_SKIP] = audio.fadeOnSkip
+        }
+    }
+
+    override suspend fun setSkipIntro(enabled: Boolean) { store.edit { it[SKIP_INTRO_ON] = enabled } }
+    override suspend fun setSkipOutro(enabled: Boolean) { store.edit { it[SKIP_OUTRO_ON] = enabled } }
+    override suspend fun setDefaultIntroSeconds(seconds: Int) {
+        store.edit { it[DEFAULT_INTRO_SECONDS] = seconds.coerceIn(0, 600) }
+    }
+
+    override suspend fun setDefaultOutroSeconds(seconds: Int) {
+        store.edit { it[DEFAULT_OUTRO_SECONDS] = seconds.coerceIn(0, 600) }
+    }
+
+    override suspend fun setGoalsEnabled(enabled: Boolean) { store.edit { it[GOALS_ON] = enabled } }
+    override suspend fun setDailyGoalMinutes(minutes: Int) {
+        store.edit { it[DAILY_GOAL_MINUTES] = minutes.coerceIn(1, 1440) }
+    }
+
+    override suspend fun setWeeklyGoalMinutes(minutes: Int) {
+        store.edit { it[WEEKLY_GOAL_MINUTES] = minutes.coerceIn(1, 10080) }
+    }
+
+    override suspend fun setGoalRemindersEnabled(enabled: Boolean) { store.edit { it[GOAL_REMINDERS_ON] = enabled } }
+    override suspend fun setGoalReminderTime(hour: Int, minute: Int) {
+        store.edit {
+            it[GOAL_REMINDER_HOUR] = hour.coerceIn(0, 23)
+            it[GOAL_REMINDER_MINUTE] = minute.coerceIn(0, 59)
+        }
+    }
+
+    override suspend fun resetGoalStats() {
+        store.edit { it[GOALS_BASELINE] = System.currentTimeMillis() }
+    }
+
+    override suspend fun setLyricsAppearance(appearance: com.spotineil.core.model.LyricsAppearance) {
+        store.edit {
+            it[LYRICS_HIGHLIGHT] = appearance.highlight.name
+            it[LYRICS_ANIMATION] = appearance.animation.name
+            it[LYRICS_BACKGROUND] = appearance.background.name
+            it[LYRICS_LAYOUT] = appearance.layout.name
+            it[LYRICS_FONT] = appearance.font?.name ?: LYRICS_FONT_FOLLOW
+            it[LYRICS_FONT_SCALE] = appearance.fontScale.coerceIn(0.8f, 1.6f)
+            it[LYRICS_WEIGHT] = appearance.weight.name
+            it[LYRICS_ACTIVE_COLOR] = appearance.activeColor.name
+            it[LYRICS_INACTIVE_COLOR] = appearance.inactiveColor.name
+        }
+    }
+
+    override suspend fun setPlaylistCleanup(settings: com.spotineil.core.model.PlaylistCleanupSettings) {
+        store.edit {
+            it[CLEANUP_ENABLED] = settings.enabled
+            it[CLEANUP_CHECK_DUPLICATES] = settings.checkDuplicates
+            it[CLEANUP_CHECK_UNAVAILABLE] = settings.checkUnavailable
+            it[CLEANUP_CHECK_INACTIVE] = settings.checkInactive
+            it[CLEANUP_REMINDER_FREQUENCY] = settings.reminderFrequency.name
+            it[CLEANUP_AUTO_APPLY] = settings.autoApplyDuplicates
+        }
+    }
+
+    override suspend fun setCleanupLastScanAt(epochMs: Long) {
+        store.edit { it[CLEANUP_LAST_SCAN_AT] = epochMs }
+    }
+
+    override suspend fun setPlayerButtons(layout: com.spotineil.core.model.PlayerButtonLayout) {
+        store.edit {
+            it[PLAYER_BUTTONS_PRESET] = layout.preset.name
+            it[PLAYER_BUTTONS_HIDDEN] = layout.hidden.joinToString(",") { button -> button.name }
+            it[PLAYER_BUTTONS_ORDER] = layout.bottomRowOrder.joinToString(",") { button -> button.name }
+        }
+    }
+
+    override suspend fun setGesture(slot: GestureSlot, action: GestureAction) {
+        store.edit { prefs ->
+            val key = when (slot) {
+                GestureSlot.DoubleTapArtwork -> GESTURE_DOUBLE_TAP_ARTWORK
+                GestureSlot.DoubleTapRight -> GESTURE_DOUBLE_TAP_RIGHT
+                GestureSlot.SwipeUp -> GESTURE_SWIPE_UP
+                GestureSlot.SwipeDown -> GESTURE_SWIPE_DOWN
+                GestureSlot.LongPressArtwork -> GESTURE_LONG_PRESS_ARTWORK
+            }
+            prefs[key] = action.name
         }
     }
 
@@ -137,6 +323,17 @@ class DataStoreSettingsRepository @Inject constructor(
 
     override suspend fun setLockScreenLyrics(enabled: Boolean) { store.edit { it[LOCK_SCREEN_LYRICS] = enabled } }
     override suspend fun setCrashLogsEnabled(enabled: Boolean) { store.edit { it[CRASH_LOGS] = enabled } }
+
+    override suspend fun setMiniPlayerDisplay(mode: com.spotineil.core.model.MiniPlayerDisplay) {
+        store.edit { it[MINI_PLAYER_DISPLAY] = mode.name }
+    }
+
+    override suspend fun setFloatingPlayerPosition(x: Float?, y: Float?) {
+        store.edit {
+            if (x == null) it.remove(FLOATING_PLAYER_X) else it[FLOATING_PLAYER_X] = x.coerceIn(0f, 1f)
+            if (y == null) it.remove(FLOATING_PLAYER_Y) else it[FLOATING_PLAYER_Y] = y.coerceIn(0f, 1f)
+        }
+    }
 
     override val eqPresets: Flow<List<SavedEqPreset>> = store.data.map { p ->
         p[EQ_SAVED]?.let { text -> EqPresetFile.decode(text) }.orEmpty()
@@ -182,6 +379,11 @@ class DataStoreSettingsRepository @Inject constructor(
     override suspend fun setLibrarySort(sort: LibrarySort) { store.edit { it[LIB_SORT] = sort.name } }
     override suspend fun setLibraryGrid(grid: Boolean) { store.edit { it[LIB_GRID] = grid } }
 
+    private fun String?.toButtons(): List<com.spotineil.core.model.PlayerButtonKey> =
+        this?.split(",")?.mapNotNull { name ->
+            com.spotineil.core.model.PlayerButtonKey.entries.firstOrNull { it.name == name.trim() }
+        }.orEmpty()
+
     private inline fun <reified E : Enum<E>> String?.toEnum(default: E): E =
         this?.let { name -> enumValues<E>().firstOrNull { it.name == name } } ?: default
 
@@ -214,6 +416,51 @@ class DataStoreSettingsRepository @Inject constructor(
         val VISUALIZER_STYLE = stringPreferencesKey("visualizer_style")
         val LOCK_SCREEN_LYRICS = booleanPreferencesKey("lock_screen_lyrics")
         val CRASH_LOGS = booleanPreferencesKey("crash_logs")
+        val FADE_IN_ON = booleanPreferencesKey("fade_in_enabled")
+        val FADE_OUT_ON = booleanPreferencesKey("fade_out_enabled")
+        val FADE_IN_SECONDS = intPreferencesKey("fade_in_seconds")
+        val FADE_OUT_SECONDS = intPreferencesKey("fade_out_seconds")
+        val FADE_ON_RESUME = booleanPreferencesKey("fade_on_resume")
+        val FADE_ON_SKIP = booleanPreferencesKey("fade_on_skip")
+        val GESTURE_DOUBLE_TAP_ARTWORK = stringPreferencesKey("gesture_double_tap_artwork")
+        val GESTURE_DOUBLE_TAP_RIGHT = stringPreferencesKey("gesture_double_tap_right")
+        val GESTURE_SWIPE_UP = stringPreferencesKey("gesture_swipe_up")
+        val GESTURE_SWIPE_DOWN = stringPreferencesKey("gesture_swipe_down")
+        val GESTURE_LONG_PRESS_ARTWORK = stringPreferencesKey("gesture_long_press_artwork")
+        val SKIP_INTRO_ON = booleanPreferencesKey("skip_intro_enabled")
+        val SKIP_OUTRO_ON = booleanPreferencesKey("skip_outro_enabled")
+        val DEFAULT_INTRO_SECONDS = intPreferencesKey("default_intro_seconds")
+        val DEFAULT_OUTRO_SECONDS = intPreferencesKey("default_outro_seconds")
+        val GOALS_ON = booleanPreferencesKey("goals_enabled")
+        val DAILY_GOAL_MINUTES = intPreferencesKey("daily_goal_minutes")
+        val WEEKLY_GOAL_MINUTES = intPreferencesKey("weekly_goal_minutes")
+        val GOAL_REMINDERS_ON = booleanPreferencesKey("goal_reminders_enabled")
+        val GOAL_REMINDER_HOUR = intPreferencesKey("goal_reminder_hour")
+        val GOAL_REMINDER_MINUTE = intPreferencesKey("goal_reminder_minute")
+        val GOALS_BASELINE = longPreferencesKey("goals_baseline_epoch_ms")
+        val LYRICS_HIGHLIGHT = stringPreferencesKey("lyrics_highlight")
+        val LYRICS_ANIMATION = stringPreferencesKey("lyrics_animation")
+        val LYRICS_BACKGROUND = stringPreferencesKey("lyrics_background")
+        val LYRICS_LAYOUT = stringPreferencesKey("lyrics_layout")
+        val LYRICS_FONT = stringPreferencesKey("lyrics_font")
+        val LYRICS_FONT_SCALE = floatPreferencesKey("lyrics_font_scale")
+        val LYRICS_WEIGHT = stringPreferencesKey("lyrics_weight")
+        val LYRICS_ACTIVE_COLOR = stringPreferencesKey("lyrics_active_color")
+        val LYRICS_INACTIVE_COLOR = stringPreferencesKey("lyrics_inactive_color")
+        const val LYRICS_FONT_FOLLOW = "FOLLOW"
+        val PLAYER_BUTTONS_PRESET = stringPreferencesKey("player_buttons_preset")
+        val PLAYER_BUTTONS_HIDDEN = stringPreferencesKey("player_buttons_hidden")
+        val PLAYER_BUTTONS_ORDER = stringPreferencesKey("player_buttons_order")
+        val CLEANUP_ENABLED = booleanPreferencesKey("cleanup_enabled")
+        val CLEANUP_CHECK_DUPLICATES = booleanPreferencesKey("cleanup_check_duplicates")
+        val CLEANUP_CHECK_UNAVAILABLE = booleanPreferencesKey("cleanup_check_unavailable")
+        val CLEANUP_CHECK_INACTIVE = booleanPreferencesKey("cleanup_check_inactive")
+        val CLEANUP_REMINDER_FREQUENCY = stringPreferencesKey("cleanup_reminder_frequency")
+        val CLEANUP_AUTO_APPLY = booleanPreferencesKey("cleanup_auto_apply")
+        val CLEANUP_LAST_SCAN_AT = longPreferencesKey("cleanup_last_scan_at")
+        val MINI_PLAYER_DISPLAY = stringPreferencesKey("mini_player_display")
+        val FLOATING_PLAYER_X = floatPreferencesKey("floating_player_x")
+        val FLOATING_PLAYER_Y = floatPreferencesKey("floating_player_y")
         val EQ_SAVED = stringPreferencesKey("eq_saved_presets")
         val DL_FOLDER_URI = stringPreferencesKey("download_folder_uri")
         val DL_FOLDER_NAME = stringPreferencesKey("download_folder_name")

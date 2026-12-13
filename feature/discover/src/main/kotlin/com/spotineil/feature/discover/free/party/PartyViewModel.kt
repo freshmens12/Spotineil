@@ -8,9 +8,12 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.spotineil.core.data.innertube.InnerTubeCatalogRepository
+import com.spotineil.core.data.panel.PanelRepository
+import com.spotineil.core.data.panel.PanelSignIn
 import com.spotineil.core.data.panel.PartyJoinResult
 import com.spotineil.core.data.panel.PartyPublicSeen
 import com.spotineil.core.data.panel.PartyRepository
+import com.spotineil.core.data.panel.SignInResult
 import com.spotineil.core.data.repository.LyricsQuery
 import com.spotineil.core.data.repository.LyricsRepository
 import com.spotineil.core.model.Lyrics
@@ -49,6 +52,8 @@ sealed interface PartyLyricsUi {
 @HiltViewModel
 class PartyViewModel @Inject constructor(
     private val party: PartyRepository,
+    private val panel: PanelRepository,
+    private val google: PanelSignIn,
     private val player: PlaybackController,
     private val catalog: InnerTubeCatalogRepository,
     private val lyricsRepository: LyricsRepository,
@@ -60,11 +65,83 @@ class PartyViewModel @Inject constructor(
     val hosted = party.hosted
     val playback = player.state
 
+    /** The signed-in Google account. Listen Party needs one; null means show the sign-in card. */
+    val account = panel.account
+
+    /** Whether the panel can sign anyone in at all (the sign-in button is useless without it). */
+    val panelConfigured: Boolean get() = panel.isConfigured
+
+    /** A Google sign-in is on its way; the setup sign-in button waits for it. */
+    private val _signInBusy = MutableStateFlow(false)
+    val signInBusy: StateFlow<Boolean> = _signInBusy.asStateFlow()
+
+    /**
+     * The name this phone shows in the party. Defaults to the Google account's name (then the
+     * email's first part); a name typed here is saved on this phone and sent with every join.
+     */
+    private val _displayName = MutableStateFlow(party.memberName())
+    val displayName: StateFlow<String> = _displayName.asStateFlow()
+
     init {
         // The room ended on the panel (host ended it elsewhere, or the empty-room sweep):
         // say so once; the room flow going null takes the screen back to setup.
         viewModelScope.launch {
             party.ended.collect { notify(R.string.party_ended) }
+        }
+        // Signing in (or out) changes the default party name.
+        viewModelScope.launch {
+            panel.account.collect { _displayName.value = party.memberName() }
+        }
+    }
+
+    /** Re-reads the party name (after a rename in another place, or a finished sign-in). */
+    fun refreshDisplayName() {
+        _displayName.value = party.memberName()
+    }
+
+    /** Saves this phone's party name and tells the room, when in one. Blank uses the Google name. */
+    fun saveDisplayName(name: String) = viewModelScope.launch {
+        party.rename(name)
+        _displayName.value = party.memberName()
+        notify(R.string.party_name_saved)
+    }
+
+    private var signInWatchJob: Job? = null
+
+    /**
+     * Watches the saved account after Google's page opens in the browser: the sign-in finishes
+     * there, so the account (and the party screen) updates a moment later without a tap.
+     */
+    private fun watchSavedAccount() {
+        signInWatchJob?.cancel()
+        signInWatchJob = viewModelScope.launch {
+            repeat(60) {
+                delay(1_000)
+                panel.refreshAccount()
+                if (panel.account.value != null) return@launch
+            }
+        }
+    }
+
+    /** Signs in with Google from the party setup screen (same flow as Settings → Account). */
+    fun signIn(context: Context) {
+        if (_signInBusy.value) return
+        viewModelScope.launch {
+            _signInBusy.value = true
+            try {
+                when (google.signIn(context)) {
+                    is SignInResult.Done -> refreshDisplayName()
+                    SignInResult.BrowserOpened -> watchSavedAccount()
+                    SignInResult.Cancelled -> Unit
+                    SignInResult.Failed -> notify(R.string.party_sign_in_failed)
+                    SignInResult.NotAvailable -> notify(
+                        if (panel.isConfigured) R.string.party_sign_in_failed
+                        else R.string.party_sign_in_unavailable,
+                    )
+                }
+            } finally {
+                _signInBusy.value = false
+            }
         }
     }
 
@@ -151,6 +228,7 @@ class PartyViewModel @Inject constructor(
 
     /** The party screen is on screen again: this phone plays the party's song once more. */
     fun onPartyScreenVisible() {
+        refreshDisplayName()
         party.requestPartyAudioAdopt()
         party.requestSync()
     }
@@ -186,6 +264,10 @@ class PartyViewModel @Inject constructor(
     fun createParty(name: String, isPublic: Boolean) = viewModelScope.launch {
         if (!_busy.compareAndSet(expect = false, update = true)) return@launch
         try {
+            if (panel.account.value == null) {
+                notify(R.string.party_sign_in_title)
+                return@launch
+            }
             val queue = runCatching { player.queue() }.getOrNull()
             val media = (listOfNotNull(queue?.current) + queue?.upcoming.orEmpty())
                 .mapNotNull { it.media }
@@ -216,6 +298,7 @@ class PartyViewModel @Inject constructor(
             when (party.join(code)) {
                 PartyJoinResult.Ok -> Unit
                 PartyJoinResult.Full -> notify(R.string.party_full)
+                PartyJoinResult.NeedsSignIn -> notify(R.string.party_sign_in_title)
                 PartyJoinResult.NotFound, PartyJoinResult.Failed -> notify(R.string.party_not_found)
             }
         } finally {
@@ -239,6 +322,7 @@ class PartyViewModel @Inject constructor(
                     notify(R.string.party_ended)
                 }
                 PartyJoinResult.Full -> notify(R.string.party_full)
+                PartyJoinResult.NeedsSignIn -> notify(R.string.party_sign_in_title)
                 PartyJoinResult.Failed -> notify(R.string.party_connection)
             }
         } finally {
@@ -285,6 +369,12 @@ class PartyViewModel @Inject constructor(
         if (ok) clearSearch()
     }
 
+    /** A guest asks the host for a party look. The host approves it in Requests. */
+    fun requestTheme(themeKey: String) = viewModelScope.launch {
+        val ok = party.requestTheme(themeKey)
+        notify(if (ok) R.string.party_theme_request_sent else R.string.party_panel_update)
+    }
+
     /** Host only: puts the song right after the one playing, in the room straight away. */
     fun playNext(video: YouTubeVideo) {
         player.playNext(listOf(video.toPlayable()))
@@ -293,19 +383,37 @@ class PartyViewModel @Inject constructor(
         clearSearch()
     }
 
-    /** Host only: adds the song at the end of the party queue, in the room straight away. */
+    /**
+     * Adds the song at the end of the party queue, in the room straight away. The host's own
+     * queue is the room's list; a guest with open control (approval off) appends to the room
+     * list on the panel instead, and every phone picks it up on the next round.
+     */
     fun addToEnd(video: YouTubeVideo) {
-        player.addToQueueEnd(listOf(video.toPlayable()))
-        party.requestSync()
-        notify(R.string.party_added)
-        clearSearch()
+        val media = video.toPlayable()
+        if (party.live.value?.youAreHost == true) {
+            player.addToQueueEnd(listOf(media))
+            party.requestSync()
+            notify(R.string.party_added)
+            clearSearch()
+        } else {
+            viewModelScope.launch {
+                val ok = party.appendTrack(media)
+                if (ok) {
+                    party.requestSync()
+                    notify(R.string.party_added)
+                    clearSearch()
+                } else {
+                    notify(R.string.party_panel_update)
+                }
+            }
+        }
     }
 
     fun decide(id: String, approve: Boolean) = viewModelScope.launch {
         if (!party.decideRequest(id, approve)) notify(R.string.party_panel_update)
     }
 
-    /** Host only: jumps to a song already in the room's queue. */
+    /** Jumps the room to a song already in its queue (the host, or a guest with open control). */
     fun playNow(index: Int) {
         val seen = party.live.value ?: return
         if (seen.tracks.isEmpty()) return

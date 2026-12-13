@@ -226,6 +226,24 @@ class PartySync @Inject constructor(
             return
         }
         if (currentId == null && !party.partyAudioActive.value && !adoptPending) return
+        // Open control (the host turned approval off, so the panel says can_control): this
+        // phone drives the room like the host. Report the local song, play state and position
+        // each round and keep the upcoming list in step, instead of following the room — the
+        // panel stops the host's own reports from overwriting a guest's control (see the
+        // party panel prompt). Until the panel sends can_control this never runs.
+        val controlIndex = currentId?.let { id -> seen.tracks.indexOfFirst { it.mediaId == id } } ?: -1
+        if (seen.canControl && controlIndex >= 0) {
+            adoptPending = false
+            adoptedCode = seen.code
+            party.pushState(controlIndex, state.isPlaying, state.estimatedPosition(now))
+            val queue = runCatching { player.queue() }.getOrNull()
+            val upcoming = queue?.upcoming.orEmpty().mapNotNull { it.media }
+            val wantedUpcoming = seen.tracks.drop(controlIndex + 1)
+            if (upcoming.map { it.mediaId } != wantedUpcoming.map { it.mediaId }) {
+                player.setUpNext(wantedUpcoming)
+            }
+            return
+        }
         // The local player already advanced past the projection (the host is away and the
         // metadata durations drift from the real streams, or a song of unknown length
         // stopped the walk): keep going from the local song instead of yanking back.

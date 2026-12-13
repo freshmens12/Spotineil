@@ -87,7 +87,7 @@ class PanelRepository @Inject constructor(
      */
     private val prefsListener =
         SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == KEY_EMAIL || key == KEY_USER || key == KEY_NAME) {
+            if (key == KEY_EMAIL || key == KEY_USER || key == KEY_NAME || key == KEY_PICTURE) {
                 val next = readAccount()
                 if (next != _account.value) _account.value = next
             }
@@ -150,6 +150,7 @@ class PanelRepository @Inject constructor(
             userId = prefs.getString(KEY_USER, "").orEmpty(),
             email = email,
             name = prefs.getString(KEY_NAME, null),
+            pictureUrl = prefs.getString(KEY_PICTURE, null),
         )
     }
 
@@ -211,15 +212,23 @@ class PanelRepository @Inject constructor(
     }
 
     /** Google's account picker inside the app gave an ID token: keep that account. */
-    suspend fun completeGoogleSignIn(idToken: String): PanelAccount? = withContext(Dispatchers.IO) {
-        if (!client.isConfigured || isBanned()) return@withContext null
-        val previousId = previousAccountId()
-        val account = client.signInWithIdToken(deviceId, idToken) ?: return@withContext null
-        if (client.banInfo.value?.banned == true) return@withContext null
-        remember(account)
-        runCatching { applyAccountLibrary(previousId, account) }
-        account
-    }
+    suspend fun completeGoogleSignIn(idToken: String, pictureUrl: String? = null): PanelAccount? =
+        withContext(Dispatchers.IO) {
+            if (!client.isConfigured || isBanned()) return@withContext null
+            val previousId = previousAccountId()
+            val account = client.signInWithIdToken(deviceId, idToken) ?: return@withContext null
+            if (client.banInfo.value?.banned == true) return@withContext null
+            // The picker knows the picture even when the panel does not return one yet.
+            val withPicture =
+                if (account.pictureUrl.isNullOrBlank() && !pictureUrl.isNullOrBlank()) {
+                    account.copy(pictureUrl = pictureUrl)
+                } else {
+                    account
+                }
+            remember(withPicture)
+            runCatching { applyAccountLibrary(previousId, withPicture) }
+            withPicture
+        }
 
     /**
      * Saves this phone's library to the account that is signed in right now. Called before a
@@ -254,6 +263,7 @@ class PanelRepository @Inject constructor(
             .putString(KEY_USER, account.userId)
             .putString(KEY_EMAIL, account.email)
             .putString(KEY_NAME, account.name)
+            .putString(KEY_PICTURE, account.pictureUrl)
             .apply()
         prefs.edit().remove(KEY_LAST_USER).apply()
         _account.value = account
@@ -290,7 +300,7 @@ class PanelRepository @Inject constructor(
     /** Leaves the panel account, but keeps this phone's own id and history. */
     fun signOut() {
         val last = _account.value?.userId
-        prefs.edit().remove(KEY_USER).remove(KEY_EMAIL).remove(KEY_NAME).apply()
+        prefs.edit().remove(KEY_USER).remove(KEY_EMAIL).remove(KEY_NAME).remove(KEY_PICTURE).apply()
         if (last != null) prefs.edit().putString(KEY_LAST_USER, last).apply()
         _account.value = null
     }
@@ -300,6 +310,7 @@ class PanelRepository @Inject constructor(
         const val KEY_USER = "user_id"
         const val KEY_EMAIL = "email"
         const val KEY_NAME = "name"
+        const val KEY_PICTURE = "picture"
         const val KEY_ASKED = "asked_sign_in"
         const val KEY_LAST_USER = "last_user_id"
         const val KEY_BANNED = "banned"

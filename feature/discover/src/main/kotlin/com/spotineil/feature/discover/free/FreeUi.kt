@@ -394,15 +394,25 @@ class FreePlayer @Inject constructor(
 // Spotui-style building blocks
 // ---------------------------------------------------------------------------------------------
 
-/** Round profile button (opens Settings); shows the account initial when signed in with Google. */
+/**
+ * Round profile button (opens Settings). Shows the Google profile picture when there is one,
+ * otherwise the account initial when signed in with Google, otherwise a person icon.
+ */
 @Composable
-internal fun ProfileButton(onClick: () -> Unit, initial: String? = null) {
+internal fun ProfileButton(onClick: () -> Unit, initial: String? = null, pictureUrl: String? = null) {
     Box(
         Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         val letter = initial?.trim()?.firstOrNull()?.uppercaseChar()
-        if (letter != null) {
+        if (!pictureUrl.isNullOrBlank()) {
+            CoverImage(
+                url = pictureUrl,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                shape = CircleShape,
+            )
+        } else if (letter != null) {
             Text(
                 letter.toString(),
                 style = MaterialTheme.typography.titleSmall,

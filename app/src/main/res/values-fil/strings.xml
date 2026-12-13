@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="welcome_tagline">Ang musika mo, sa paraang gusto mo.</string>
+    <string name="goals_reminder_channel">Mga goal sa pakikinig</string>
+    <string name="goals_reminder_title">Daily goal check-in</string>
+    <string name="goals_reminder_body">%1$d ng %2$d minuto ngayon. Tuloy lang.</string>
+    <string name="goals_reminder_body_done">Naabot ang goal ngayon: %1$d minuto. Magandang pakikinig.</string>
     <string name="welcome_feature_music">Milyun-milyong buong kanta, handang patugtugin</string>
     <string name="welcome_feature_radio">Live na radyo, mga podcast at ang musika sa iyong telepono</string>
     <string name="welcome_feature_free">Libre, walang account at walang sign-in</string>

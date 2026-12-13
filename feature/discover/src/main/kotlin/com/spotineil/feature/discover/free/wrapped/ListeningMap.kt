@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -101,11 +102,21 @@ fun ListeningMapScreen(nav: FreeNavigation, viewModel: ListeningMapViewModel = h
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = nav.onListeningTimeline) {
+                Icon(Icons.Rounded.Timeline, stringResource(R.string.timeline_title))
+            }
         }
         if (state.loading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         } else {
             LazyColumn(contentPadding = PaddingValues(bottom = LocalBottomContentPadding.current + 24.dp)) {
+                item(key = "goals") {
+                    val goalsViewModel: TimelineGoalsViewModel = hiltViewModel()
+                    val goals by goalsViewModel.goals.collectAsStateWithLifecycle()
+                    androidx.compose.runtime.LaunchedEffect(Unit) { goalsViewModel.refreshGoals() }
+                    GoalsCard(goals, modifier = Modifier.padding(top = 8.dp))
+                }
                 item(key = "years") {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),

@@ -1,9 +1,13 @@
 package com.spotineil.feature.discover.free
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -18,7 +22,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpOffset
-import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -57,6 +63,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -147,6 +154,8 @@ class FreeHomeViewModel @Inject constructor(
     recents: RecentsRepository,
     liked: LikedMediaRepository,
     panel: com.spotineil.core.data.panel.PanelRepository,
+    /** Where the floating widgets are, so the mic and the floating mini player share the screen. */
+    val floatingWidgets: com.spotineil.core.data.repository.FloatingWidgetsState,
     val freePlayer: FreePlayer,
     private val voice: com.spotineil.core.player.VoiceCommandRunner,
 ) : ViewModel() {
@@ -285,6 +294,8 @@ data class FreeNavigation(
     val onNotifications: () -> Unit = {},
     /** The full-screen Listen Party room (setup, queue, requests, chat). */
     val onParty: () -> Unit = {},
+    /** The daily listening timeline (one day at a time), from the map and Settings. */
+    val onListeningTimeline: () -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -373,7 +384,7 @@ fun FreeHomeRoute(nav: FreeNavigation, viewModel: FreeHomeViewModel = hiltViewMo
                     // The profile button and the bell stay put; only the filter pills scroll. The
                     // microphone is a round button that floats on the screen (see FloatingVoiceButton).
                     Box(Modifier.padding(start = 16.dp)) {
-                        ProfileButton(nav.onSettings, initial = account?.name ?: account?.email)
+                        ProfileButton(nav.onSettings, initial = account?.name ?: account?.email, pictureUrl = account?.pictureUrl)
                     }
                     Spacer(Modifier.width(10.dp))
                     FilterPills(
@@ -440,31 +451,101 @@ fun FreeHomeRoute(nav: FreeNavigation, viewModel: FreeHomeViewModel = hiltViewMo
             }
         }
     }
-        FloatingVoiceButton(onClick = openVoice, listening = listening)
+        FloatingVoiceButton(onClick = openVoice, listening = listening, widgets = viewModel.floatingWidgets)
     }
 }
 
 /**
  * The Home microphone: a round button that floats over the shelves instead of sitting in the top
- * row. A tap opens speech; press and hold, then move the finger, to carry it anywhere on the screen.
+ * row. A tap opens speech; press and move to carry it anywhere on the screen (no long-press, like
+ * the floating mini player) — it dips on press, lifts while carried, and springs into its resting
+ * spot on drop. It shares the screen with the floating mini player (when that display mode is on):
+ * each reports its rect to [widgets], and whichever is dropped second moves aside instead of
+ * resting on top of the other.
  */
 @Composable
-private fun FloatingVoiceButton(onClick: () -> Unit, listening: Boolean = false) {
+private fun FloatingVoiceButton(
+    onClick: () -> Unit,
+    listening: Boolean = false,
+    widgets: com.spotineil.core.data.repository.FloatingWidgetsState,
+) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val button = 56.dp
         val margin = 16.dp
         val bottomInset = LocalBottomContentPadding.current
         val maxX = (maxWidth - button).coerceAtLeast(0.dp)
-        val maxY = (maxHeight - button).coerceAtLeast(0.dp)
+        // Above the bottom bar and mini player, so it can never be dropped out of reach under them.
+        val maxY = (maxHeight - bottomInset - button).coerceAtLeast(0.dp)
         var position by remember(maxX, maxY) {
             mutableStateOf(
                 DpOffset(
                     x = (maxX - margin).coerceAtLeast(0.dp),
-                    y = (maxY - bottomInset - margin).coerceAtLeast(0.dp),
+                    y = (maxY - margin).coerceAtLeast(0.dp),
                 ),
             )
         }
+        val buttonPx = with(density) { button.toPx() }
+        val boundsWPx = with(density) { (maxX + button).toPx() }
+        val boundsHPx = with(density) { (maxY + button).toPx() }
+        fun micRectPx(): com.spotineil.core.model.FloatRect = com.spotineil.core.model.FloatRect(
+            left = with(density) { position.x.toPx() },
+            top = with(density) { position.y.toPx() },
+            width = buttonPx,
+            height = buttonPx,
+        )
+        // Tell the floating player where the mic is, and move aside ourselves if the player
+        // was parked on the spot the mic starts (or is left) on.
+        LaunchedEffect(position) { widgets.reportMic(micRectPx()) }
+        val floatingPlayer by widgets.playerRect.collectAsStateWithLifecycle()
+        LaunchedEffect(floatingPlayer, boundsWPx, boundsHPx) {
+            val player = floatingPlayer ?: return@LaunchedEffect
+            val mine = micRectPx()
+            if (mine.overlaps(player)) {
+                val resolved = com.spotineil.core.model.resolveFloatingOverlap(mine, player, boundsWPx, boundsHPx)
+                position = DpOffset(
+                    x = with(density) { resolved.left.toDp() },
+                    y = with(density) { resolved.top.toDp() },
+                )
+            }
+        }
+        // Press dips a little, dragging lifts a little; on drop the mic springs to its resting
+        // spot (the step-aside included) instead of snapping there.
+        var pressed by remember { mutableStateOf(false) }
+        var dragging by remember { mutableStateOf(false) }
+        val settleSpec = spring<Float>(dampingRatio = 0.82f, stiffness = 420f)
+        val animX = remember { Animatable(0f) }
+        val animY = remember { Animatable(0f) }
+        var animInit by remember { mutableStateOf(false) }
+        val targetXPx = with(density) { position.x.toPx() }
+        val targetYPx = with(density) { position.y.toPx() }
+        LaunchedEffect(targetXPx, targetYPx, dragging) {
+            if (!animInit || dragging) {
+                animX.snapTo(targetXPx)
+                animY.snapTo(targetYPx)
+                animInit = true
+            } else {
+                kotlinx.coroutines.coroutineScope {
+                    launch { animX.animateTo(targetXPx, settleSpec) }
+                    launch { animY.animateTo(targetYPx, settleSpec) }
+                }
+            }
+        }
+        val micScaleTarget = when {
+            dragging -> 1.08f
+            pressed -> 0.94f
+            else -> 1f
+        }
+        val micScale by animateFloatAsState(
+            micScaleTarget,
+            spring(dampingRatio = 0.7f, stiffness = 380f),
+            label = "micScale",
+        )
+        val micShadow by animateDpAsState(
+            if (dragging) 18.dp else 8.dp,
+            spring(dampingRatio = 0.8f, stiffness = 380f),
+            label = "micShadow",
+        )
         if (listening) {
             // Says what is happening while the phone listens, above the mini player.
             Surface(
@@ -481,7 +562,15 @@ private fun FloatingVoiceButton(onClick: () -> Unit, listening: Boolean = false)
                 )
             }
         }
-        Box(Modifier.offset(x = position.x, y = position.y).size(button)) {
+        Box(
+            Modifier
+                .offset { IntOffset(animX.value.roundToInt(), animY.value.roundToInt()) }
+                .graphicsLayer {
+                    scaleX = micScale
+                    scaleY = micScale
+                }
+                .size(button),
+        ) {
         if (listening) {
             // Two rings grow out of the mic and fade, so it looks like it is listening.
             val ring = MaterialTheme.colorScheme.primary
@@ -504,41 +593,51 @@ private fun FloatingVoiceButton(onClick: () -> Unit, listening: Boolean = false)
             shape = CircleShape,
             color = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
-            shadowElevation = 8.dp,
+            shadowElevation = micShadow,
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(maxX, maxY) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        // 1 = lifted the finger, 2 = swiped away: only a real hold starts a drag.
-                        val early = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                            var state = 0
-                            while (state == 0) {
-                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
-                                if (change == null || !change.pressed) state = 1
-                                else if (change.positionChange().getDistance() > viewConfiguration.touchSlop) state = 2
+                        pressed = true
+                        var total = Offset.Zero
+                        var wasDragging = false
+                        var lastChange: androidx.compose.ui.input.pointer.PointerInputChange? = null
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            lastChange = change
+                            if (!change.pressed) break
+                            val delta = change.positionChange()
+                            total += delta
+                            if (!wasDragging && total.getDistance() > viewConfiguration.touchSlop) {
+                                wasDragging = true
+                                dragging = true
                             }
-                            state
+                            if (wasDragging && delta != Offset.Zero) {
+                                change.consume()
+                                val dx = with(density) { delta.x.toDp() }
+                                val dy = with(density) { delta.y.toDp() }
+                                position = DpOffset(
+                                    x = (position.x + dx).coerceIn(0.dp, maxX),
+                                    y = (position.y + dy).coerceIn(0.dp, maxY),
+                                )
+                            }
                         }
-                        when (early) {
-                            null -> {
-                                // Held down: the button follows the finger until it is lifted.
-                                while (true) {
-                                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!change.pressed) break
-                                    val delta = change.positionChange()
-                                    if (delta != Offset.Zero) {
-                                        change.consume()
-                                        val dx = with(density) { delta.x.toDp() }
-                                        val dy = with(density) { delta.y.toDp() }
-                                        position = DpOffset(
-                                            x = (position.x + dx).coerceIn(0.dp, maxX),
-                                            y = (position.y + dy).coerceIn(0.dp, maxY),
-                                        )
-                                    }
-                                }
-                            }
-                            1 -> onClick()
+                        pressed = false
+                        if (wasDragging) {
+                            // Finger lifted after carrying it: the mic may not come to rest on
+                            // the floating mini player, so it steps aside — and springs there.
+                            dragging = false
+                            val resolved = com.spotineil.core.model.resolveFloatingOverlap(
+                                micRectPx(), widgets.playerRect.value, boundsWPx, boundsHPx,
+                            )
+                            position = DpOffset(
+                                x = with(density) { resolved.left.toDp() },
+                                y = with(density) { resolved.top.toDp() },
+                            )
+                            widgets.reportMic(resolved)
+                        } else if (lastChange?.isConsumed != true) {
+                            onClick()
                         }
                     }
                 }

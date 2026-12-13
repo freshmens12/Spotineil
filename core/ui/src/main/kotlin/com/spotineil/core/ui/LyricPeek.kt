@@ -34,9 +34,16 @@ import com.spotineil.core.model.Lyrics
  * without lyrics; lyrics without timings show their first line.
  */
 @Composable
-fun LyricPeek(lyrics: Lyrics?, positionMs: Long, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun LyricPeek(
+    lyrics: Lyrics?,
+    positionMs: Long,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** The listener's manual sync shift for this song: positive shows lines later. */
+    offsetMs: Long = 0,
+) {
     val l = lyrics?.takeIf { !it.isInstrumental && it.lines.any { line -> line.text.isNotBlank() } } ?: return
-    val index = if (l.isSynced) l.indexAt(positionMs) else -1
+    val index = if (l.isSynced) l.indexAt(positionMs - offsetMs) else -1
     // Before the first line: the first one, dimmed, so it's clear what's coming.
     val upcoming = l.isSynced && index < 0
     val text = if (index >= 0) l.lines[index].text.trim().ifEmpty { "♪" } else l.lines.first { it.text.isNotBlank() }.text.trim()
