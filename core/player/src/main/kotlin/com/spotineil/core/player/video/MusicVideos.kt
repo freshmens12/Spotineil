@@ -93,16 +93,39 @@ class MusicVideos @Inject constructor(
 
     private val opened = java.util.concurrent.ConcurrentHashMap<String, Opened>()
 
-    /** A video's streams. Looked up once, then kept for a few minutes. */
-    suspend fun stream(videoId: String): ResolvedYouTubeVideo {
+    /**
+     * A video's streams. Looked up once, then kept for a few minutes. A failed lookup (or a
+     * [forceRefresh] after one: expired URLs are a common mid-song failure) is retried once with
+     * a completely fresh resolve before the failure is handed on — one transient hiccup must not
+     * be what "Couldn't play the music video" means.
+     */
+    suspend fun stream(videoId: String, forceRefresh: Boolean = false): ResolvedYouTubeVideo {
         val now = System.currentTimeMillis()
-        opened[videoId]?.let { o ->
-            val expires = o.stream.expiresAtEpochMillis
-            if (now - o.at < KEEP_STREAM_MS && (expires == null || expires - now > KEEP_STREAM_MS)) return o.stream
+        if (!forceRefresh) {
+            opened[videoId]?.let { o ->
+                val expires = o.stream.expiresAtEpochMillis
+                if (now - o.at < KEEP_STREAM_MS && (expires == null || expires - now > KEEP_STREAM_MS)) return o.stream
+            }
         }
+        return try {
+            resolveFresh(videoId)
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            android.util.Log.w("MWV", "stream resolve timed out for $videoId, retrying fresh", e)
+            opened.remove(videoId)
+            resolveFresh(videoId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("MWV", "stream resolve failed for $videoId, retrying fresh", e)
+            opened.remove(videoId)
+            resolveFresh(videoId)
+        }
+    }
+
+    private suspend fun resolveFresh(videoId: String): ResolvedYouTubeVideo {
         val stream = catalog.resolveVideo(videoId).getOrThrow()
         if (opened.size >= MAX_STREAMS) opened.clear()
-        opened[videoId] = Opened(stream, now)
+        opened[videoId] = Opened(stream, System.currentTimeMillis())
         return stream
     }
 

@@ -52,6 +52,33 @@ class MusicVideoMatchTest {
     }
 
     @Test
+    fun `a lyric or audio video is never the music video, even when the song is that`() {
+        assertNull(
+            pick(
+                listOf(video("lyr", "Lavender Haze (Official Lyric Video)", "Taylor Swift", "3:27")),
+                "Lavender Haze (Official Lyric Video)", "Taylor Swift", "3:23",
+            ),
+        )
+        assertNull(
+            pick(
+                listOf(video("aud", "Blinding Lights (Official Audio)", "The Weeknd", "3:24")),
+                "Blinding Lights (Official Audio)", "The Weeknd", "3:22",
+            ),
+        )
+        // A real music video of a song that also has a lyric video still wins.
+        assertEquals(
+            "mv",
+            pick(
+                listOf(
+                    video("lyr", "Song (Lyric Video)", "Artist", "3:20"),
+                    video("mv", "Song (Official Music Video)", "Artist", "3:25"),
+                ),
+                "Song", "Artist", "3:20",
+            ),
+        )
+    }
+
+    @Test
     fun `other versions only match when the song is that version`() {
         val live = listOf(video("live", "Fix You (Live)", "Coldplay", "5:00"))
         assertNull(pick(live, "Fix You", "Coldplay", "4:55"))

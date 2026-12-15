@@ -79,12 +79,15 @@ object InnerTubeModule {
     @Provides
     @Singleton
     fun owner(@ApplicationContext context: Context): InnerTubeHttpClientOwner {
-        val deviceLocale = Locale.getDefault()
-        val locale = YouTubeLocale(
-            gl = deviceLocale.country.uppercase(Locale.ROOT).takeIf { it.length == 2 } ?: "US",
-            hl = deviceLocale.toLanguageTag(),
-        )
-        return InnerTubeHttpClientOwner.create(locale)
+        // The app's own language wins over the system one (Settings → General → Language), but
+        // either can be a tag YouTube Music refuses (en-PH, ar-SA, a country it does not serve),
+        // so both go through [youtubeLocale] before they reach a request.
+        val locales = context.resources.configuration.locales
+        val deviceLocale = locales.takeUnless { it.isEmpty }
+            ?.get(0)
+            ?.takeUnless { it.language.isEmpty() || it.language == "und" }
+            ?: Locale.getDefault()
+        return InnerTubeHttpClientOwner.create(youtubeLocale(deviceLocale))
     }
 
     @Provides fun httpClient(owner: InnerTubeHttpClientOwner): HttpClient = owner.httpClient

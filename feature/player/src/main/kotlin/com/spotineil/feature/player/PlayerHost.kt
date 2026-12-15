@@ -64,6 +64,7 @@ fun PlayerHost(
     var passcodeAsk by rememberSaveable { mutableStateOf<String?>(null) }
     // Opened by a customizable player gesture (cover sheet / visualizer section).
     var coverSheetSection by remember { mutableStateOf<com.spotineil.core.ui.CoverSheetSection?>(null) }
+    var immersiveFull by rememberSaveable { mutableStateOf(false) }
     // Outside controls (notification, lock screen, Bluetooth, Auto, widgets) read this lock
     // through the session player; the passcode itself never leaves this screen.
     androidx.compose.runtime.LaunchedEffect(partyMode, partyLocked) {
@@ -188,6 +189,7 @@ fun PlayerHost(
                             offsetMs = lyricsViewModel.offsetMs.collectAsStateWithLifecycle().value,
                         )
                     },
+                    onImmersiveFullScreen = { immersiveFull = true },
                 )
             } else {
                 val displayMode by viewModel.miniPlayerDisplay.collectAsStateWithLifecycle()
@@ -238,6 +240,28 @@ fun PlayerHost(
                 onVocalsRemovedChange = viewModel::setVocalsRemoved,
             )
         }
+    }
+
+    if (immersiveFull && expanded) {
+        val immersiveLyrics by lyricsViewModel.state.collectAsStateWithLifecycle()
+        val immersiveGateLocked by com.spotineil.core.player.local.PartyGate.locked.collectAsStateWithLifecycle()
+        val restrictions = state.playback.restrictions
+        com.spotineil.core.ui.ImmersiveFullScreenLyrics(
+            imageUrl = com.spotineil.core.ui.rememberHiResArtwork(state.track?.imageUrl),
+            title = state.track?.name,
+            artist = state.track?.artists,
+            lyrics = (immersiveLyrics as? LyricsUiState.Loaded)?.lyrics,
+            positionMs = state.positionMs,
+            offsetMs = lyricsViewModel.offsetMs.collectAsStateWithLifecycle().value,
+            appearance = viewModel.lyricsAppearance.collectAsStateWithLifecycle().value,
+            isPlaying = state.playback.isPlaying,
+            transportLocked = immersiveGateLocked,
+            onSeek = viewModel::seekTo,
+            onTogglePlayPause = viewModel::togglePlayPause,
+            onNext = viewModel::next.takeIf { restrictions.canSkipNext },
+            onPrevious = viewModel::previous.takeIf { restrictions.canSkipPrevious || state.positionMs > 3_000L },
+            onClose = { immersiveFull = false },
+        )
     }
 
     if (carMode && expanded) {

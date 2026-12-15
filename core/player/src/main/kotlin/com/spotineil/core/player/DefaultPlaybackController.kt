@@ -80,6 +80,9 @@ class DefaultPlaybackController @Inject constructor(
 
     private var inForeground = false
 
+    /** When the listener last seeked by hand, so the outro watcher never treats a seek as playing into the outro. */
+    @Volatile private var lastSeekAtEpochMs = 0L
+
     override val state: StateFlow<PlaybackState> = combine(
         remote.state, connect.state, local.state, localActive,
     ) { r, c, l, isLocal ->
@@ -331,11 +334,17 @@ class DefaultPlaybackController @Inject constructor(
     override fun setVoiceSpeed(speed: Float) = command { local.setVoiceSpeed(speed) }
 
     override fun seekTo(positionMs: Long) = command {
+        lastSeekAtEpochMs = System.currentTimeMillis()
+        // Never seek onto (or past) the very end: the player would end the song and move on,
+        // which feels like the seek skipped the song. The displayed length can also be a little
+        // longer than the stream's, so keep a small foot of room at the end.
+        val duration = state.value.track?.durationMs ?: 0L
+        val target = if (duration > SEEK_FOOT_MS * 2) positionMs.coerceIn(0L, duration - SEEK_FOOT_MS) else positionMs.coerceAtLeast(0L)
         when (route()) {
-            Route.Local -> local.seekTo(positionMs)
-            Route.Remote -> remote.seekTo(positionMs)
+            Route.Local -> local.seekTo(target)
+            Route.Remote -> remote.seekTo(target)
             Route.None -> Unit
-            Route.Connect -> { connectRepository.seek(positionMs); connect.refreshSoon() }
+            Route.Connect -> { connectRepository.seek(target); connect.refreshSoon() }
         }
     }
 
@@ -607,8 +616,11 @@ class DefaultPlaybackController @Inject constructor(
                             outroArmed = true
                         } else if (outroArmed && lastPositionMs < outroStartMs) {
                             outroArmed = false
-                            // A jump forward of seconds is a manual seek into the outro: respect it.
-                            if (pos - lastPositionMs <= 3000) next()
+                            // Respect every manual seek: a jump forward of seconds is one, and so
+                            // is landing in the outro shortly after seeking. Only continuous
+                            // playing (small steps between polls) moves on to the next song.
+                            val seekedRecently = System.currentTimeMillis() - lastSeekAtEpochMs < SEEK_GRACE_MS
+                            if (!seekedRecently && pos - lastPositionMs <= SEEK_GRACE_MS) next()
                         }
                     }
                     lastPositionMs = pos
@@ -629,5 +641,9 @@ class DefaultPlaybackController @Inject constructor(
         }
     }
 }
+private const val SEEK_FOOT_MS = 1_200L
+
+/** How fresh a manual seek must be to disarm the outro skip, and the largest step that still counts as playing. */
+private const val SEEK_GRACE_MS = 1_500L
 private const val SLEEP_FADE_MS = 30_000L
 private const val END_OF_TRACK_FADE_MS = 10_000L

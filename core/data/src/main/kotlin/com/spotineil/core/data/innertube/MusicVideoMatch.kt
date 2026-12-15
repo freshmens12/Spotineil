@@ -63,8 +63,10 @@ private fun duration(text: String): Long {
 
 /**
  * The official music video of a song, or null when none of [candidates] surely is one. Only the
- * artist's own videos count, and only of this very song: no lyric or audio-only videos, live
- * shows, remixes or other versions (unless the song itself is that version).
+ * artist's own videos count, and only of this very song: no lyric, audio-only, visualizer, karaoke
+ * or instrumental videos ever (not even when the song itself is that version — switching to
+ * "Video" must show the music video or say there is none), and no live shows, remixes or other
+ * versions unless the song itself is that version.
  */
 internal fun pickMusicVideo(candidates: List<VideoCandidate>, title: String, artist: String, durationMs: Long): MusicVideo? {
     val wantedTitle = songName(title, artist)
@@ -74,6 +76,10 @@ internal fun pickMusicVideo(candidates: List<VideoCandidate>, title: String, art
     return candidates
         .filter { it.official && it.durationMs > 0 }
         .filter { sameArtist(it.artist, wantedArtist) }
+        .filter { c ->
+            val words = normalizeName(c.title).split(' ').toSet()
+            NOT_A_MUSIC_VIDEO.none { it in words }
+        }
         .filter { c ->
             val words = normalizeName(c.title).split(' ').toSet()
             OTHER_VERSIONS.none { it in words && it !in wantedWords }
@@ -86,6 +92,11 @@ internal fun pickMusicVideo(candidates: List<VideoCandidate>, title: String, art
         .firstOrNull()
         ?.let { MusicVideo(it.id, it.title, it.artist, it.durationMs) }
 }
+
+/** Videos that are never the music video, whatever the song's own title says. */
+private val NOT_A_MUSIC_VIDEO = setOf(
+    "lyric", "lyrics", "audio", "visualizer", "visualiser", "karaoke", "instrumental",
+)
 
 private val OTHER_VERSIONS = setOf(
     "lyric", "lyrics", "audio", "visualizer", "visualiser", "live", "performance", "concert", "tour", "session", "sessions",

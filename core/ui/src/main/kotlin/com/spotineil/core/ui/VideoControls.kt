@@ -88,14 +88,26 @@ import com.spotineil.core.designsystem.component.formatDuration
 import com.spotineil.core.player.video.SongClock
 import kotlinx.coroutines.delay
 
-/** The picture of the music video (see [MusicVideoPlayer]), with [cutX] and [cutY] of its bars cut off. */
+/**
+ * The picture of the music video (see [MusicVideoPlayer]), with [cutX] and [cutY] of its bars cut off.
+ * With [mirror] the view is fed by the player's second, smallest-size background player, so the
+ * same video can play in two places at full frame rate (one decoder cannot feed two views: they
+ * would steal each other's frames). The Immersive landscape background uses it; the left square
+ * and every portrait video use the main player.
+ */
 @Composable
-internal fun MusicVideoPicture(player: MusicVideoPlayer, modifier: Modifier, cutX: () -> Float, cutY: () -> Float) {
+internal fun MusicVideoPicture(
+    player: MusicVideoPlayer,
+    modifier: Modifier,
+    cutX: () -> Float,
+    cutY: () -> Float,
+    mirror: Boolean = false,
+) {
     AndroidView(
-        factory = { TextureView(it).also(player::show) },
+        factory = { TextureView(it).also { view -> if (mirror) player.showMirror(view) else player.show(view) } },
         modifier = modifier.withoutBars(cutX, cutY),
         update = { it.keepScreenOn = player.watching },
-        onRelease = player::hide,
+        onRelease = { view -> if (mirror) player.hideMirror(view) else player.hide(view) },
     )
 }
 
@@ -357,7 +369,7 @@ private fun ControlButton(
 
 /** Uses the whole screen for this dialog, also under the camera hole, without the system's bars. */
 @Composable
-private fun WholeScreen() {
+internal fun WholeScreen() {
     val view = LocalView.current
     // Turning the phone later must not leave it at the old size until something is touched.
     val configuration = LocalConfiguration.current

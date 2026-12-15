@@ -131,6 +131,9 @@ class SettingsViewModel @Inject constructor(
     val cacheCleared: SharedFlow<Unit> = _cacheCleared.asSharedFlow()
 
     fun setTheme(mode: ThemeMode) = viewModelScope.launch { settings.setThemeMode(mode) }
+
+    /** Stores the picture or video chosen behind the app; null removes it. */
+    fun setBackground(uri: String?, isVideo: Boolean) = viewModelScope.launch { settings.setBackground(uri, isVideo) }
     fun setAccent(accent: AccentColor) = viewModelScope.launch { settings.setAccent(accent) }
     fun setTextSize(size: com.spotineil.core.model.TextSize) = viewModelScope.launch { settings.setTextSize(size) }
     fun setFont(font: com.spotineil.core.model.AppFont) = viewModelScope.launch { settings.setFont(font) }
@@ -222,6 +225,11 @@ class SettingsViewModel @Inject constructor(
     fun setVisualizerEnabled(enabled: Boolean) = viewModelScope.launch { settings.setVisualizerEnabled(enabled) }
 
     fun setLockScreenLyrics(enabled: Boolean) = viewModelScope.launch { settings.setLockScreenLyrics(enabled) }
+
+    /** The Immersive cover switch; off restores the style from before it (Still when there was none). */
+    fun setImmersiveCover(enabled: Boolean) = viewModelScope.launch { settings.setImmersiveCover(enabled) }
+
+    fun setShowCoverAtTopOnScroll(enabled: Boolean) = viewModelScope.launch { settings.setShowCoverAtTopOnScroll(enabled) }
 
     /** Keep a crash report on this phone so it can be read and shared (nothing is sent). */
     fun setCrashLogs(enabled: Boolean) = viewModelScope.launch { settings.setCrashLogsEnabled(enabled) }

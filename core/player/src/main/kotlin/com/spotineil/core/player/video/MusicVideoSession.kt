@@ -125,8 +125,16 @@ class MusicVideoSession @Inject constructor(
         val result = orFailed {
             val known = if (exact.isDone) exact.get() else videos.savedTimeline(media, video)
             if (known == null && !exact.isDone) {
-                val stream = videos.stream(video.id)
-                val quick = attempt { videos.quickTimeline(media, stream, position(media)) }.getOrNull()
+                var stream = videos.stream(video.id)
+                var quick = attempt { videos.quickTimeline(media, stream, position(media)) }.getOrNull()
+                if (quick == null) {
+                    // One fresh retry (new stream URLs for both soundtracks) before the heavy
+                    // full compare: a single expired URL or dropped piece must not fail the video.
+                    com.spotineil.core.player.youtube.YouTubeDownloader.videoId(media)?.let { videos.forgetStream(it) }
+                    videos.forgetStream(video.id)
+                    stream = videos.stream(video.id)
+                    quick = attempt { videos.quickTimeline(media, stream, position(media)) }.getOrNull()
+                }
                 if (quick != null) {
                     val ready = ReadyMusicVideo(video, stream, quick)
                     waitingForPicture.value = true
@@ -180,7 +188,9 @@ class MusicVideoSession @Inject constructor(
         private fun start(): Deferred<Result<VideoTimeline?>> {
             val old = job
             if (old != null && !(old.isCompleted && (old.isCancelled || old.getCompleted().isFailure))) return old
-            return scope.async { attempt { videos.timeline(media, videos.stream(video.id)) } }.also { job = it }
+            return scope.async {
+                attempt { kotlinx.coroutines.withTimeout(EXACT_TIMEOUT_MS) { videos.timeline(media, videos.stream(video.id)) } }
+            }.also { job = it }
         }
     }
 
@@ -196,8 +206,11 @@ class MusicVideoSession @Inject constructor(
         Result.failure(e)
     }
 
-    private suspend fun orFailed(block: suspend () -> MusicVideoState): MusicVideoState =
-        attempt(block).getOrDefault(MusicVideoState.Failed)
+    private suspend fun orFailed(block: suspend () -> MusicVideoState): MusicVideoState {
+        val result = attempt(block)
+        result.exceptionOrNull()?.let { android.util.Log.w("MWV", "music video preparation failed", it) }
+        return result.getOrDefault(MusicVideoState.Failed)
+    }
 
     /** Switches between the cover and the video. After a failure it tries again instead. */
     fun toggle() = show(if (state.value == MusicVideoState.Failed) true else !_wanted.value)
@@ -227,5 +240,8 @@ class MusicVideoSession @Inject constructor(
 
     private companion object {
         const val GET_READY_AFTER_MS = 4_000L
+
+        /** The whole-soundtrack compare downloads both songs; cap it so a stuck download fails fast instead of hanging. */
+        const val EXACT_TIMEOUT_MS = 90_000L
     }
 }

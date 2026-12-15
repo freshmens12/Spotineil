@@ -10,8 +10,12 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -27,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.geometry.Offset
@@ -42,6 +47,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.spotineil.core.player.video.Bars
+import com.spotineil.core.player.video.MusicVideoState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -119,6 +125,11 @@ fun NowPlayingCover(
     longPressOpensSheet: Boolean = true,
     /** Runs instead when the long-press is set to another action (Like, Next, Lyrics…). */
     onCoverLongPress: (() -> Unit)? = null,
+    /**
+     * Fill the whole box the caller gives (the Immersive style): the music video covers it edge
+     * to edge, centre-cropped, instead of fitting inside with its own size.
+     */
+    fill: Boolean = false,
 ) {
     val video = rememberNowPlayingVideo()
     val toggleVideo by rememberUpdatedState(video?.toggle)
@@ -310,13 +321,13 @@ fun NowPlayingCover(
             Box(
                 Modifier
                     .align(Alignment.Center)
-                    .videoSize(videoOverhang) { shown.player.ratio * (1f - 2 * cutX.value) / (1f - 2 * cutY.value) }
+                    .videoSize(if (fill) 0.dp else videoOverhang, fill) { shown.player.ratio * (1f - 2 * cutX.value) / (1f - 2 * cutY.value) }
                     .graphicsLayer {
                         alpha = videoAlpha
                         translationX = drag.value
                     }
                     // Up to the edges of the screen, rounded corners would look cut off.
-                    .clip(if (videoOverhang > 0.dp) RectangleShape else shape)
+                    .clip(if (fill || videoOverhang > 0.dp) RectangleShape else shape)
                     .then(if (videoShowing) taps else Modifier)
                     .testTag("music_video"),
             ) {
@@ -327,6 +338,27 @@ fun NowPlayingCover(
                     onPlayPause = { shown.playPause(); controls.show() },
                     onFullScreen = { controls.hide(); fullScreen = true },
                 )
+            }
+        }
+        // Fill (Immersive) with "Video" chosen but no usable music video: say so over the
+        // artwork instead of showing some other video (a lyric or audio video) or nothing at all.
+        if (fill && video != null && video.wanted && video.ready == null) {
+            val message = when (video.state) {
+                MusicVideoState.NotFound -> stringResource(R.string.ui_video_none)
+                MusicVideoState.OutOfStep -> stringResource(R.string.ui_video_out_of_step)
+                else -> null
+            }
+            if (message != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.Center)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .testTag("no_music_video"),
+                ) {
+                    Text(message, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
     }

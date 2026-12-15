@@ -86,6 +86,10 @@
     <string name="free_more">Magpakita pa</string>
     <string name="free_no_tracks">Walang mapapatugtog na kanta rito.</string>
     <string name="yt_now_playing">Kasalukuyang tumutugtog</string>
+    <string name="yt_top_expand">Ipakita ang mga kontrol ng player</string>
+    <string name="yt_top_soft">Bumalik sa cover</string>
+    <string name="yt_shuffle">Shuffle</string>
+    <string name="yt_repeat">Ulitin</string>
     <string name="yt_like">Idagdag sa Mga Paboritong Kanta</string>
     <string name="yt_unlike">Alisin sa Mga Paboritong Kanta</string>
     <string name="yt_previous">Nakaraan</string>

@@ -22,7 +22,7 @@ heartbeat's track fields are sent empty on purpose (`PanelSync.sendHeartbeat`); 
 | GitHub | [`freshmens12/Spotineil`](https://github.com/freshmens12/Spotineil) — public, GPL-3.0 |
 | Default branch | `main` |
 | Owner / sole contributor | `freshmens12 <204819485+freshmens12@users.noreply.github.com>` |
-| Current version | **1.26.0** (versionCode 32) |
+| Current version | **1.26.1** (versionCode 33) |
 | Package | `com.spotineil.app` (debug: `com.spotineil.app.debug`) |
 | Languages | English, Spanish (`es`), Filipino/Tagalog (`fil`) |
 
@@ -83,6 +83,9 @@ cannot use it, not just the call site.
 ./gradlew :feature:discover:compileDebugKotlin   # fastest check of one module
 ```
 
+After every debug build, copy the APK to **`C:\Users\Admin1\Desktop\Spotineil-debug.apk`**. The
+owner installs from the Desktop and expects the current debug build there every time.
+
 ### Known pre-existing breakage in `./gradlew build` — read this before you panic
 
 `./gradlew build` runs **lint** for every module, and **`:core:player:lintDebug` currently fails
@@ -129,14 +132,14 @@ named arguments.
 ### Release build (~13 min)
 
 ```bash
-./gradlew :app:assembleRelease -PappVersionName=1.26.0 -PappVersionCode=32
+./gradlew :app:assembleRelease -PappVersionName=1.26.1 -PappVersionCode=33
 ./gradlew --stop
 ```
 
 `-PappVersionName` / `-PappVersionCode` override the defaults in `app/build.gradle.kts`; they are
 also how you build a deliberately *older* debug APK to make the in-app Update dialog appear.
 
-**Under PowerShell, quote each one** — `"-PappVersionName=1.26.0"` — or PowerShell splits the
+**Under PowerShell, quote each one** — `"-PappVersionName=1.26.1"` — or PowerShell splits the
 argument at the `=` and Gradle fails with `Task '.21.3' not found`.
 
 ### Verify the signature before publishing
@@ -214,6 +217,17 @@ callbacks: `FreeNavigation` (in `feature/discover/.../FreeHome.kt`) is a data cl
 - **innertubex** (`com.github.MetrolistGroup.innertubex`) provides YouTube Music search, charts,
   radio, artist pages and autoplay. Songs play **audio-only through Media3**, not in a YouTube
   web player — the old `android-youtube-player` IFrame dependency has been removed entirely.
+- **The locale must be one YouTube Music accepts.** Android reports tags like `en-PH`, `en-CA`,
+  `ar-SA` or a country it does not serve (`CN`, `MO`, `IR`), and YouTube Music answers those with
+  HTTP 400 for every request — search, Home, charts and artist pages all fail. `youtubeLocale()`
+  in `YouTubeLocaleSupport.kt` reduces the phone's language to a base tag YouTube has an interface
+  for and its country to one of the regions YouTube Music serves (otherwise English (US)), and
+  `DefaultInnerTubeCatalogRepository.retry()` switches the client to English (US) once and retries
+  if a request is still refused. Do not pass `Locale.getDefault().toLanguageTag()` straight into
+  `YouTubeLocale` again.
+- `InnerTubeErrors.kt` maps the raw client failures (HTTP status, timeout, IO) to
+  `SpotineilException`, so a refused request says the music service is having trouble instead of
+  the catch-all "Something went wrong.".
 - Music videos stream from YouTube into Spotineil's own `MusicVideoPlayer`, so YouTube's ads and
   controls never appear.
 - **Legal position:** this is documented publicly in README's "What Spotineil does *not* do". The
@@ -279,12 +293,67 @@ the limit changes). **Automatic podcast downloads** (same screen, off by default
 of followed shows from the last week save by themselves, fetched straight from the feed address
 into the show's downloads folder (`DownloadTask.url`), following the Wi-Fi-only setting.
 
-**Player** — **9 cover styles** (`CoverStyle` in `core/model/.../Settings.kt`): Still, Living,
-Vinyl, Disc, Beat, Tilt, Ripples, Cassette, Neon — long-press the cover to change; Apple Music
+**Player** — **10 cover styles** (`CoverStyle` in `core/model/.../Settings.kt`): Still, Living,
+Vinyl, Disc, Beat, Tilt, Ripples, Cassette, Neon, Immersive — long-press the cover to change; Apple Music
 animated artwork; an audio-reactive cover visualizer (**Off, Bars, Waves, Lights, Dots, All**), picked
 from the same long-press sheet, which has a **Cover style | Cover visualizer | All** switcher and a
 live preview on every choice, or from Settings (one "Cover visualizer" row, no switch); swipe to
-skip; mini player — docked at the bottom by default, or (Settings → Playback → **Music Player
+skip; **Immersive** (the 10th style, also Settings → Appearance → **Immersive cover**, off by default;
+both read and write the same stored style, and turning it off restores the style from before it, or
+Still when there was none — `applyImmersiveCover`/`applyCoverStyleChoice` in `SettingsRepository.kt`,
+unit-tested) is a **fixed full-screen layout on both Now playing screens**: the artwork (probed at
+full size, `rememberHiResArtwork` in `core/ui/.../HiResArtwork.kt`: maxres → sd → original
+thumbnail, Data saver caps at sd, because the small song thumbnail looks soft stretched wide) or
+the tapped music video fills the whole screen behind everything, and the header, title/artist,
+lyric line, action buttons, seek bar and transport sit *inside* it over a dark foot scrim — never
+scrollable, sized by the screen itself (on the YouTube screen a separate `ImmersiveFixedLayout`
+branch replaces the scroll there, so Start radio / Play similar / Up next do not show in Immersive
+on that screen; on the regular full player the cover is a root-level full-size layer behind the
+existing column, whose empty cover area is then just transparent space). The cover's tap (toggle
+video), swipe-to-skip, long-press-for-the-cover-sheet and, on the full player, the customizable
+gestures work on the empty artwork because the foreground column has no handlers of its own except
+on its buttons (an earlier pinned design behind a *scrolling* column broke them; a second version
+with the cover merely tall in the scroll was not full-screen enough for the owner, 2026-12-15).
+Returning to the full player from the mini player in Immersive crashed the app (the cover used
+negative padding after the shared-element modifier); the cover is now a plain root-level layer with
+no shared element and no negative padding in Immersive. The visualizer is hidden in Immersive while
+the stored choice is kept for the other styles. A Full screen button opens the landscape view (in
+the YouTube screen's action row, on the full player beside the Song/Video switch). Switching to
+Video shows only a real music video: lyric, audio, visualizer, karaoke and instrumental videos
+never count (`NOT_A_MUSIC_VIDEO` in `MusicVideoMatch.kt`, even when the song itself is that
+version), and when there is none the artwork says "No music video found for this song" instead of
+showing some other video. Loading it is retry-hardened (`MWV` log tags): stream resolving retries
+once on a completely fresh resolve, the quick timeline retries once on fresh streams before the
+full compare (which has a 90 s timeout in `MusicVideoSession`), and a mid-playback player error
+reopens once on fresh stream URLs at the current position instead of toasting at once — the
+"Couldn't play the music video" toast and the switch back to the cover now come only after those
+retries fail. Its **Full screen** button (and the lyric line) open `ImmersiveFullScreenLyrics`
+(`core/ui/.../ImmersiveLyrics.kt`, opened from both players): forced landscape, the music video
+itself playing as the heavily darkened background when "Video" is chosen and one is ready — on a
+second, smallest-size **mirror player** opened lazily only while the landscape view is up and
+synced from the same song clock in `MusicVideoPlayer.follow` (one decoder cannot feed two views:
+they steal each other's frames and one turns into a slideshow; the dimmed artwork is the
+background otherwise), and on the left ~40% the music video itself on the main player, fitted whole into a
+smaller square (at most 30% of width / 52% of height — there is no cover image in full screen),
+with the title/artist centred underneath, or the "No music video found" message in its place when
+"Video" is chosen and there is none, or just the title/artist when "Song" is chosen; the synced
+lyrics on the right ~60% (extra top/bottom list padding so lines clear the status area and the
+transport pill, which sits on its own dark pill backing) — current line large and bright,
+auto-scrolling, tap to
+seek — reusing the lyrics
+appearance settings and the song's own sync offset (`LyricsSyncRepository.offsetFor`); unsynced
+lyrics are plain scrollable text, no lyrics say "Lyrics not available", tapping an empty area toggles
+the controls (close + transport), the screen stays on, and Back or close returns to portrait;
+**top player on scroll** (Settings → Playback → **Show cover at top when scrolling**, on by
+default): once the square cover has scrolled fully off screen (measured with `boundsInRoot` and a
+32 dp hysteresis, so it never flickers at the threshold) the same mini-player bar as at the bottom
+slides in under the header (`TopPlayerElement` in `feature/discover/.../free/TopPlayer.kt`: cover,
+title, artist, Play/Pause, Next, thin progress line; tap scrolls back to the top) and hides again
+when the cover returns. There is no island/pill variant. It never covers the back button or the
+Song/Video switch, and never shows with the
+bottom/floating mini player (hidden while the Immersive full-screen lyrics are open, and on this
+screen the mini player is not composed at all). While party mode is locked, the Immersive and
+top-player transport and seek follow `PartyGate.locked` like the rest of the player; mini player — docked at the bottom by default, or (Settings → Playback → **Music Player
 Display**, `MiniPlayerDisplay` in `core/model/.../Settings.kt`) a **floating icon** (animated
 equalizer bars; tap to expand) or a **floating mini-player** bar (`FloatingMiniPlayer` in
 `feature/player/.../FloatingMiniPlayer.kt`, hosted by `PlayerHost`): both draggable anywhere,
@@ -309,7 +378,11 @@ of the sleep timer's way and of Crossfade/AutoMix auto-advances, and a locked pa
 pauses instantly instead of fading first; **intro/outro skipping** (per-song sliders in the
 player's ⋮ menu, global on/off + defaults in Settings → Playback, stored by stable uri in
 `SkipSegmentsRepository`; the controller watcher seeks past the intro once and moves on at the
-outro only when approached from below, so manual seeks into the outro are respected);
+outro only when approached from below by continuous playing, so manual seeks into the outro are
+respected — a hand seek disarms the outro skip for that pass (`lastSeekAtEpochMs`/`SEEK_GRACE_MS`),
+every seek is clamped 1.2 s short of the end so it can never end the song by itself
+(`SEEK_FOOT_MS` in `DefaultPlaybackController.seekTo`), and both seek bars key their drag state by
+song so a drag cannot carry into the next track);
 **customizable player buttons** (Settings → Playback → Player Buttons: Minimal/Standard/
 Advanced/Custom presets, visibility switches, drag-reordered bottom row with preview —
 Previous/Play/Next always stay); queue
@@ -426,8 +499,35 @@ Player layout and the Lyrics widget carry −10s/+10s buttons (`SeekByAction`); 
 is impossible in home widgets (Glance 1.1.1 has no slider, and the launcher never reports
 SeekBar drags to the app), so tap zones plus fixed steps are the widget gesture.
 
-**Look** — themes System/Light/Dark/AMOLED black/Soft glass/Midnight blue/Sepia paper, 8 accent
-colours, optional wallpaper colours (Android 12+), three languages or Automatic. Settings →
+**Look** — themes System/Light/Dark/AMOLED black/Frosted glass/Soft glass/Midnight blue/Sepia
+paper, 8 accent colours, optional wallpaper colours (Android 12+), three languages or Automatic.
+**Frosted glass** (the theme called Soft glass before 1.26.1) keeps the old look: a deep navy
+gradient with soft blobs of the accent, violet and cyan (`glassBackdrop`), with translucent, lightly
+outlined panels (`LocalGlass`, `glassScheme`, `glassPanel`). **Soft glass** is new (`LocalSoftGlass`,
+`softGlassScheme`): its own neutral charcoal backdrop (`softGlassBackdrop`) with panels at only a
+few percent of white (1.5–7%), and the bottom bar, mini player and player console drop their dark
+scrim too, so the person's own picture or video — or the charcoal when there is none — is what the
+app is drawn on. The two are meant to look clearly different: Frosted glass keeps the navy gradient
+and 6–16% white panels, Soft glass keeps the faintest edge of one. Both put a
+transparent `background`/`surface` into the scheme; `opaqueBackground()` returns their solid base
+(`GlassBase` / `SoftGlassBase`) for the full player, and dialogs, sheets and menus use their own
+mostly opaque overlays (`dialogContainer`, `sheetContainer`, `menuContainer`). **The person's own
+background** (Settings → Appearance → Background) is picked with Android's document picker for a
+picture or a video, the read permission is persisted, and the choice is stored phone-only in the
+settings DataStore (`background_uri`, `background_is_video`; it is not in the account backup).
+`AppBackground` (`app/.../ui/AppBackground.kt`, wrapping the root `Surface` in `MainActivity`) draws
+it behind everything: a picture through Coil, a video through a muted, looping ExoPlayer on a
+`TextureView` cropped to fill, paused when the app leaves the foreground. A scrim over it (black
+45% in a dark theme, white 55% in a light one) keeps the text readable;
+`SpotineilTheme(customBackground = true)` makes a non-glass theme's background and surface
+transparent and skips the glass gradient, while immersive screens still paint their own art.
+**A new install starts in English**, whatever the phone's language: `seedNewInstallDefaults()` in
+`SpotineilApplication` runs once on the first launch after installing (a `language_seeded` marker in
+the `app_defaults` prefs, plus `firstInstallTime`/`lastUpdateTime` so an updated phone is never
+touched), gives AppCompat the locale before any screen exists so the first frame is already English,
+and stores the choice through `SettingsRepository.setLanguageIfUnset`, which never overwrites a
+picked value or one restored from the account backup. A phone that updates keeps the language it
+had; Automatic is still in Settings → General → Language. Settings →
 Appearance also sets **Text size** (Small / Normal / Large / Larger — `TextSize.scale` in
 `core/model/.../Settings.kt`), **Font** (Manrope, Sans serif, Serif, Monospace, Cursive) and **Text
 color** (Default, White, Cream, Grey, Black, Mint, Sky, Lavender, Gold, Rose).
@@ -451,7 +551,8 @@ reorder list keeps a local copy while dragging and saves the whole order
 `SettingsScreen.kt` (`SettingsPage` enum); About and Downloads storage remain their own routes. The Google account row shows the **Google profile picture**
 when there is one (the in-app picker supplies it at once; after a browser sign-in it comes from the
 panel's `picture` field once deployed), with the account-circle icon as fallback. An outlined
-**Visit the Spotineil site** button above Support the developer opens `https://spotineil.vercel.app/`.
+**Visit the Spotineil site** button above Support the developer opens `https://spotineil.vercel.app/`;
+**Share Spotineil** sits below the Support the developer button in the same footer.
 
 The **Home top row is fixed**: the profile (Settings) button on the left — it shows the Google
 profile picture when there is one (`ProfileButton` in `FreeUi.kt`, fed by `panel.account` in
@@ -597,6 +698,10 @@ no-ops) removes it. Unsend before collection needs no app code: the panel simply
 | Downloads, conversion, Wi-Fi gate, storage summary | `core/player/.../youtube/YouTubeDownloader.kt` |
 | Music-video matching | `core/player/.../video/` (`MusicVideos`, `SongFollower`, `MusicFirst`) |
 | Cover styles + visualizer | `core/ui/.../LivingCover.kt`, `core/ui/.../CoverStyleSheet.kt` |
+| Immersive (fixed full-screen layout) + landscape lyrics/video | `ImmersiveFixedLayout` in `feature/discover/.../free/YouTubePlayer.kt`; root-level full-screen cover layer in `feature/player/.../PlayerComponents.kt` (`FullPlayer`, button wired in `PlayerHost.kt`); `core/ui/.../ImmersiveLyrics.kt` (`ImmersiveFullScreenLyrics`); fill mode + no-music-video message in `core/ui/.../NowPlayingCover.kt` (`fill`); sharp artwork in `core/ui/.../HiResArtwork.kt` (`rememberHiResArtwork`) |
+| Top player on scroll (mini bar under the header) | `feature/discover/.../free/TopPlayer.kt` (`TopPlayerElement`) |
+| Music-video matching (official only; lyric/audio/etc. excluded) | `core/data/.../innertube/MusicVideoMatch.kt` (`pickMusicVideo`, `NOT_A_MUSIC_VIDEO`) |
+| Seek clamp + outro watcher disarm on manual seek | `core/player/.../DefaultPlaybackController.kt` (`seekTo`, `SEEK_FOOT_MS`/`SEEK_GRACE_MS`), seek-bar drag keyed by song in `YouTubePlayer.kt` and `feature/player/.../PlayerComponents.kt` |
 | Now playing, mini player, seek bar | `feature/player/.../PlayerComponents.kt` |
 | Karaoke + car mode | `feature/player/.../LyricsExtras.kt` |
 | Wrapped story and recap | `feature/discover/.../free/wrapped/WrappedComponents.kt` |
@@ -607,6 +712,7 @@ no-ops) removes it. Unsend before collection needs no app code: the panel simply
 | Party mode + passcode | `feature/player/.../PartyMode.kt`, `LyricsExtras.kt` (`CarModeScreen`) |
 | Party lock outside the app (session gate) | `core/player/.../local/PartyGate.kt`, `LockScreenLyrics.kt` (`LyricsSessionPlayer` transport overrides), widget actions in `app/.../widget/WidgetCommon.kt` |
 | Opened/shared YouTube links | `app/.../YouTubeLink.kt` (parser), `MainActivity.handleSharedIntent`, `MainViewModel.openYouTubeLink`, catalog `videoById` in `core/data/.../innertube/InnerTubeCatalogRepository.kt` |
+| YouTube Music locale/region + error text | `core/data/.../innertube/YouTubeLocaleSupport.kt` (what YouTube accepts, fallback en/US), `InnerTubeErrors.kt` (HTTP/timeout → `SpotineilException`); used by `InnerTubeModule.owner()` and `DefaultInnerTubeCatalogRepository.retry()` |
 | App-icon shortcuts (dynamic, per build package) | `SpotineilApplication.registerShortcuts`, `WidgetLink` destinations in `app/.../widget/WidgetCommon.kt` |
 | Automatic podcast downloads + download cap | `core/player/.../download/PodcastAutoDownloader.kt`, cap enforcement in `core/player/.../youtube/YouTubeDownloader.kt` (`enforceStorageCap`) |
 | Voice search (Auto/Assistant + car mic) | `LocalPlaybackService` LibraryCallback `onSearch` (browse search) and `withUris` ("play X" arrives as one item carrying only `requestMetadata.searchQuery`), `CarModeScreen` mic in `feature/player/.../LyricsExtras.kt` |
@@ -614,6 +720,9 @@ no-ops) removes it. Unsend before collection needs no app code: the panel simply
 | Lyrics widget | `app/.../widget/LyricsWidget.kt`, refresh loop in `WidgetUpdater.kt` |
 | Widgets (Glance) | `app/src/main/kotlin/com/spotineil/app/widget/` |
 | Settings UI / VM | `feature/settings/.../SettingsScreen.kt`, `SettingsViewModel.kt` |
+| New-install default language (English) | `SpotineilApplication.seedNewInstallDefaults` (`language_seeded` marker in the `app_defaults` prefs + `isFreshInstall`), `SettingsRepository.setLanguageIfUnset` in `core/data/.../repository/SettingsRepository.kt`; pinned in `SettingsSeedDefaultsTest` |
+| Themes (frosted and soft glass, midnight, sepia, accent palettes) | `core/designsystem/.../theme/Theme.kt` (`glassScheme`, `softGlassScheme`, `LocalGlass`, `LocalSoftGlass`, `glassBackdrop`, `opaqueBackground`), `ThemeMode` in `core/model/.../Settings.kt`, labels/previews in `feature/settings/.../SettingsScreen.kt` |
+| Chosen background picture/video | `app/.../ui/AppBackground.kt` (Coil picture / looping muted ExoPlayer `TextureView`), `MainActivity` root, Settings → Appearance row and dialog in `feature/settings/.../SettingsScreen.kt`, `SettingsRepository.setBackground` (`background_uri`, `background_is_video`) |
 | Google account row (sign in, switch account, sign out) | `feature/settings/.../PanelAccountRow.kt` |
 | Panel client, account sync, sign in | `core/data/.../panel/{PanelClient,PanelRepository,PanelSignIn}.kt` |
 | Shared playlists (code, sync, join) | `core/data/.../repository/SharedPlaylistRepository.kt`, `feature/discover/.../UserPlaylists.kt`, `FreeLibrary.kt`, panel `src/lib/collab.ts` + `src/app/api/v1/collab/` |
@@ -650,6 +759,7 @@ no-ops) removes it. Unsend before collection needs no app code: the panel simply
 
 | Version | Date | Highlights |
 |---|---|---|
+| **1.26.1** | 2026-12-15 | Themes back to the familiar set: the old see-through theme is now **Frosted glass** (same look) and a clearer **Soft glass** joins it; **your own picture or video behind every screen** (Settings → Appearance → Background, video loops muted and pauses with the app); new installs start in English; Search and Home fixed on phones whose language or country YouTube Music refuses (locale normalizer + one-time English (US) fallback), failed requests now say what happened instead of "Something went wrong.", first search waits longer on a slow connection; Share Spotineil moved under Support the developer; **Immersive cover** (fixed full-screen artwork, sharp hi-res art, landscape full-screen lyrics/video with a synced mirror player); **cover at the top when scrolling**; music videos retry stream resolve, quick compare and mid-play errors once on fresh URLs (and the retry now keeps the fresh stream); only real music videos count ("No music video found" otherwise); seeks clamp 1.2 s short of the end and a manual seek into the outro is respected; seek-bar drags are keyed by song |
 | **1.26.0** | 2026-12-13 | Settings by category with search, intro/outro skip, daily timeline and listening goals, lyrics appearance, lyrics sync and saved lines, player buttons, gestures and fades, floating mini player, playlist cleanup, Google picture, Google-only parties with names, six more party looks, theme requests, guest control; fixed: Song/Video switch wrapping, cleanup removing the wrong song, floating player jumping on a second drag, empty search headers, button reorder, long-press gestures, lyrics buttons off small screens |
 | 1.25.0 | 2026-12-12 | Listen Party, shared playlists, voice control (pause/next/seek/speed), floating Home mic, DLNA casting of local files, text size/font/colour, Midnight blue and Sepia themes, caption lyrics fallback, widget lyric line and seek; fixed: titles with control words ("play Stop This Train") paused instead of playing, "normal speed" forced episodes to 1×, volume stuck low after leaving a party mid-fade, unreadable text colours |
 | 1.24.0 | 2026-12-11 | YouTube links open in the app, headphone-unplug fade, tap-to-seek lyrics, app-icon shortcuts, automatic podcast downloads, download storage limit, lyrics widget, car-mode and Assistant voice, queue in the account backup, party lock outside the app, Access Suspended screen; fixed: Google sign-in not showing until leaving the page (`singleTask`), account switch wiping the library on a failed read, restore clearing before reading, empty paged Local files on Android 11+; heartbeat no longer sends the song |
@@ -722,7 +832,7 @@ adb shell run-as com.spotineil.app.debug cp /data/local/tmp/whats_new.xml \
 ### After any code change
 
 1. Compile the affected modules; run their tests.
-2. `./gradlew app:assembleDebug` — confirm the APK is newer than every source file you touched.
+2. `./gradlew app:assembleDebug` — confirm the APK is newer than every source file you touched, then copy it to `C:\Users\Admin1\Desktop\Spotineil-debug.apk`.
 3. If you added strings: check `values-es/` and `values-fil/` of the same module.
 4. `./gradlew lintDebug --continue` if you touched manifests, permissions or resources.
 5. **Stop and report** what you built and what you verified. **Wait for go.**
@@ -833,6 +943,48 @@ the browser path needs the panel to return `picture`). The same goes for the **f
 player modes** (Settings → Music Player Display): the overlap math is unit-tested
 (`FloatingLayoutTest`), but dragging feel, tap-vs-drag behaviour, the mic step-aside on a real
 phone, and the remembered spot across rotation/restarts have not been tried on a device yet.
+- **Immersive cover, the top bar, the seek fix and first-search reliability** — the owner tried
+  the first Immersive build on their phone (2026-12-15) and asked for: no island pill (bar only),
+  Up next hidden in Immersive, the music video in landscape, no lyric/audio videos shown as
+  "Video", forward seeks that sometimes skipped the song, and new-user search failures. A second
+  round, also from the phone, replaced the separate pinned-background Immersive design (its
+  gestures never fired behind the scrolling column, and it did not exist on the regular full
+  player reached via the mini player) with the same layout as the other styles on both players,
+  probed hi-res artwork, and the landscape video as background and in the left square (no cover
+  image there). Built:
+  the top element is only the mini-player bar (the cutout decision was removed), Immersive is the
+  fixed full-screen layouts on both players (cover/video behind everything, all controls inside
+  it, nothing scrollable; the full player's negative-padding/shared-element cover crashed the app
+  on return via the mini player and is gone), landscape shows the ready music video surface as its
+  dimmed background with
+  the fitted video square on the left (or the "No music video found" message in its place),
+  lyric/audio/visualizer/karaoke/instrumental videos never match as a music video
+  (`NOT_A_MUSIC_VIDEO`, unit-tested in `MusicVideoMatchTest` together with the on/off restore in
+  `ImmersiveCoverSettingsTest` and the hi-res candidates in `HiResArtworkTest`), seeks are clamped
+  short of the end and disarm the outro skip, and the Innertube locale fallback now also fires on
+  403. Still **not re-tried on a phone** after these fixes. What to check: the app no longer closes
+  on back-then-return via the mini player in Immersive (repeatedly, and after switching style while
+  open); Immersive truly full-screen on both players with the header over the artwork and the
+  transport clear of the app's bottom bar (Home/Search/Your Library are drawn over screens, so the
+  fixed layout pads by `LocalBottomContentPadding`), controls
+  readable over bright/dark covers and video in every theme (white foreground over the scrim),
+  fitting small screens and large text without scrolling or clipping, with long-press, swipes,
+  tap-for-video and the customizable gestures landing on the empty artwork; and sharpness of the
+  probed artwork (including
+  a video with no maxres image, and over a custom background) on small screens, large text and
+  two-pane; the landscape video surface handing over between portrait and landscape (and back)
+  without a frozen or doubled picture — the landscape background now plays on a second,
+  smallest-size mirror player synced in `MusicVideoPlayer.follow` (a shared surface texture made
+  the left copy a slideshow: the two views steal each other's frames), which must be verified on a
+  phone for smoothness, sync and cost (the mirror opens lazily only in landscape and releases on
+  close; if it stutters there, drop its resolution further or fall back to background-only); the
+  "No music video found" message for songs with only a
+  lyric/audio version; seeking
+  forward (drag, ±10 s buttons, lyric-line taps, with outro skipping on and off, playing and
+  paused) never advancing the song by itself; and a truly fresh install searching successfully on
+  phones set to English (Philippines), Filipino (PH), Spanish, Arabic (Saudi), Chinese (mainland)
+  and English (US) — the accepted language/region lists were last checked 2026-12-14 and may go
+  stale, which is what the one-time English (US) fallback in `retry()` covers.
 The same goes for **manual lyrics sync offsets, saved lyric lines, customizable player
 gestures and custom playback fades**: compiled, linted and unit-tested where pure (serde +
 controller compile; the fake in `PlayerViewModelTest` covers the new settings calls), but
@@ -846,6 +998,29 @@ the reminder alarm is compiled only), **lyrics appearance**, **player button lay
 video, so a false positive is possible — which is why nothing is ever removed unapproved).
 - A plain M3U written by another app only plays here when its lines are YouTube links or direct
   audio URLs; Spotineil's own M3U keeps every song exactly.
+- **The YouTube Music locale fix (1.26.1)** — the language/country mapping and the error text are
+  unit-tested (`YouTubeLocaleSupportTest`, `InnerTubeErrorsTest`) and the app compiles, but search
+  has not been tried on a phone set to English (Philippines) or to a country YouTube Music does
+  not serve (Macau, mainland China). The safety-net retry after a 400 is unverified on a device;
+  the accepted language and country lists were checked against WEB_REMIX on 2026-12-14 and may
+  change. The **Share Spotineil** move (footer below Support the developer, not in General —
+  the row was still in General in the first Immersive builds) is compiled only, not seen on a phone.
+- **The English default for new installs (1.26.1)** — the seed, the `language_seeded` marker and
+  the fresh-install check (`firstInstallTime` vs `lastUpdateTime`) are compiled, and the seed helper
+  is unit-tested (`SettingsSeedDefaultsTest`, 6 tests), but nobody has uninstalled and installed on a
+  phone yet. What to check there: a fresh install on a Spanish/Filipino phone opens in English,
+  Settings → General → Language shows English, picking Automatic, Español or Tagalog and reopening
+  keeps it (no English flash), and installing over an existing app leaves its language alone. The
+  DataStore is written with `runBlocking` on the first launch only, so that first cold start may be
+  a few milliseconds longer (the language does not flash: AppCompat has it up front).
+- **The 1.26.1 themes and background** — **Frosted glass** and **Soft glass** (`Theme.kt`) and the
+  Settings → Appearance → Background picker with `AppBackground` are compiled and linted, and the
+  settings are unit-tested where pure, but none of it has been seen on a phone. What to check:
+  Frosted glass looks exactly like the old Soft glass; Soft glass shows the backdrop through its
+  panels; a picked picture and a picked video both appear behind every screen; the video fills the
+  screen without bars, loops and pauses when the app is left; text stays readable over a bright
+  picture; the full player still covers the background; and the choice survives a restart (the
+  persisted permission) and does not ride into the account backup.
 - Full 4K video download — never confirmed end to end.
 - Animated cover fallback behaviour — unverified.
 - **Google account sign in** — the browser round trip, the automatic return to the app and the

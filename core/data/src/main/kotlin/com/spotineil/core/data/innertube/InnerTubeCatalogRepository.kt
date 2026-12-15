@@ -1,6 +1,7 @@
 package com.spotineil.core.data.innertube
 
 import com.metrolist.innertubex.InnerTube
+import com.metrolist.innertubex.InnerTubeHttpException
 import com.metrolist.innertubex.extraction.AudioQuality
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.innertubex.extraction.InnerTubeExtractor
@@ -116,7 +117,7 @@ class DefaultInnerTubeCatalogRepository @Inject constructor(
         cache.get(key, SearchResults.serializer(), 24 * 60 * 60 * 1000L)?.let { return Result.success(it) }
         val result = runCatching {
             val results = retry(times = 2) {
-                withTimeout(15_000) {
+                withTimeout(20_000) {
                     val response = innerTube.search(YouTubeClient.WEB_REMIX, query = query)
                     mapSearch(parseJson(response.bodyAsText()))
                 }
@@ -132,9 +133,13 @@ class DefaultInnerTubeCatalogRepository @Inject constructor(
     override suspend fun searchSuggestions(query: String): Result<List<String>> = runCatching {
         val q = query.trim()
         if (q.isEmpty()) return@runCatching emptyList()
-        withTimeout(6_000) {
-            val response = innerTube.getSearchSuggestions(YouTubeClient.WEB_REMIX, q)
-            suggestionTexts(parseJson(response.bodyAsText()))
+        // No retry: suggestions ride along with typing. Going through [retry] once still lets a
+        // refused locale switch the client to English (US) for the next keystroke.
+        retry(times = 0) {
+            withTimeout(6_000) {
+                val response = innerTube.getSearchSuggestions(YouTubeClient.WEB_REMIX, q)
+                suggestionTexts(parseJson(response.bodyAsText()))
+            }
         }
     }
 
@@ -145,7 +150,7 @@ class DefaultInnerTubeCatalogRepository @Inject constructor(
         cache.get(key, VIDEO_LIST, 24 * 60 * 60 * 1000L)?.let { return@runCatching it }
         try {
             val songs = retry(times = 2) {
-                withTimeout(15_000) {
+                withTimeout(20_000) {
                     val response = innerTube.search(YouTubeClient.WEB_REMIX, query = q, params = SONGS_FILTER)
                     mapSearch(parseJson(response.bodyAsText())).tracks.map { it.toVideo() }
                 }
@@ -418,12 +423,21 @@ class DefaultInnerTubeCatalogRepository @Inject constructor(
             } catch (t: Throwable) {
                 // Retry timeouts and other transient IO errors; only genuine cancellation stops us.
                 if (t is CancellationException && t !is TimeoutCancellationException) throw t
+                // YouTube Music answers a locale it does not know with 400 (sometimes 403) for
+                // every request and nothing plays. [youtubeLocale] keeps that from happening, but
+                // a country added to YouTube's refused list later would still break search for a
+                // new user on their very first try: fall back to English (US) once and let the
+                // remaining attempts run with it. One switch is enough for the whole session,
+                // since [innerTube] is a singleton.
+                if (t is InnerTubeHttpException && (t.status.value == 400 || t.status.value == 403) && innerTube.locale != YOUTUBE_FALLBACK_LOCALE) {
+                    innerTube.locale = YOUTUBE_FALLBACK_LOCALE
+                }
                 last = t
                 android.util.Log.w("SpotineilYT", "request failed (attempt ${attempt + 1})", t)
                 if (attempt < times) delay(250L * (attempt + 1))
             }
         }
-        throw last ?: IllegalStateException("Retry failed")
+        throw (last ?: IllegalStateException("Retry failed")).asSpotineilFailure()
     }
 
     private fun mapSearch(root: JsonObject): SearchResults {

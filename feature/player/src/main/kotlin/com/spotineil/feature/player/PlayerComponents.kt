@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
@@ -234,6 +235,8 @@ fun FullPlayer(
     onSaveSkipSegment: (com.spotineil.core.model.SkipSegment?) -> Unit = {},
     /** Which optional buttons show, and the bottom row's order (Settings → Player Buttons). */
     buttonLayout: com.spotineil.core.model.PlayerButtonLayout = com.spotineil.core.model.PlayerButtonLayout(),
+    /** Opens the Immersive landscape full-screen lyrics; null hides its button. */
+    onImmersiveFullScreen: (() -> Unit)? = null,
 ) {
     val track = state.track
     val background = opaqueBackground()
@@ -247,6 +250,10 @@ fun FullPlayer(
         )
     }
     val restrictions = state.playback.restrictions
+    // Immersive is this same layout with the cover filling the space edge to edge (sharper art);
+    // every button and gesture below stays shared with the other styles.
+    val immersive = com.spotineil.core.ui.LocalCoverStyle.current == com.spotineil.core.model.CoverStyle.Immersive
+    val hiResUrl = com.spotineil.core.ui.rememberHiResArtwork(track?.imageUrl)
 
     var menuOpen by remember { mutableStateOf(false) }
     var skipDialogOpen by remember { mutableStateOf(false) }
@@ -292,18 +299,82 @@ fun FullPlayer(
             }
             .testTag("full_player"),
     ) {
-        // Blurred artwork backdrop (blur is applied on Android 12+; older versions show the gradient only).
-        CoverImage(
-            track?.imageUrl, null,
-            Modifier.fillMaxSize().blur(80.dp).alpha(0.35f),
-            shape = androidx.compose.ui.graphics.RectangleShape,
-        )
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(dominant.copy(alpha = 0.85f), background.copy(alpha = 0.9f), background)),
-            ),
-        )
+        if (immersive) {
+            // The artwork/video fills the whole screen behind the transparent player column.
+            // The column's empty areas (the cover box below is just space then) have no pointer
+            // handlers of their own, so taps, swipes, double-taps and long-presses land here.
+            com.spotineil.core.ui.NowPlayingCover(
+                songKey = track?.uri,
+                imageUrl = hiResUrl,
+                contentDescription = track?.album,
+                isPlaying = state.playback.isPlaying,
+                modifier = Modifier.fillMaxSize(),
+                shape = androidx.compose.ui.graphics.RectangleShape,
+                direction = skip,
+                onSwipeNext = actions.onNext.takeIf { restrictions.canSkipNext },
+                onSwipePrevious = actions.onPrevious.takeIf { restrictions.canSkipPrevious },
+                title = track?.name,
+                artist = track?.artists,
+                album = track?.album,
+                fill = true,
+                onCoverDoubleTap = if (
+                    gestures.doubleTapArtwork == com.spotineil.core.model.GestureAction.None &&
+                        gestures.doubleTapRight == com.spotineil.core.model.GestureAction.None
+                ) {
+                    null
+                } else {
+                    { rightSide ->
+                        runGestureAction(
+                            if (rightSide) gestures.doubleTapRight else gestures.doubleTapArtwork,
+                        )
+                    }
+                },
+                coverSheetInitialSection = if (gestures.longPressArtwork == com.spotineil.core.model.GestureAction.Visualizer) {
+                    com.spotineil.core.ui.CoverSheetSection.Visualizer
+                } else {
+                    com.spotineil.core.ui.CoverSheetSection.Style
+                },
+                longPressOpensSheet = gestures.longPressArtwork == com.spotineil.core.model.GestureAction.CoverSheet ||
+                    gestures.longPressArtwork == com.spotineil.core.model.GestureAction.Visualizer,
+                onCoverLongPress = if (gestures.longPressArtwork == com.spotineil.core.model.GestureAction.None) {
+                    null
+                } else {
+                    { runGestureAction(gestures.longPressArtwork) }
+                },
+            )
+            // Shade top (header) and foot (controls) so the words stay readable over any artwork.
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.35f),
+                            Color.Transparent,
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.55f),
+                            Color.Black.copy(alpha = 0.8f),
+                        ),
+                    ),
+                ),
+            )
+        } else {
+            // Blurred artwork backdrop (blur is applied on Android 12+; older versions show the gradient only).
+            CoverImage(
+                track?.imageUrl, null,
+                Modifier.fillMaxSize().blur(80.dp).alpha(0.35f),
+                shape = androidx.compose.ui.graphics.RectangleShape,
+            )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(listOf(dominant.copy(alpha = 0.85f), background.copy(alpha = 0.9f), background)),
+                ),
+            )
+        }
 
+        // In Immersive the column sits on the artwork, so its text and icons go white over the scrim.
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides
+                if (immersive) Color.White else MaterialTheme.colorScheme.onSurface,
+        ) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp),
         ) {
@@ -351,8 +422,18 @@ fun FullPlayer(
             }
             // Its own row: beside up to five header buttons it had ~75 dp and "Video" wrapped letter by letter.
             if (!showLyrics) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    com.spotineil.core.ui.SongVideoSwitch()
+                Box(Modifier.fillMaxWidth()) {
+                    Box(Modifier.align(Alignment.Center)) {
+                        com.spotineil.core.ui.SongVideoSwitch()
+                    }
+                    if (immersive && onImmersiveFullScreen != null) {
+                        IconButton(
+                            onClick = onImmersiveFullScreen,
+                            modifier = Modifier.align(Alignment.CenterEnd).testTag("player_immersive_fullscreen"),
+                        ) {
+                            Icon(Icons.Rounded.Fullscreen, stringResource(com.spotineil.core.ui.R.string.ui_video_full_screen))
+                        }
+                    }
                 }
             }
             if (skipDialogOpen) {
@@ -374,7 +455,7 @@ fun FullPlayer(
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 if (showLyrics) {
                     lyricsContent()
-                } else {
+                } else if (!immersive) {
                     com.spotineil.core.ui.NowPlayingCover(
                         songKey = track?.uri,
                         imageUrl = track?.imageUrl,
@@ -491,6 +572,7 @@ fun FullPlayer(
                     }
             }
         }
+        }
     }
 }
 
@@ -570,7 +652,8 @@ private fun SkipSegmentDialog(
 @Composable
 private fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
     val duration = state.track?.durationMs ?: 0L
-    var dragging by remember { mutableStateOf<Float?>(null) }
+    // Keyed by song: a drag left over from the last song must not seek the next one.
+    var dragging by remember(state.track?.uri) { mutableStateOf<Float?>(null) }
     val fraction = dragging ?: state.progress
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Slider(

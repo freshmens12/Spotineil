@@ -26,6 +26,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.spotineil.app.ui.AppBackground
 import com.spotineil.app.ui.SpotineilApp
 import com.spotineil.app.widget.WidgetLink
 import com.spotineil.core.designsystem.theme.SpotineilTheme
@@ -99,28 +100,36 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val state = viewModel.uiState.collectAsStateValue()
             val ready = state as? MainUiState.Ready
+            val settings = ready?.settings
             SpotineilTheme(
-                themeMode = ready?.settings?.themeMode ?: com.spotineil.core.model.ThemeMode.Dark,
-                accent = ready?.settings?.accent ?: com.spotineil.core.model.AccentColor.Green,
-                dataSaver = ready?.settings?.dataSaver ?: false,
-                useSystemColors = ready?.settings?.useSystemColors ?: false,
-                font = ready?.settings?.font ?: com.spotineil.core.model.AppFont.Manrope,
-                textSize = ready?.settings?.textSize ?: com.spotineil.core.model.TextSize.Normal,
-                textColor = ready?.settings?.textColor ?: com.spotineil.core.model.TextColor.Default,
+                themeMode = settings?.themeMode ?: com.spotineil.core.model.ThemeMode.Dark,
+                accent = settings?.accent ?: com.spotineil.core.model.AccentColor.Green,
+                dataSaver = settings?.dataSaver ?: false,
+                useSystemColors = settings?.useSystemColors ?: false,
+                font = settings?.font ?: com.spotineil.core.model.AppFont.Manrope,
+                textSize = settings?.textSize ?: com.spotineil.core.model.TextSize.Normal,
+                textColor = settings?.textColor ?: com.spotineil.core.model.TextColor.Default,
+                customBackground = settings?.backgroundUri != null,
             ) {
-                // Root Surface gives every screen (incl. login, outside any Scaffold) the theme's
-                // background and onBackground content color.
-                androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
-                    if (ready != null) {
-                        CompositionLocalProvider(
-                            LocalPipState provides pip,
-                            com.spotineil.core.ui.LocalCoverStyle provides ready.settings.coverStyle,
-                            com.spotineil.core.ui.LocalMusicVideos provides true,
-                            com.spotineil.core.ui.LocalAnimatedArtwork provides (ready.settings.animatedArtwork && !ready.settings.dataSaver),
-                            com.spotineil.core.ui.LocalVisualizerEnabled provides ready.settings.visualizerEnabled,
-                            com.spotineil.core.ui.LocalVisualizerStyle provides ready.settings.visualizerStyle,
-                        ) {
-                            SpotineilApp(isLoggedIn = ready.isLoggedIn, guestMode = ready.settings.guestMode, mainViewModel = viewModel)
+                AppBackground(
+                    uri = settings?.backgroundUri,
+                    isVideo = settings?.backgroundIsVideo == true,
+                    themeMode = settings?.themeMode ?: com.spotineil.core.model.ThemeMode.Dark,
+                ) {
+                    // Root Surface gives every screen (incl. login, outside any Scaffold) the theme's
+                    // background and onBackground content color.
+                    androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+                        if (ready != null) {
+                            CompositionLocalProvider(
+                                LocalPipState provides pip,
+                                com.spotineil.core.ui.LocalCoverStyle provides ready.settings.coverStyle,
+                                com.spotineil.core.ui.LocalMusicVideos provides true,
+                                com.spotineil.core.ui.LocalAnimatedArtwork provides (ready.settings.animatedArtwork && !ready.settings.dataSaver),
+                                com.spotineil.core.ui.LocalVisualizerEnabled provides ready.settings.visualizerEnabled,
+                                com.spotineil.core.ui.LocalVisualizerStyle provides ready.settings.visualizerStyle,
+                            ) {
+                                SpotineilApp(isLoggedIn = ready.isLoggedIn, guestMode = ready.settings.guestMode, mainViewModel = viewModel)
+                            }
                         }
                     }
                 }

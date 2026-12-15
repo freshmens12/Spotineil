@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+﻿@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.spotineil.feature.discover.free
 
@@ -20,7 +20,10 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.layout.boundsInRoot
@@ -30,13 +33,17 @@ import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 import android.view.ViewGroup
 import com.spotineil.core.designsystem.theme.LocalPipState
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -44,9 +51,15 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
@@ -65,8 +78,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -90,10 +105,16 @@ import com.spotineil.core.data.repository.LastFmRepository
 import com.spotineil.core.data.repository.LikedMediaRepository
 import com.spotineil.core.data.repository.LyricsQuery
 import com.spotineil.core.data.repository.LyricsRepository
+import com.spotineil.core.data.repository.LyricsSyncRepository
+import com.spotineil.core.data.repository.SettingsRepository
 import com.spotineil.core.data.repository.YouTubeRepository
 import com.spotineil.core.data.repository.isBy
+import com.spotineil.core.model.CoverStyle
+import com.spotineil.core.model.PlayerButtonKey
+import com.spotineil.core.model.RepeatMode
 import com.spotineil.core.model.SpotineilException
 import com.spotineil.core.model.StreamTrack
+import com.spotineil.core.player.local.PartyGate
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -154,7 +175,13 @@ class YouTubePlayerViewModel @Inject constructor(
     private val youTube: YouTubeRepository,
     private val lastFm: LastFmRepository,
     private val downloader: com.spotineil.core.player.youtube.YouTubeDownloader,
+    private val settingsRepo: SettingsRepository,
+    private val lyricsSync: LyricsSyncRepository,
 ) : ViewModel() {
+
+    /** The cover style, player buttons and lyrics look (Settings), for the Immersive layout. */
+    val userSettings: StateFlow<com.spotineil.core.model.UserSettings> = settingsRepo.settings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.spotineil.core.model.UserSettings())
 
     private val _busy = MutableStateFlow(YouTubeBusy.None)
     val busy: StateFlow<YouTubeBusy> = _busy.asStateFlow()
@@ -174,6 +201,11 @@ class YouTubePlayerViewModel @Inject constructor(
     }
 
     private val isLiked = currentVideo.flatMapLatest { v -> if (v == null) flowOf(false) else liked.isLiked(v.toPlayable().mediaId) }
+
+    /** This song's manual lyrics sync shift in ms (0 when the song is in sync already). */
+    val lyricsOffsetMs: StateFlow<Long> = currentVideo.flatMapLatest { v ->
+        if (v == null) flowOf(0L) else lyricsSync.offsetFor(v.toPlayable().mediaId)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
     val state: StateFlow<YouTubePlayerUiState> = combine(freePlayer.youTubeQueue, freePlayer.youTubeIndex, isLiked, lyrics) { q, i, l, ly ->
         YouTubePlayerUiState(q, i, l, ly)
@@ -233,6 +265,9 @@ class YouTubePlayerViewModel @Inject constructor(
 
     fun togglePlayPause() = freePlayer.togglePlayPause()
     fun seekTo(ms: Long) = freePlayer.seekTo(ms)
+
+    fun toggleShuffle() = freePlayer.toggleShuffle()
+    fun cycleRepeat() = freePlayer.cycleRepeat()
 
     fun next() {
         if (state.value.hasNext) freePlayer.nextYouTube() else waitingForNext = true
@@ -331,6 +366,34 @@ fun YouTubePlayerScreen(nav: FreeNavigation, viewModel: YouTubePlayerViewModel =
     val video = state.current
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val userSettings by viewModel.userSettings.collectAsStateWithLifecycle()
+    val lyricsOffset by viewModel.lyricsOffsetMs.collectAsStateWithLifecycle()
+    val immersive = userSettings.coverStyle == CoverStyle.Immersive
+    val effectiveDuration = duration.takeIf { it > 0 } ?: video?.durationMs ?: 0L
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    var immersiveFull by remember { mutableStateOf(false) }
+    val partyLocked by PartyGate.locked.collectAsStateWithLifecycle()
+    val density = LocalDensity.current
+    val hysteresisPx = remember(density) { with(density) { 32.dp.roundToPx() } }
+    var coverBottomPx by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    var headerBottomPx by remember { mutableIntStateOf(0) }
+    var showTop by remember { mutableStateOf(false) }
+    // The cover must be fully past the header line before the top bar appears, and fully back by
+    // a margin before it goes. Immersive is a fixed full-screen layout (nothing scrolls), so the
+    // bar never shows there.
+    LaunchedEffect(coverBottomPx, headerBottomPx, immersive, userSettings.showCoverAtTopOnScroll) {
+        showTop = when {
+            immersive || !userSettings.showCoverAtTopOnScroll -> false
+            coverBottomPx <= headerBottomPx - hysteresisPx / 4 -> true
+            coverBottomPx >= headerBottomPx + hysteresisPx -> false
+            else -> showTop
+        }
+    }
+    val hiResUrl = com.spotineil.core.ui.rememberHiResArtwork(video?.thumbnailUrl)
+    fun scrollToTop() {
+        scope.launch { scrollState.animateScrollTo(0) }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -370,12 +433,53 @@ fun YouTubePlayerScreen(nav: FreeNavigation, viewModel: YouTubePlayerViewModel =
         com.spotineil.core.ui.AddToPlaylistSheet(listOf(video.toPlayable()), onDismiss = { addToPlaylist = false }, onMessage = nav.onMessage)
     }
 
-    Column(
+    Box(
         Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(dominant.copy(alpha = 0.85f), background, background))),
     ) {
-        Row(Modifier.statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+      if (immersive) {
+          ImmersiveFixedLayout(
+              video = video,
+              hiResUrl = hiResUrl,
+              isPlaying = playing,
+              buffering = buffering,
+              loading = loading,
+              index = state.index,
+              hasPrevious = state.hasPrevious,
+              hasNext = state.hasNext,
+              canRestart = canRestart,
+              isLiked = state.isLiked,
+              lyrics = state.lyrics,
+              positionMs = position,
+              offsetMs = lyricsOffset,
+              durationMs = effectiveDuration,
+              layout = userSettings.playerButtons,
+              shuffle = playback.shuffle,
+              repeat = playback.repeat,
+              partyLocked = partyLocked,
+              onBack = nav.onBack,
+              onArtist = { nav.onArtist(it, null, null) },
+              onAddToPlaylist = { addToPlaylist = true },
+              onDownload = { downloading = video },
+              onToggleLike = viewModel::toggleLike,
+              onOpenFullScreen = { immersiveFull = true },
+              onSeek = { if (!partyLocked) viewModel.seekTo(it) },
+              onPrevious = viewModel::previous,
+              onTogglePlayPause = viewModel::togglePlayPause,
+              onNext = viewModel::next,
+              onToggleShuffle = viewModel::toggleShuffle,
+              onCycleRepeat = viewModel::cycleRepeat,
+          )
+      } else {
+      Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier
+                .statusBarsPadding()
+                .padding(4.dp)
+                .onGloballyPositioned { headerBottomPx = it.boundsInRoot().bottom.toInt() },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             IconButton(onClick = nav.onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.free_back)) }
             Text(stringResource(R.string.yt_now_playing), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
@@ -386,18 +490,20 @@ fun YouTubePlayerScreen(nav: FreeNavigation, viewModel: YouTubePlayerViewModel =
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(bottom = LocalBottomContentPadding.current + 16.dp),
         ) {
             // Inside the scrolling area: a pinned cover would sit on top of the lyrics as they scroll by.
-            ArtworkFrame(
-                video,
-                isPlaying = playing || buffering || loading,
-                index = state.index,
-                onNext = viewModel::next.takeIf { state.hasNext },
-                onPrevious = viewModel::previous.takeIf { state.hasPrevious || canRestart },
-                modifier = Modifier.padding(top = 8.dp),
-            )
+            Box(Modifier.onGloballyPositioned { coverBottomPx = it.boundsInRoot().bottom.toInt() }) {
+                ArtworkFrame(
+                    video,
+                    isPlaying = playing || buffering || loading,
+                    index = state.index,
+                    onNext = viewModel::next.takeIf { state.hasNext },
+                    onPrevious = viewModel::previous.takeIf { state.hasPrevious || canRestart },
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
 
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -441,8 +547,9 @@ fun YouTubePlayerScreen(nav: FreeNavigation, viewModel: YouTubePlayerViewModel =
 
             SeekBar(
                 positionMs = position,
-                durationMs = duration.takeIf { it > 0 } ?: video?.durationMs ?: 0L,
+                durationMs = effectiveDuration,
                 onSeek = viewModel::seekTo,
+                songKey = video?.id,
             )
 
             YouTubePlaybackControls(
@@ -489,6 +596,260 @@ fun YouTubePlayerScreen(nav: FreeNavigation, viewModel: YouTubePlayerViewModel =
                 )
                 state.queue.forEachIndexed { i, v ->
                     YouTubeRow(v, isCurrent = i == state.index, onClick = { viewModel.select(i) })
+                }
+            }
+        }
+      }
+      }
+
+      // The mini-player bar at the top once the cover has scrolled away. It is hidden while the
+      // Immersive full-screen lyrics are open, so it never shows with another player.
+      TopPlayerElement(
+          visible = showTop && !immersiveFull,
+          imageUrl = video?.thumbnailUrl,
+          title = video?.songTitle.orEmpty(),
+          artist = video?.artist.orEmpty(),
+          isPlaying = playing || buffering,
+          positionMs = position,
+          durationMs = effectiveDuration,
+          transportLocked = partyLocked,
+          headerBottom = with(density) { headerBottomPx.toDp() },
+          onPlayPause = { if (!partyLocked) viewModel.togglePlayPause() },
+          onNext = { if (!partyLocked) viewModel.next() },
+          onScrollToTop = ::scrollToTop,
+      )
+    }
+
+    if (immersive && immersiveFull) {
+        com.spotineil.core.ui.ImmersiveFullScreenLyrics(
+            imageUrl = hiResUrl,
+            title = video?.songTitle,
+            artist = video?.artist,
+            lyrics = state.lyrics,
+            positionMs = position,
+            offsetMs = lyricsOffset,
+            appearance = userSettings.lyricsAppearance,
+            isPlaying = playing || buffering,
+            transportLocked = partyLocked,
+            onSeek = { if (!partyLocked) viewModel.seekTo(it) },
+            onTogglePlayPause = { if (!partyLocked) viewModel.togglePlayPause() },
+            onNext = viewModel::next.takeIf { state.hasNext },
+            onPrevious = viewModel::previous.takeIf { state.hasPrevious || canRestart },
+            onClose = { immersiveFull = false },
+        )
+    }
+}
+
+/**
+ * Immersive as a fixed full-screen layout (never scrolls): the artwork or music video fills the
+ * whole screen behind everything, and the header plus the bottom controls sit inside it over a
+ * dark foot scrim, sized by the screen itself. The cover is the back layer; the column over it
+ * has no handlers of its own except on its buttons, so taps, swipes and long-presses on the empty
+ * artwork still reach the cover (tap toggles the video, swipe skips, long-press opens the sheet).
+ */
+@Composable
+private fun ImmersiveFixedLayout(
+    video: YouTubeVideo?,
+    hiResUrl: String?,
+    isPlaying: Boolean,
+    buffering: Boolean,
+    loading: Boolean,
+    index: Int,
+    hasPrevious: Boolean,
+    hasNext: Boolean,
+    canRestart: Boolean,
+    isLiked: Boolean,
+    lyrics: Lyrics?,
+    positionMs: Long,
+    offsetMs: Long,
+    durationMs: Long,
+    layout: com.spotineil.core.model.PlayerButtonLayout,
+    shuffle: Boolean,
+    repeat: RepeatMode,
+    partyLocked: Boolean,
+    onBack: () -> Unit,
+    onArtist: (String) -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onDownload: () -> Unit,
+    onToggleLike: () -> Unit,
+    onOpenFullScreen: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onPrevious: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+) {
+    Box(Modifier.fillMaxSize().clipToBounds()) {
+        com.spotineil.core.ui.NowPlayingCover(
+            songKey = video?.id,
+            imageUrl = hiResUrl,
+            contentDescription = null,
+            isPlaying = isPlaying || buffering || loading,
+            modifier = Modifier.fillMaxSize(),
+            shape = RectangleShape,
+            index = index,
+            onSwipeNext = onNext.takeIf { hasNext && !partyLocked },
+            onSwipePrevious = onPrevious.takeIf { (hasPrevious || canRestart) && !partyLocked },
+            title = video?.songTitle,
+            artist = video?.artist,
+            fill = true,
+        )
+        // Shade the top (header) and the foot (controls) so the words stay readable over any artwork.
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.Black.copy(alpha = 0.35f),
+                        Color.Transparent,
+                        Color.Transparent,
+                        Color.Black.copy(alpha = 0.55f),
+                        Color.Black.copy(alpha = 0.82f),
+                    ),
+                ),
+            ),
+        )
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.statusBarsPadding().padding(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.free_back), tint = Color.White)
+                }
+                Text(
+                    stringResource(R.string.yt_now_playing),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+                Spacer(Modifier.weight(1f))
+                com.spotineil.core.ui.SongVideoSwitch(Modifier.padding(end = 12.dp))
+            }
+
+            Spacer(Modifier.weight(1f))
+
+            Column(
+                // Above the app's bottom bar (Home/Search/Your Library), which is drawn over this
+                // screen: LocalBottomContentPadding already includes the system navigation inset.
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = LocalBottomContentPadding.current + 8.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            video?.songTitle.orEmpty(),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("yt_immersive_title"),
+                        )
+                        Text(
+                            video?.artist.orEmpty(),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clickable(enabled = video != null) { video?.let { onArtist(it.artist) } },
+                        )
+                    }
+                    if (PlayerButtonKey.AddToPlaylist !in layout.hidden) {
+                        IconButton(onClick = onAddToPlaylist, enabled = video != null, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.yt_add_to_playlist), tint = Color.White)
+                        }
+                    }
+                    if (PlayerButtonKey.Download !in layout.hidden) {
+                        IconButton(onClick = onDownload, enabled = video != null, modifier = Modifier.testTag("yt_download").size(40.dp)) {
+                            Icon(Icons.Rounded.Download, stringResource(com.spotineil.core.ui.R.string.ui_download), tint = Color.White)
+                        }
+                    }
+                    if (PlayerButtonKey.Like !in layout.hidden) {
+                        IconButton(onClick = onToggleLike, enabled = video != null, modifier = Modifier.testTag("yt_like").size(40.dp)) {
+                            Icon(
+                                if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                stringResource(if (isLiked) R.string.yt_unlike else R.string.yt_like),
+                                tint = if (isLiked) MaterialTheme.colorScheme.primary else Color.White,
+                            )
+                        }
+                    }
+                    if (PlayerButtonKey.Lyrics !in layout.hidden) {
+                        IconButton(onClick = onOpenFullScreen, modifier = Modifier.testTag("yt_immersive_lyrics").size(40.dp)) {
+                            Icon(Icons.Rounded.Lyrics, stringResource(R.string.yt_lyrics), tint = Color.White)
+                        }
+                    }
+                    IconButton(onClick = onOpenFullScreen, modifier = Modifier.testTag("yt_immersive_fullscreen").size(40.dp)) {
+                        Icon(Icons.Rounded.Fullscreen, stringResource(com.spotineil.core.ui.R.string.ui_video_full_screen), tint = Color.White)
+                    }
+                }
+
+                com.spotineil.core.ui.LyricPeek(
+                    lyrics,
+                    positionMs,
+                    onClick = onOpenFullScreen,
+                    offsetMs = offsetMs,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                )
+
+                SeekBar(
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    onSeek = onSeek,
+                    enabled = !partyLocked,
+                    songKey = video?.id,
+                    onDark = true,
+                )
+
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (PlayerButtonKey.Shuffle !in layout.hidden) {
+                        IconButton(onClick = onToggleShuffle, enabled = !partyLocked, modifier = Modifier.size(44.dp).testTag("yt_immersive_shuffle")) {
+                            Icon(
+                                Icons.Rounded.Shuffle, stringResource(R.string.yt_shuffle),
+                                tint = if (shuffle) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    IconButton(onClick = onPrevious, enabled = !partyLocked && (hasPrevious || canRestart), modifier = Modifier.size(56.dp).testTag("yt_immersive_previous")) {
+                        Icon(Icons.Rounded.SkipPrevious, stringResource(R.string.yt_previous), tint = Color.White, modifier = Modifier.size(36.dp))
+                    }
+                    FilledIconButton(
+                        onClick = onTogglePlayPause,
+                        enabled = !partyLocked,
+                        modifier = Modifier.size(64.dp).testTag("yt_play_pause"),
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = Color.White,
+                            contentColor = Color.Black,
+                            disabledContainerColor = Color.White.copy(alpha = 0.5f),
+                        ),
+                    ) {
+                        if (loading) {
+                            CircularProgressIndicator(color = Color.Black, strokeWidth = 4.dp, modifier = Modifier.size(36.dp))
+                        } else {
+                            Icon(
+                                if (isPlaying || buffering) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                stringResource(if (isPlaying || buffering) R.string.yt_pause else R.string.free_play),
+                                modifier = Modifier.size(36.dp),
+                            )
+                        }
+                    }
+                    IconButton(onClick = onNext, enabled = !partyLocked && hasNext, modifier = Modifier.size(56.dp).testTag("yt_immersive_next")) {
+                        Icon(Icons.Rounded.SkipNext, stringResource(R.string.yt_next), tint = Color.White, modifier = Modifier.size(36.dp))
+                    }
+                    if (PlayerButtonKey.Repeat !in layout.hidden) {
+                        IconButton(onClick = onCycleRepeat, enabled = !partyLocked, modifier = Modifier.size(44.dp).testTag("yt_immersive_repeat")) {
+                            Icon(
+                                if (repeat == RepeatMode.One) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                                stringResource(R.string.yt_repeat),
+                                tint = if (repeat != RepeatMode.Off) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -558,8 +919,13 @@ private fun SeekBar(
     positionMs: Long,
     durationMs: Long,
     onSeek: (Long) -> Unit,
+    enabled: Boolean = true,
+    songKey: Any? = null,
+    /** White on the dark Immersive scrim instead of the theme colours. */
+    onDark: Boolean = false,
 ) {
-    var dragging by remember { mutableStateOf<Float?>(null) }
+    // Keyed by song: a drag left over from the last song must not seek the next one.
+    var dragging by remember(songKey) { mutableStateOf<Float?>(null) }
     val fraction = dragging ?: if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Slider(
@@ -569,18 +935,26 @@ private fun SeekBar(
                     dragging?.let { onSeek((it * durationMs).toLong()) }
                     dragging = null
                 },
-                enabled = durationMs > 0,
-                colors = SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.onSurface,
-                    activeTrackColor = MaterialTheme.colorScheme.onSurface,
-                    inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f),
-                ),
+                enabled = durationMs > 0 && enabled,
+                colors = if (onDark) {
+                    SliderDefaults.colors(
+                        thumbColor = Color.White,
+                        activeTrackColor = Color.White,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.35f),
+                    )
+                } else {
+                    SliderDefaults.colors(
+                        thumbColor = MaterialTheme.colorScheme.onSurface,
+                        activeTrackColor = MaterialTheme.colorScheme.onSurface,
+                        inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f),
+                    )
+                },
                 modifier = Modifier.testTag("yt_seek"),
         )
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-            Text(formatDuration((fraction * durationMs).toLong()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(formatDuration((fraction * durationMs).toLong()), style = MaterialTheme.typography.labelSmall, color = if (onDark) Color.White.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
-            Text(formatDuration(durationMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(formatDuration(durationMs), style = MaterialTheme.typography.labelSmall, color = if (onDark) Color.White.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

@@ -2,6 +2,7 @@ package com.spotineil.core.data.repository
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -13,6 +14,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.spotineil.core.model.AccentColor
 import com.spotineil.core.model.AppFont
 import com.spotineil.core.model.AppLanguage
+import com.spotineil.core.model.CoverStyle
 import com.spotineil.core.model.EqPresetFile
 import com.spotineil.core.model.SavedEqPreset
 import com.spotineil.core.model.sanitized
@@ -33,15 +35,85 @@ import kotlinx.coroutines.flow.map
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
+/** Where the chosen language is stored. Pinned in [SettingsSeedDefaultsTest]: renaming it loses choices. */
+internal val LANGUAGE_KEY = stringPreferencesKey("language")
+
+/** Where the chosen theme is stored. Pinned in [SettingsSeedDefaultsTest]: renaming it loses choices. */
+internal val THEME_KEY = stringPreferencesKey("theme_mode")
+
+/** The picture or video chosen as the app background. Absent means the theme's own. */
+internal val BACKGROUND_URI = stringPreferencesKey("background_uri")
+internal val BACKGROUND_IS_VIDEO = booleanPreferencesKey("background_is_video")
+
+/** The chosen cover style. Absent means the default (or the old on/off animation switch). */
+internal val COVER_STYLE_KEY = stringPreferencesKey("cover_style")
+
+/** The style in use before Immersive was turned on, so turning it off brings it back. */
+internal val PREVIOUS_COVER_STYLE_KEY = stringPreferencesKey("cover_style_previous")
+
+/** Whether Now playing shows the small player at the top once the cover scrolls away. Absent means on. */
+internal val SHOW_COVER_AT_TOP_KEY = booleanPreferencesKey("show_cover_at_top_on_scroll")
+
+/** The stored cover style, or null when none (or an unknown name from another version) is stored. */
+internal fun MutablePreferences.storedCoverStyle(): CoverStyle? =
+    this[COVER_STYLE_KEY]?.let { name -> CoverStyle.entries.firstOrNull { it.name == name } }
+
+/**
+ * Stores a newly chosen cover style. Choosing Immersive first remembers the style it replaces;
+ * choosing anything else just stores it (the remembered one is kept until Immersive is picked again).
+ */
+internal fun MutablePreferences.applyCoverStyleChoice(style: CoverStyle) {
+    val current = storedCoverStyle()
+    if (style == CoverStyle.Immersive && current != null && current != CoverStyle.Immersive) {
+        this[PREVIOUS_COVER_STYLE_KEY] = current.name
+    }
+    this[COVER_STYLE_KEY] = style.name
+}
+
+/**
+ * The Settings → Appearance → Immersive cover switch. Turning it on stores Immersive (remembering
+ * what was there); turning it off restores that remembered style, or Still when there is none.
+ * Turning it off when Immersive is already off changes nothing.
+ */
+internal fun MutablePreferences.applyImmersiveCover(enabled: Boolean) {
+    if (enabled) {
+        applyCoverStyleChoice(CoverStyle.Immersive)
+        return
+    }
+    if (storedCoverStyle() != CoverStyle.Immersive) return
+    val previous = this[PREVIOUS_COVER_STYLE_KEY]
+        ?.let { name -> CoverStyle.entries.firstOrNull { it.name == name } }
+        ?.takeIf { it != CoverStyle.Immersive }
+    this[COVER_STYLE_KEY] = (previous ?: CoverStyle.Still).name
+}
+
+/** Writes [language] only when this phone has never stored one; true when it wrote. */
+internal fun MutablePreferences.setLanguageIfUnset(language: AppLanguage): Boolean {
+    if (LANGUAGE_KEY in this) return false
+    this[LANGUAGE_KEY] = language.name
+    return true
+}
+
 interface SettingsRepository {
     val settings: Flow<UserSettings>
     suspend fun setThemeMode(mode: ThemeMode)
+
+    /** Stores the picture or video the person picked as the app background; null clears it. */
+    suspend fun setBackground(uri: String?, isVideo: Boolean)
     suspend fun setAccent(accent: AccentColor)
     suspend fun setTextSize(size: TextSize)
     suspend fun setFont(font: AppFont)
     suspend fun setTextColor(color: TextColor)
     suspend fun setDataSaver(enabled: Boolean)
     suspend fun setLanguage(language: AppLanguage)
+
+    /**
+     * A one-time default for a new install: writes [language] only when this phone has never
+     * stored one. A chosen language, or one returned by the account backup, is never changed.
+     *
+     * @return true when it stored [language], false when a choice was already there.
+     */
+    suspend fun setLanguageIfUnset(language: AppLanguage): Boolean
     suspend fun setLibrarySort(sort: LibrarySort)
     suspend fun setLibraryGrid(grid: Boolean)
     suspend fun setGuestMode(enabled: Boolean)
@@ -51,6 +123,15 @@ interface SettingsRepository {
     suspend fun setDownloadsWifiOnly(enabled: Boolean)
     suspend fun setCoverStyle(style: com.spotineil.core.model.CoverStyle)
     suspend fun setAnimatedArtwork(enabled: Boolean)
+
+    /**
+     * The Immersive cover switch (Settings → Appearance). On stores [CoverStyle.Immersive],
+     * remembering the style it replaces; off restores that style, or Still when there is none.
+     */
+    suspend fun setImmersiveCover(enabled: Boolean)
+
+    /** Whether Now playing shows its small top player once the cover has scrolled away. */
+    suspend fun setShowCoverAtTopOnScroll(enabled: Boolean)
     suspend fun setUseSystemColors(enabled: Boolean)
     suspend fun setVisualizerEnabled(enabled: Boolean)
     suspend fun setVisualizerStyle(style: com.spotineil.core.model.VisualizerStyle)
@@ -104,13 +185,15 @@ class DataStoreSettingsRepository @Inject constructor(
     override val settings: Flow<UserSettings> = store.data.map { p ->
         val defaults = UserSettings()
         UserSettings(
-            themeMode = p[THEME].toEnum(defaults.themeMode),
+            themeMode = p[THEME_KEY].toEnum(defaults.themeMode),
+            backgroundUri = p[BACKGROUND_URI],
+            backgroundIsVideo = p[BACKGROUND_IS_VIDEO] ?: false,
             accent = p[ACCENT].toEnum(defaults.accent),
             textSize = p[TEXT_SIZE].toEnum(defaults.textSize),
             font = p[FONT].toEnum(defaults.font),
             textColor = p[TEXT_COLOR].toEnum(defaults.textColor),
             dataSaver = p[DATA_SAVER] ?: defaults.dataSaver,
-            language = p[LANGUAGE].toEnum(defaults.language),
+            language = p[LANGUAGE_KEY].toEnum(defaults.language),
             librarySort = p[LIB_SORT].toEnum(defaults.librarySort),
             libraryGrid = p[LIB_GRID] ?: defaults.libraryGrid,
             guestMode = p[GUEST] ?: defaults.guestMode,
@@ -181,8 +264,9 @@ class DataStoreSettingsRepository @Inject constructor(
                             .filter { it !in saved }
                     },
             ),
+            showCoverAtTopOnScroll = p[SHOW_COVER_AT_TOP_KEY] ?: defaults.showCoverAtTopOnScroll,
             // Before there were styles, the animation could only be switched off.
-            coverStyle = p[COVER_STYLE].toEnum(
+            coverStyle = p[COVER_STYLE_KEY].toEnum(
                 if (p[ANIMATED_COVER] == false) com.spotineil.core.model.CoverStyle.Still else defaults.coverStyle,
             ),
             animatedArtwork = p[ANIMATED_ARTWORK] ?: defaults.animatedArtwork,
@@ -344,7 +428,17 @@ class DataStoreSettingsRepository @Inject constructor(
         store.edit { it[EQ_SAVED] = EqPresetFile.encode(clean) }
     }
 
-    override suspend fun setCoverStyle(style: com.spotineil.core.model.CoverStyle) { store.edit { it[COVER_STYLE] = style.name } }
+    override suspend fun setCoverStyle(style: com.spotineil.core.model.CoverStyle) {
+        store.edit { it.applyCoverStyleChoice(style) }
+    }
+
+    override suspend fun setImmersiveCover(enabled: Boolean) {
+        store.edit { it.applyImmersiveCover(enabled) }
+    }
+
+    override suspend fun setShowCoverAtTopOnScroll(enabled: Boolean) {
+        store.edit { it[SHOW_COVER_AT_TOP_KEY] = enabled }
+    }
 
     override suspend fun setDownloads(downloads: com.spotineil.core.model.DownloadSettings) {
         store.edit {
@@ -369,13 +463,29 @@ class DataStoreSettingsRepository @Inject constructor(
         store.edit { it[DL_WIFI_ONLY] = enabled }
     }
 
-    override suspend fun setThemeMode(mode: ThemeMode) { store.edit { it[THEME] = mode.name } }
+    override suspend fun setThemeMode(mode: ThemeMode) { store.edit { it[THEME_KEY] = mode.name } }
+    override suspend fun setBackground(uri: String?, isVideo: Boolean) {
+        store.edit { p ->
+            if (uri == null) {
+                p.remove(BACKGROUND_URI)
+                p.remove(BACKGROUND_IS_VIDEO)
+            } else {
+                p[BACKGROUND_URI] = uri
+                p[BACKGROUND_IS_VIDEO] = isVideo
+            }
+        }
+    }
     override suspend fun setAccent(accent: AccentColor) { store.edit { it[ACCENT] = accent.name } }
     override suspend fun setTextSize(size: TextSize) { store.edit { it[TEXT_SIZE] = size.name } }
     override suspend fun setFont(font: AppFont) { store.edit { it[FONT] = font.name } }
     override suspend fun setTextColor(color: TextColor) { store.edit { it[TEXT_COLOR] = color.name } }
     override suspend fun setDataSaver(enabled: Boolean) { store.edit { it[DATA_SAVER] = enabled } }
-    override suspend fun setLanguage(language: AppLanguage) { store.edit { it[LANGUAGE] = language.name } }
+    override suspend fun setLanguage(language: AppLanguage) { store.edit { it[LANGUAGE_KEY] = language.name } }
+    override suspend fun setLanguageIfUnset(language: AppLanguage): Boolean {
+        var wrote = false
+        store.edit { wrote = it.setLanguageIfUnset(language) }
+        return wrote
+    }
     override suspend fun setLibrarySort(sort: LibrarySort) { store.edit { it[LIB_SORT] = sort.name } }
     override suspend fun setLibraryGrid(grid: Boolean) { store.edit { it[LIB_GRID] = grid } }
 
@@ -388,13 +498,11 @@ class DataStoreSettingsRepository @Inject constructor(
         this?.let { name -> enumValues<E>().firstOrNull { it.name == name } } ?: default
 
     private companion object {
-        val THEME = stringPreferencesKey("theme_mode")
         val ACCENT = stringPreferencesKey("accent")
         val TEXT_SIZE = stringPreferencesKey("text_size")
         val FONT = stringPreferencesKey("font")
         val TEXT_COLOR = stringPreferencesKey("text_color")
         val DATA_SAVER = booleanPreferencesKey("data_saver")
-        val LANGUAGE = stringPreferencesKey("language")
         val LIB_SORT = stringPreferencesKey("library_sort")
         val LIB_GRID = booleanPreferencesKey("library_grid")
         val GUEST = booleanPreferencesKey("guest_mode")
@@ -409,7 +517,6 @@ class DataStoreSettingsRepository @Inject constructor(
         val DL_ASK = booleanPreferencesKey("download_ask")
         val DL_VIDEO_ASK = booleanPreferencesKey("download_video_ask")
         val ANIMATED_COVER = booleanPreferencesKey("animated_cover")
-        val COVER_STYLE = stringPreferencesKey("cover_style")
         val ANIMATED_ARTWORK = booleanPreferencesKey("animated_artwork")
         val USE_SYSTEM_COLORS = booleanPreferencesKey("use_system_colors")
         val VISUALIZER = booleanPreferencesKey("visualizer_enabled")

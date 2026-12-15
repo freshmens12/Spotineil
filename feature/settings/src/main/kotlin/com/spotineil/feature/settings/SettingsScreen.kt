@@ -96,6 +96,9 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
@@ -243,6 +246,13 @@ fun SettingsRoute(
     val restoreLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri -> uri?.let(viewModel::restoreBackup) }
+    // Settings → Appearance → Background: Android's picture and video pickers.
+    val backgroundPictureLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> uri?.let { keepBackground(context, it, isVideo = false, viewModel) } }
+    val backgroundVideoLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> uri?.let { keepBackground(context, it, isVideo = true, viewModel) } }
 
     Scaffold(
         topBar = {
@@ -383,6 +393,23 @@ fun SettingsRoute(
                     modifier = Modifier.clickable { dialog = "theme" },
                 )
             }
+            settingItem(R.string.settings_background, R.string.settings_background_desc) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_background)) },
+                    supportingContent = {
+                        Text(
+                            when {
+                                settings.backgroundUri == null -> stringResource(R.string.settings_background_theme)
+                                settings.backgroundIsVideo -> stringResource(R.string.settings_background_video)
+                                else -> stringResource(R.string.settings_background_picture)
+                            },
+                        )
+                    },
+                    leadingContent = { Icon(Icons.Rounded.Wallpaper, null) },
+                    trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                    modifier = Modifier.clickable { dialog = "background" }.testTag("settings_background"),
+                )
+            }
             settingItem(R.string.settings_accent, R.string.settings_theme) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text(stringResource(R.string.settings_accent), style = MaterialTheme.typography.bodyLarge)
@@ -462,6 +489,16 @@ fun SettingsRoute(
                         )
                     },
                     modifier = Modifier.clickable { dialog = "covervisualizer" }.testTag("settings_cover_visualizer"),
+                )
+            }
+            // The same stored choice as picking Immersive in the cover sheet or on the cover.
+            settingItem(R.string.settings_immersive_cover, R.string.settings_immersive_cover_desc) {
+                val immersiveOn = settings.coverStyle == com.spotineil.core.model.CoverStyle.Immersive
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_immersive_cover)) },
+                    supportingContent = { Text(stringResource(R.string.settings_immersive_cover_desc)) },
+                    trailingContent = { Switch(immersiveOn, viewModel::setImmersiveCover) },
+                    modifier = Modifier.clickable { viewModel.setImmersiveCover(!immersiveOn) }.testTag("settings_immersive_cover"),
                 )
             }
             settingItem(R.string.settings_animated_artwork, R.string.settings_animated_artwork_desc) {
@@ -581,6 +618,14 @@ fun SettingsRoute(
                     supportingContent = { Text(stringResource(R.string.settings_player_display_desc)) },
                     trailingContent = { Text(stringResource(settings.miniPlayerDisplay.label()), color = MaterialTheme.colorScheme.primary) },
                     modifier = Modifier.clickable { dialog = "playerdisplay" }.testTag("settings_player_display"),
+                )
+            }
+            settingItem(R.string.settings_show_cover_at_top, R.string.settings_show_cover_at_top_desc) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_show_cover_at_top)) },
+                    supportingContent = { Text(stringResource(R.string.settings_show_cover_at_top_desc)) },
+                    trailingContent = { Switch(settings.showCoverAtTopOnScroll, viewModel::setShowCoverAtTopOnScroll) },
+                    modifier = Modifier.clickable { viewModel.setShowCoverAtTopOnScroll(!settings.showCoverAtTopOnScroll) }.testTag("settings_show_cover_at_top"),
                 )
             }
             settingItem(R.string.settings_equalizer) {
@@ -1159,14 +1204,6 @@ fun SettingsRoute(
                     modifier = Modifier.clickable { dialog = "language" },
                 )
             }
-            settingItem(R.string.settings_share, R.string.settings_share_desc) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_share)) },
-                    supportingContent = { Text(stringResource(R.string.settings_share_desc)) },
-                    leadingContent = { Icon(Icons.Rounded.Share, null) },
-                    modifier = Modifier.clickable { shareApp(context) },
-                )
-            }
             if (loggedIn) {
                 settingItem(R.string.settings_logout) {
                     ListItem(
@@ -1175,7 +1212,6 @@ fun SettingsRoute(
                     )
                 }
             }
-
             settingItem(R.string.settings_about, R.string.settings_about_desc) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_about)) },
@@ -1197,7 +1233,7 @@ fun SettingsRoute(
                     )
                 }
             }
-            settingItem(R.string.settings_support, R.string.settings_support_desc, R.string.settings_visit_site) {
+            settingItem(R.string.settings_support, R.string.settings_support_desc, R.string.settings_visit_site, R.string.settings_share) {
                 Column(Modifier.padding(horizontal = 16.dp)) {
                     OutlinedButton(onClick = { openUrl(context, SITE_URL) }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.Public, null, Modifier.size(18.dp))
@@ -1216,6 +1252,11 @@ fun SettingsRoute(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 8.dp),
                     )
+                    OutlinedButton(onClick = { shareApp(context) }, modifier = Modifier.fillMaxWidth().testTag("settings_share")) {
+                        Icon(Icons.Rounded.Share, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.settings_share))
+                    }
                 }
             }
             }
@@ -1241,6 +1282,29 @@ fun SettingsRoute(
             swatch = { ThemeSwatch(it) },
             onSelect = { viewModel.setTheme(it); dialog = null },
             onDismiss = { dialog = null },
+        )
+        "background" -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text(stringResource(R.string.settings_background)) },
+            text = {
+                Column {
+                    BackgroundChoice(Icons.Rounded.Image, stringResource(R.string.settings_background_choose_picture)) {
+                        dialog = null
+                        backgroundPictureLauncher.launch(arrayOf("image/*"))
+                    }
+                    BackgroundChoice(Icons.Rounded.Movie, stringResource(R.string.settings_background_choose_video)) {
+                        dialog = null
+                        backgroundVideoLauncher.launch(arrayOf("video/*"))
+                    }
+                    if (settings.backgroundUri != null) {
+                        BackgroundChoice(Icons.Rounded.Delete, stringResource(R.string.settings_background_remove)) {
+                            dialog = null
+                            viewModel.setBackground(null, false)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.settings_cancel)) } },
         )
         "textsize" -> ChoiceDialog(
             title = stringResource(R.string.settings_text_size),
@@ -1707,6 +1771,7 @@ private fun ThemeMode.label() = when (this) {
     ThemeMode.Dark -> R.string.settings_theme_dark
     ThemeMode.Amoled -> R.string.settings_theme_amoled
     ThemeMode.Glass -> R.string.settings_theme_glass
+    ThemeMode.SoftGlass -> R.string.settings_theme_soft_glass
     ThemeMode.Midnight -> R.string.settings_theme_midnight
     ThemeMode.Sepia -> R.string.settings_theme_sepia
 }
@@ -1718,6 +1783,7 @@ private fun ThemeMode.previewBackground(): Brush = when (this) {
     ThemeMode.Dark -> SolidColor(Color(0xFF121212))
     ThemeMode.Amoled -> SolidColor(Color.Black)
     ThemeMode.Glass -> Brush.linearGradient(listOf(Color(0xFF0D1230), Color(0xFF1A1745), Color(0xFF0B2E3E)))
+    ThemeMode.SoftGlass -> Brush.linearGradient(listOf(Color(0xFF23232B), Color(0xFF0B0B0F), Color(0xFF17171D)))
     ThemeMode.Midnight -> SolidColor(Color(0xFF0E1630))
     ThemeMode.Sepia -> SolidColor(Color(0xFFF4ECD8))
 }
@@ -1726,7 +1792,7 @@ private fun ThemeMode.previewBackground(): Brush = when (this) {
 private fun ThemeMode.previewText(): Color = when (this) {
     ThemeMode.System -> Color(0xFF8A8A8A)
     ThemeMode.Light, ThemeMode.Sepia -> Color(0xFF121212)
-    ThemeMode.Dark, ThemeMode.Amoled, ThemeMode.Glass, ThemeMode.Midnight -> Color.White
+    ThemeMode.Dark, ThemeMode.Amoled, ThemeMode.Glass, ThemeMode.SoftGlass, ThemeMode.Midnight -> Color.White
 }
 
 /** A round chip of the theme's background, with a dot of its text colour in the middle. */
@@ -2303,6 +2369,32 @@ private fun openUrl(context: Context, url: String) {
     } catch (_: ActivityNotFoundException) {
         // No browser installed: nothing more to do.
     }
+}
+
+/** One action in the Background dialog (choose a picture, a video, or remove it). */
+@Composable
+private fun BackgroundChoice(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    onClick: () -> Unit,
+) {
+    ListItem(
+        headlineContent = { Text(title) },
+        leadingContent = { Icon(icon, null) },
+        modifier = Modifier.clickable(onClick = onClick),
+    )
+}
+
+/**
+ * Keeps read access to the picked file after the app restarts, then stores it as the background.
+ * The system picker hands out a temporary grant; without this the picture or video would be
+ * unreadable on the next start.
+ */
+private fun keepBackground(context: Context, uri: Uri, isVideo: Boolean, viewModel: SettingsViewModel) {
+    runCatching {
+        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    viewModel.setBackground(uri.toString(), isVideo)
 }
 
 /** Opens Android's share sheet so the app's page can be sent through any app that accepts text. */

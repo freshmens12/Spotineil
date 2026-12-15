@@ -1,0 +1,522 @@
+package com.spotineil.core.ui
+
+import android.app.Activity
+import android.content.pm.ActivityInfo
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.spotineil.core.designsystem.component.CoverImage
+import com.spotineil.core.designsystem.theme.appFontFamily
+import com.spotineil.core.model.LyricLine
+import com.spotineil.core.model.Lyrics
+import com.spotineil.core.model.LyricsAnimation
+import com.spotineil.core.model.LyricsAppearance
+import com.spotineil.core.model.LyricsHighlight
+import com.spotineil.core.model.LyricsLayout
+import com.spotineil.core.model.LyricsWeight
+import com.spotineil.core.player.video.MusicVideoState
+
+/**
+ * The Immersive cover's full-screen lyrics: the phone turned sideways, the music video (or the
+ * song's artwork) as a heavily darkened backdrop, the video fitted into a square on the left with
+ * the title under it and the synced lyrics on
+ * the right (about 40/60). This is the small shared version of the lyrics panel: the same
+ * [Lyrics] data and [LyricsAppearance] settings, and the song's own sync offset applied before
+ * a line is picked or tapped. Unsynced lyrics are plain scrollable text; a song without lyrics
+ * says so in the middle. Tapping an empty area shows or hides the controls (close and transport);
+ * the close button and Back both return to the portrait player. The screen stays on while this
+ * is open. While party mode is locked ([transportLocked]) nothing here can pause, skip or seek.
+ */
+@Composable
+fun ImmersiveFullScreenLyrics(
+    imageUrl: String?,
+    title: String?,
+    artist: String?,
+    lyrics: Lyrics?,
+    positionMs: Long,
+    offsetMs: Long,
+    appearance: LyricsAppearance,
+    isPlaying: Boolean,
+    transportLocked: Boolean,
+    onSeek: (Long) -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onNext: (() -> Unit)?,
+    onPrevious: (() -> Unit)?,
+    onClose: () -> Unit,
+) {
+    val activity = LocalContext.current.findActivityCompat()
+    DisposableEffect(activity) {
+        val before = activity?.requestedOrientation
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        onDispose { if (before != null) activity.requestedOrientation = before }
+    }
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        WholeScreen()
+        val view = LocalView.current
+        DisposableEffect(view) {
+            val before = view.keepScreenOn
+            view.keepScreenOn = true
+            onDispose { view.keepScreenOn = before }
+        }
+        val controls = rememberControlsState(isPlaying)
+        LaunchedEffect(Unit) { controls.show() }
+        // The music video, when "Video" is chosen and one can play along: the left square gets the
+        // main picture surface and the background gets the player's synced mirror (see
+        // MusicVideoPicture), so both places play smoothly at full frame rate.
+        val nowPlayingVideo = rememberNowPlayingVideo()
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .clipToBounds()
+                .pointerInput(Unit) { detectTapGestures(onTap = { controls.toggle() }) }
+                .testTag("immersive_full_screen"),
+        ) {
+            // Behind everything, heavily darkened: the music video playing when "Video" is chosen
+            // and one is ready, else the artwork. The video also plays fitted in the left square.
+            if (nowPlayingVideo?.showing == true) {
+                val player = nowPlayingVideo.player
+                val cutX by animateFloatAsState(player.steadyBars.x, tween(500), label = "side bars")
+                val cutY by animateFloatAsState(player.steadyBars.y, tween(500), label = "top bars")
+                Box(
+                    Modifier.fillMaxSize().clipToBounds().testTag("immersive_video_background"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MusicVideoPicture(
+                        player,
+                        Modifier.videoSize(0.dp, true) {
+                            player.ratio * (1f - 2 * cutX) / (1f - 2 * cutY)
+                        },
+                        cutX = { cutX },
+                        cutY = { cutY },
+                        mirror = true,
+                    )
+                }
+            } else {
+                CoverImage(imageUrl, null, Modifier.fillMaxSize(), shape = RectangleShape)
+            }
+            Box(
+                Modifier.fillMaxSize().background(
+                    Color.Black.copy(alpha = if (nowPlayingVideo?.showing == true) 0.6f else 0.78f),
+                ),
+            )
+
+            val videoSide = (maxWidth * 0.30f).coerceAtMost(maxHeight * 0.52f)
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                // Left ~40%: the music video plays here (no cover image in full screen), with the
+                // title and artist centred underneath; the message when there is no music video.
+                Column(
+                    Modifier.weight(0.4f).fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    val noVideoMessage = if (
+                        nowPlayingVideo != null && nowPlayingVideo.wanted && nowPlayingVideo.ready == null
+                    ) {
+                        when (nowPlayingVideo.state) {
+                            MusicVideoState.NotFound -> stringResource(R.string.ui_video_none)
+                            MusicVideoState.OutOfStep -> stringResource(R.string.ui_video_out_of_step)
+                            else -> null
+                        }
+                    } else {
+                        null
+                    }
+                    when {
+                        nowPlayingVideo?.showing == true -> {
+                            val player = nowPlayingVideo.player
+                            val cutX by animateFloatAsState(player.steadyBars.x, tween(500), label = "side bars")
+                            val cutY by animateFloatAsState(player.steadyBars.y, tween(500), label = "top bars")
+                            Box(
+                                Modifier
+                                    .size(videoSide)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.Black.copy(alpha = 0.45f))
+                                    .testTag("immersive_video"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                MusicVideoPicture(
+                                    player,
+                                    Modifier.videoSize(0.dp, false) {
+                                        player.ratio * (1f - 2 * cutX) / (1f - 2 * cutY)
+                                    },
+                                    cutX = { cutX },
+                                    cutY = { cutY },
+                                )
+                            }
+                        }
+                        noVideoMessage != null -> {
+                            Box(
+                                Modifier
+                                    .size(videoSide)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.Black.copy(alpha = 0.6f))
+                                    .testTag("immersive_no_video"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    noVideoMessage,
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
+                        }
+                        else -> Unit
+                    }
+                    Text(
+                        title.orEmpty(),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 12.dp).fillMaxWidth().testTag("immersive_title"),
+                    )
+                    Text(
+                        artist.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.75f),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                // Right ~60%: the words.
+                Box(Modifier.weight(0.6f).fillMaxHeight()) {
+                    ImmersiveLyricsList(
+                        lyrics = lyrics,
+                        positionMs = positionMs,
+                        offsetMs = offsetMs,
+                        appearance = appearance,
+                        transportLocked = transportLocked,
+                        onSeek = onSeek,
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                controls.visible,
+                Modifier.fillMaxSize(),
+                enter = fadeIn(tween(150)),
+                exit = fadeOut(tween(250)),
+            ) {
+                CompositionLocalProvider(LocalContentColor provides Color.White) {
+                    Box(Modifier.fillMaxSize().safeDrawingPadding().testTag("immersive_full_controls")) {
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier.align(Alignment.TopStart).padding(4.dp).testTag("immersive_close"),
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.ui_video_exit_full_screen))
+                        }
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 16.dp)
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(Color.Black.copy(alpha = 0.45f))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .testTag("immersive_transport_pill"),
+                        ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(32.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(
+                                onClick = { onPrevious?.invoke(); controls.show() },
+                                enabled = !transportLocked && onPrevious != null,
+                                modifier = Modifier.testTag("immersive_previous"),
+                            ) {
+                                Icon(Icons.Rounded.SkipPrevious, stringResource(R.string.ui_video_previous))
+                            }
+                            IconButton(
+                                onClick = { if (!transportLocked) onTogglePlayPause(); controls.show() },
+                                enabled = !transportLocked,
+                                modifier = Modifier.testTag("immersive_play_pause"),
+                            ) {
+                                Icon(
+                                    if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    stringResource(if (isPlaying) R.string.ui_video_pause else R.string.ui_video_play),
+                                )
+                            }
+                            IconButton(
+                                onClick = { onNext?.invoke(); controls.show() },
+                                enabled = !transportLocked && onNext != null,
+                                modifier = Modifier.testTag("immersive_next"),
+                            ) {
+                                Icon(Icons.Rounded.SkipNext, stringResource(R.string.ui_video_next))
+                            }
+                        }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImmersiveLyricsList(
+    lyrics: Lyrics?,
+    positionMs: Long,
+    offsetMs: Long,
+    appearance: LyricsAppearance,
+    transportLocked: Boolean,
+    onSeek: (Long) -> Unit,
+) {
+    val usable = lyrics?.takeIf { !it.isInstrumental && it.lines.any { line -> line.text.isNotBlank() } }
+    if (usable == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                stringResource(R.string.ui_lyrics_not_available),
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White.copy(alpha = 0.75f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 24.dp).testTag("immersive_lyrics_empty"),
+            )
+        }
+        return
+    }
+
+    val effectiveMs = positionMs - offsetMs
+    val current = usable.indexAt(effectiveMs)
+    val centered = appearance.layout == LyricsLayout.Centered || appearance.layout == LyricsLayout.Karaoke
+    val layoutScale = if (appearance.layout == LyricsLayout.Karaoke) 1.3f else 1f
+    val activeBase = appearance.activeColor.argb?.let { Color(it) } ?: Color.White
+    val inactiveBase = appearance.inactiveColor.argb?.let { Color(it) } ?: Color.White
+    val baseStyle = MaterialTheme.typography.headlineSmall
+
+    fun lineFraction(i: Int): Float {
+        val line = usable.lines.getOrNull(i) ?: return 0f
+        val end = usable.lines.getOrNull(i + 1)?.timeMs ?: (line.timeMs + 4_000L)
+        if (end <= line.timeMs) return 1f
+        return ((effectiveMs - line.timeMs).toFloat() / (end - line.timeMs)).coerceIn(0f, 1f)
+    }
+
+    fun lineStyle(active: Boolean): TextStyle = baseStyle.copy(
+        fontFamily = appearance.font?.let { appFontFamily(it) } ?: baseStyle.fontFamily,
+        fontSize = baseStyle.fontSize * appearance.fontScale * layoutScale * if (active) 1.18f else 1f,
+        fontWeight = when (appearance.weight) {
+            LyricsWeight.Follow -> if (active) FontWeight.ExtraBold else FontWeight.Bold
+            LyricsWeight.Normal -> FontWeight.Normal
+            LyricsWeight.Bold -> FontWeight.Bold
+            LyricsWeight.ExtraBold -> FontWeight.ExtraBold
+        },
+        textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+        shadow = if (active && appearance.highlight == LyricsHighlight.Glow) {
+            Shadow(color = activeBase, offset = androidx.compose.ui.geometry.Offset.Zero, blurRadius = 16f)
+        } else null,
+    )
+
+    @Composable
+    fun LineText(i: Int, line: LyricLine) {
+        val active = usable.isSynced && i == current
+        val past = usable.isSynced && i < current
+        val frac = if (active) lineFraction(i) else 0f
+        val enter = remember(line.timeMs, appearance.animation) { Animatable(1f) }
+        LaunchedEffect(active, appearance.animation) {
+            if (active && appearance.animation != LyricsAnimation.None) {
+                enter.snapTo(0f)
+                enter.animateTo(1f, tween(420))
+            }
+        }
+        val targetColor = when {
+            !usable.isSynced -> inactiveBase.copy(alpha = 0.85f)
+            active -> when (appearance.highlight) {
+                LyricsHighlight.Gradient -> lerp(inactiveBase.copy(alpha = 0.6f), activeBase, frac)
+                LyricsHighlight.WordReveal -> inactiveBase.copy(alpha = 0.6f)
+                else -> activeBase
+            }
+            past -> inactiveBase.copy(alpha = 0.55f)
+            else -> inactiveBase.copy(alpha = 0.35f)
+        }
+        val color by animateColorAsState(targetColor, label = "immersive lyric")
+        val styledText: AnnotatedString? = if (active && appearance.highlight == LyricsHighlight.WordReveal) {
+            val plain = line.text.ifBlank { "♪" }
+            val words = plain.split(" ")
+            val shown = ((frac * words.size).toInt() + if (frac > 0f) 1 else 0).coerceIn(0, words.size)
+            buildAnnotatedString {
+                words.forEachIndexed { wi, word ->
+                    withStyle(SpanStyle(color = if (wi < shown) activeBase else inactiveBase.copy(alpha = 0.45f))) { append(word) }
+                    if (wi < words.lastIndex) append(" ")
+                }
+            }
+        } else null
+        Column(
+            Modifier.graphicsLayer {
+                if (active) {
+                    when (appearance.animation) {
+                        LyricsAnimation.Fade, LyricsAnimation.WordReveal -> alpha = enter.value
+                        LyricsAnimation.SlideUp -> {
+                            translationY = (1f - enter.value) * 36f
+                            alpha = enter.value
+                        }
+                        LyricsAnimation.Scale -> {
+                            val s = 0.92f + 0.08f * enter.value
+                            scaleX = s
+                            scaleY = s
+                            alpha = enter.value
+                        }
+                        LyricsAnimation.None -> Unit
+                    }
+                }
+            },
+        ) {
+            Text(
+                text = styledText ?: AnnotatedString(line.text.ifBlank { "♪" }),
+                style = lineStyle(active),
+                color = color,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = usable.isSynced && !transportLocked) { onSeek(line.timeMs + offsetMs) }
+                    .padding(vertical = 10.dp, horizontal = 4.dp)
+                    .testTag("immersive_lyric_$i"),
+            )
+            if (active && appearance.highlight == LyricsHighlight.Underline) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(frac.coerceAtLeast(0.02f))
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(activeBase),
+                )
+            }
+        }
+    }
+
+    // Focused/Karaoke layouts keep the previous, current and next lines only.
+    val windowed = usable.isSynced && (
+        appearance.layout == LyricsLayout.Focused || appearance.layout == LyricsLayout.Karaoke
+        )
+    val pairs: List<Pair<Int, LyricLine>> = if (windowed) {
+        if (current < 0) {
+            usable.lines.firstOrNull()?.let { listOf(0 to it) }.orEmpty()
+        } else {
+            ((current - 1).coerceAtLeast(0)..(current + 1).coerceAtMost(usable.lines.lastIndex))
+                .map { it to usable.lines[it] }
+        }
+    } else {
+        usable.lines.withIndex().map { it.index to it.value }
+    }
+
+    // Current-only layout: one big line in the middle instead of the list.
+    if (appearance.layout == LyricsLayout.CurrentOnly && usable.isSynced) {
+        Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+            val idx = current.coerceAtLeast(0)
+            usable.lines.getOrNull(idx)?.let { LineText(idx, it) }
+        }
+        return
+    }
+
+    val listState = rememberLazyListState()
+    val isDragged by listState.interactionSource.collectIsDraggedAsState()
+    var lastUserScroll by remember { mutableLongStateOf(0L) }
+    if (isDragged) lastUserScroll = System.currentTimeMillis()
+    LaunchedEffect(current) {
+        if (!usable.isSynced || current < 0 || windowed) return@LaunchedEffect
+        if (System.currentTimeMillis() - lastUserScroll < 3_000) return@LaunchedEffect
+        val viewport = listState.layoutInfo.viewportSize.height
+        val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == current }
+        if (info != null) {
+            listState.animateScrollBy((info.offset - viewport / 3).toFloat())
+        } else {
+            listState.animateScrollToItem(current, -viewport / 3)
+        }
+    }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize().testTag("immersive_lyrics_list"),
+        contentPadding = PaddingValues(top = 88.dp, bottom = 112.dp),
+    ) {
+        itemsIndexed(pairs, key = { _, pair -> "${pair.first}:${pair.second.timeMs}" }) { _, pair ->
+            LineText(pair.first, pair.second)
+        }
+    }
+}
+
+private tailrec fun android.content.Context.findActivityCompat(): android.app.Activity? = when (this) {
+    is Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivityCompat()
+    else -> null
+}

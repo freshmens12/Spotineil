@@ -4,6 +4,30 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.26.1] - 2026-12-15
+
+### Added
+- **Immersive cover**: a new cover style where the artwork fills the whole screen behind Now playing (the music video does too, when you tap it), with the header and every control inside it over the picture — a fixed layout fitted to your phone's screen, with the same buttons and gestures as every other style, on the search player and on the regular full player alike. The artwork is loaded at full size so it stays sharp. Its Full screen button turns the phone sideways: the music video playing dimmed behind everything and fitted into a square on the left, synced lyrics on the right. Pick it on the cover sheet (touch and hold the cover) or in Settings → Appearance → Immersive cover; turning it off brings back the style you had before.
+- **Cover at the top when scrolling**: on Now playing, once the cover has scrolled away, the mini-player bar appears under the header (cover, title, artist, Play/Pause, Next and the progress line). Tap it to jump back to the cover. On by default; Settings → Playback turns it off.
+- **Soft glass**: a new theme whose panels you can see straight through, so your own picture or video — or the theme's colour when you have not set one — is what the app is drawn on. Settings → Appearance → Theme.
+- **Your own background**: pick a picture or a video from your phone and it sits behind every screen. A video loops silently while Spotineil is open and pauses as soon as you leave it, so it never plays in the background. Full-screen views like the player still cover it with their own artwork. Settings → Appearance → Background.
+
+### Changed
+- **Frosted glass**: the see-through theme Spotineil had before is now called **Frosted glass** and looks exactly the same, so a phone that had it keeps the look. The new **Soft glass** is clearly different: almost no panel, its own neutral charcoal backdrop, and your picture or video showing straight through.
+- **New installs start in English**: a freshly installed Spotineil opens in English even when the phone itself is set to Spanish or Filipino. A phone that updates keeps whatever language it had. Settings → General → Language still offers Automatic, English, Español and Tagalog.
+- **Share Spotineil moved out of General and onto the support footer below Support the developer**, where the other links to the project live.
+
+### Fixed
+- **Music videos that exist now load instead of failing**: switching to Video no longer gives up with "Couldn't play the music video" on the first hiccup — stream resolving, soundtrack alignment and mid-playback errors each retry once on fresh stream URLs before anything is shown as failed.
+- **The landscape video copies play smoothly together**: the background and the left-hand video in Immersive full screen ran from one shared decoder output, which made one of them a slideshow; the background now has its own small synced player.
+- **Returning to the player in Immersive no longer closes the app**: tapping the mini player after going back crashed Spotineil when the Immersive cover was on.
+- **Switching to Video only shows a real music video**: lyric, audio, visualizer, karaoke and instrumental videos no longer count as a song's music video. When a song has none, the player says "No music video found for this song" instead of showing some other video.
+- **Seeking forward no longer skips the song**: seeks stop short of the very end, a manual seek into a song's outro no longer triggers the outro skip, and a seek-bar drag left over from the previous song can't seek the next one.
+- **First search for new users**: when YouTube Music refuses a phone's language or country (400 or 403), the app now switches itself to English (US) and retries within the same request, so search works from the first try instead of showing an error.
+- **Search said "Something went wrong." on many phones**: YouTube Music refuses a phone language or country it does not serve (English (Philippines), English (Canada), Arabic (Saudi Arabia), Macau, and others) with an error for every request, so search, Home, charts, artist pages and suggestions all failed. The app now asks YouTube Music in a language and country it accepts and, if it is still refused, switches itself to English (US) and tries again — search works from the first try.
+- **A failed YouTube request now says what happened**: the music service having trouble, or no connection, is shown instead of the catch-all "Something went wrong."
+- The first search no longer gives up quite so early on a slow connection.
+
 ## [1.26.0] - 2026-12-13
 
 ### Added

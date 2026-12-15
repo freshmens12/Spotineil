@@ -142,6 +142,8 @@ class FreePlayer @Inject constructor(
     fun nextYouTube() = player.next()
     fun previousYouTube() = player.previous()
     fun seekTo(positionMs: Long) = player.seekTo(positionMs)
+    fun toggleShuffle() = player.toggleShuffle()
+    fun cycleRepeat() = player.cycleRepeat()
 
     /** Replaces everything after the current song (Start radio / autoplay). */
     fun setYouTubeUpNext(videos: List<YouTubeVideo>) {

@@ -56,6 +56,9 @@
     <string name="ui_cover_cassette_desc">Isang cassette tape na ang cover ang label, umiikot ang mga reel</string>
     <string name="ui_cover_neon">Neon</string>
     <string name="ui_cover_neon_desc">May neon na ilaw sa kulay ng cover na umiikot dito at lumiliwanag sa beat</string>
+    <string name="ui_cover_immersive">Immersive</string>
+    <string name="ui_cover_immersive_desc">Pinupuno ng artwork ang buong itaas ng player, mula gilid hanggang gilid, na may mga kontrol sa ibabaw nito</string>
+    <string name="ui_lyrics_not_available">Walang lyrics</string>
     <string name="ui_download_all">I-download lahat</string>
     <string name="ui_download_all_title">I-download ang “%1$s”?</string>
     <plurals name="ui_download_all_body"><item quantity="one">Mase-save ang %1$d kanta sa sarili nitong folder, “%2$s”, sa loob ng downloads folder mo, kasama ang playlist file para makita ito ng mga music player.</item><item quantity="other">Mase-save ang %1$d kanta sa sarili nilang folder, “%2$s”, sa loob ng downloads folder mo, nakanumero ayon sa pagkakasunod at may playlist file para makita sila ng mga music player bilang isa.</item></plurals>

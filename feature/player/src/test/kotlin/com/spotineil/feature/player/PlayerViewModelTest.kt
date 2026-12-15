@@ -78,12 +78,14 @@ private class FakeCatalog : com.spotineil.core.data.innertube.InnerTubeCatalogRe
 private class FakeSettingsRepository : com.spotineil.core.data.repository.SettingsRepository {
     override val settings = kotlinx.coroutines.flow.flowOf(com.spotineil.core.model.UserSettings())
     override suspend fun setThemeMode(mode: com.spotineil.core.model.ThemeMode) = Unit
+    override suspend fun setBackground(uri: String?, isVideo: Boolean) = Unit
     override suspend fun setAccent(accent: com.spotineil.core.model.AccentColor) = Unit
     override suspend fun setTextSize(size: com.spotineil.core.model.TextSize) = Unit
     override suspend fun setFont(font: com.spotineil.core.model.AppFont) = Unit
     override suspend fun setTextColor(color: com.spotineil.core.model.TextColor) = Unit
     override suspend fun setDataSaver(enabled: Boolean) = Unit
     override suspend fun setLanguage(language: com.spotineil.core.model.AppLanguage) = Unit
+    override suspend fun setLanguageIfUnset(language: com.spotineil.core.model.AppLanguage) = false
     override suspend fun setLibrarySort(sort: com.spotineil.core.model.LibrarySort) = Unit
     override suspend fun setLibraryGrid(grid: Boolean) = Unit
     override suspend fun setGuestMode(enabled: Boolean) = Unit
@@ -93,6 +95,8 @@ private class FakeSettingsRepository : com.spotineil.core.data.repository.Settin
     override suspend fun setDownloadsWifiOnly(enabled: Boolean) = Unit
     override suspend fun setCoverStyle(style: com.spotineil.core.model.CoverStyle) = Unit
     override suspend fun setAnimatedArtwork(enabled: Boolean) = Unit
+    override suspend fun setImmersiveCover(enabled: Boolean) = Unit
+    override suspend fun setShowCoverAtTopOnScroll(enabled: Boolean) = Unit
     override suspend fun setUseSystemColors(enabled: Boolean) = Unit
     override suspend fun setVisualizerEnabled(enabled: Boolean) = Unit
     override suspend fun setVisualizerStyle(style: com.spotineil.core.model.VisualizerStyle) = Unit

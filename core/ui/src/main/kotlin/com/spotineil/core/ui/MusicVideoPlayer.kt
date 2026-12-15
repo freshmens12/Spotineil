@@ -82,6 +82,19 @@ class MusicVideoPlayer @Inject constructor(
     /** Where it can be shown; the newest one gets the picture. */
     private val views = ArrayList<TextureView>()
 
+    /**
+     * Where the background mirror can be shown (the Immersive landscape backdrop). It is a second,
+     * smallest-size player opened lazily while a mirror view exists, synced from the same song
+     * clock in [follow] — one decoder cannot feed two views at full frame rate (they would
+     * steal each other's frames, which looks like a slideshow on the loser).
+     */
+    private val mirrorViews = ArrayList<TextureView>()
+    private var activePlaying: Playing? = null
+    private var currentMediaId: String? = null
+    private var currentVideo: ReadyMusicVideo? = null
+    private var currentEnd = 0L
+    private var currentSizes: List<VideoSize> = emptyList()
+
     /** What the phone (not the internet) turned out to manage, until the app is closed. */
     private var phoneLimit = Int.MAX_VALUE
 
@@ -142,27 +155,78 @@ class MusicVideoPlayer @Inject constructor(
         if (next != null) player?.setVideoTextureView(next) else player?.clearVideoTextureView(view)
     }
 
+    /** Shows this view on the mirror (background) player, opening it at the smallest size if needed. */
+    fun showMirror(view: TextureView) {
+        mirrorViews += view
+        val playing = activePlaying ?: return
+        val mirror = playing.mirror ?: openMirror(playing) ?: return
+        mirror.player.setVideoTextureView(view)
+    }
+
+    fun hideMirror(view: TextureView) {
+        mirrorViews -= view
+        val playing = activePlaying
+        val mirror = playing?.mirror ?: return
+        val next = mirrorViews.lastOrNull()
+        if (next != null) {
+            mirror.player.setVideoTextureView(next)
+        } else {
+            mirror.player.clearVideoTextureView(view)
+            mirror.player.release()
+            playing.mirror = null
+        }
+    }
+
+    /** Opens the mirror at the smallest available size, at the song's current video position. */
+    private fun openMirror(playing: Playing): Opened? {
+        val mediaId = currentMediaId ?: return null
+        val ready = currentVideo ?: return null
+        val size = currentSizes.lastOrNull() ?: return null
+        return open(mediaId, ready, size, currentEnd).also { opened ->
+            playing.mirror = opened
+            mirrorViews.lastOrNull()?.let(opened.player::setVideoTextureView)
+        }
+    }
+
     private suspend fun run(mediaId: String, video: ReadyMusicVideo) {
         val finder = videos.blackBars(video.video.id)
         val all = watchSizes(video.stream.sizes, minOf(networkLimit(), phoneLimit))
         var at = 0
         val end = (video.stream.durationMs - END_MARGIN_MS).coerceAtLeast(0L)
         val playing = Playing(open(mediaId, video, all[at], end))
+        activePlaying = playing
+        currentMediaId = mediaId
+        currentVideo = video
+        currentEnd = end
+        currentSizes = all
+        if (mirrorViews.isNotEmpty()) openMirror(playing)
         showing = false
         ratio = all[at].width.toFloat() / all[at].height
         bars = finder.bars
         steadyBars = finder.steady
+        var reopened = false
         try {
             coroutineScope {
                 val barsJob = launch { watchBars(playing, finder) }
                 while (true) {
                     putOnScreen(playing.opened)
-                    val rough = follow(playing.opened, mediaId, video, end, canBeSmaller = at < all.lastIndex) ?: break
+                    val rough = follow(playing, mediaId, video, end, canBeSmaller = at < all.lastIndex)
+                    if (rough == null) {
+                        // follow ended: a playback error gets one fresh-stream reopen (expired
+                        // URLs are the usual cause); only then is it a real failure.
+                        if (playing.opened.error == null) break
+                        if (reopened || !reopenFresh(playing, mediaId, video, end, at)) {
+                            failPlayback()
+                            break
+                        }
+                        reopened = true
+                        continue
+                    }
                     // Get the smaller one ready first: the picture only stands still for a moment.
                     val smaller = open(mediaId, video, all[at + 1], end, aheadMs = SWAP_AHEAD_MS)
                     try {
                         val giveUp = SystemClock.elapsedRealtime() + SWAP_WAIT_MS
-                        follow(playing.opened, mediaId, video, end, canBeSmaller = false) {
+                        follow(playing, mediaId, video, end, canBeSmaller = false) {
                             val now = SongClock.now()?.takeIf { it.mediaId == mediaId }?.let { video.timeline.videoTime(it.positionMs) }
                             // When the music is (almost) where the smaller one starts.
                             val due = now == null || now >= smaller.player.currentPosition - SWAP_EARLY_MS
@@ -175,7 +239,14 @@ class MusicVideoPlayer @Inject constructor(
                     }
                     if (playing.opened.error != null || smaller.player.playbackState != Player.STATE_READY) {
                         smaller.player.release()
-                        if (playing.opened.error != null) break // already said so
+                        if (playing.opened.error != null) {
+                            if (reopened || !reopenFresh(playing, mediaId, video, end, at)) {
+                                failPlayback()
+                                break
+                            }
+                            reopened = true
+                            continue
+                        }
                         at = all.lastIndex // it didn't load: stay with this one
                         continue
                     }
@@ -194,6 +265,9 @@ class MusicVideoPlayer @Inject constructor(
         } finally {
             if (player === playing.opened.player) player = null
             playing.opened.player.release()
+            playing.mirror?.player?.release()
+            playing.mirror = null
+            if (activePlaying === playing) activePlaying = null
             if (this.video === video || this.video == null) {
                 showing = false
                 watching = false
@@ -214,7 +288,11 @@ class MusicVideoPlayer @Inject constructor(
 
     private enum class Rough { Phone, Internet }
 
-    private class Playing(var opened: Opened)
+    private class Playing(var opened: Opened) {
+        /** The background mirror player (smallest size), opened lazily while a mirror view exists. */
+        var mirror: Opened? = null
+        var mirrorReopens = 0
+    }
 
     private class Opened(val player: ExoPlayer) {
         /** Its first picture is on screen. */
@@ -225,6 +303,42 @@ class MusicVideoPlayer @Inject constructor(
     private fun putOnScreen(opened: Opened) {
         player = opened.player
         views.lastOrNull()?.let(opened.player::setVideoTextureView)
+    }
+
+    /** The one failure message, after retries are already exhausted. */
+    private fun failPlayback() {
+        session.onPlaybackFailed()
+        Toast.makeText(context, R.string.ui_video_failed, Toast.LENGTH_SHORT).show()
+    }
+
+    /**
+     * Reopens the video (and the mirror, if any) on freshly resolved stream URLs, at the current
+     * song position. Expired SABR URLs are the usual cause of a mid-song playback error, so one
+     * fresh reopen usually plays straight on. False when even resolving fresh failed.
+     */
+    private suspend fun reopenFresh(playing: Playing, mediaId: String, video: ReadyMusicVideo, end: Long, at: Int): Boolean {
+        return try {
+            videos.forgetStream(video.video.id)
+            val fresh = videos.stream(video.video.id, forceRefresh = true)
+            val freshAll = watchSizes(fresh.sizes, minOf(networkLimit(), phoneLimit))
+            val size = freshAll.getOrElse(at) { freshAll.last() }
+            val ready = ReadyMusicVideo(video.video, fresh, video.timeline)
+            val opened = open(mediaId, ready, size, end)
+            playing.opened.player.release()
+            playing.opened = opened
+            ratio = size.width.toFloat() / size.height
+            currentVideo = ready
+            currentSizes = freshAll
+            playing.mirror?.player?.release()
+            playing.mirror = null
+            if (mirrorViews.isNotEmpty()) openMirror(playing)
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("MWV", "music video reopen failed", e)
+            false
+        }
     }
 
     private fun open(mediaId: String, video: ReadyMusicVideo, size: VideoSize, end: Long, aheadMs: Long = 0L): Opened {
@@ -252,13 +366,14 @@ class MusicVideoPlayer @Inject constructor(
      * when the video can't be played any more (or [until] says it's time).
      */
     private suspend fun follow(
-        opened: Opened,
+        playing: Playing,
         mediaId: String,
         video: ReadyMusicVideo,
         end: Long,
         canBeSmaller: Boolean,
         until: () -> Boolean = { false },
     ): Rough? {
+        val opened = playing.opened
         val p = opened.player
         val clock = SmoothClock()
         val follower = SongFollower()
@@ -268,9 +383,10 @@ class MusicVideoPlayer @Inject constructor(
         var landed = false
         var moving = false // it played normally at the last check
         while (!until()) {
-            if (opened.error != null) {
-                session.onPlaybackFailed()
-                Toast.makeText(context, R.string.ui_video_failed, Toast.LENGTH_SHORT).show()
+            opened.error?.let { error ->
+                // Not the failure message yet: the caller reopens once on fresh stream URLs
+                // (expired ones are the usual cause) and only gives up after that fails too.
+                android.util.Log.w("MWV", "music video playback error (${error.errorCodeName})", error)
                 return null
             }
             val now = SystemClock.elapsedRealtime()
@@ -279,6 +395,7 @@ class MusicVideoPlayer @Inject constructor(
             val target = position?.let { video.timeline.videoTime(it) }
             if (song == null || target == null || target < 0 || target > end) {
                 p.playWhenReady = false
+                playing.mirror?.player?.playWhenReady = false
                 moving = false
                 report(false, opened, playing = false)
                 delay(CHECK_MS)
@@ -348,6 +465,28 @@ class MusicVideoPlayer @Inject constructor(
                 if (watch.isLoadingTooSlow(now) && canBeSmaller) return Rough.Internet
             }
             p.playWhenReady = song.isPlaying && !hold
+            // The background mirror follows the same target, with a gentle correction seek only
+            // when it drifts (it is dimmed and low-resolution, so a few hundred ms is invisible).
+            playing.mirror?.let { mirror ->
+                val mirrorError = mirror.error
+                if (mirrorError != null) {
+                    // A dead mirror only costs the background: reopen it a couple of times, then
+                    // leave it (the square keeps playing; the background view just goes dark).
+                    android.util.Log.w("MWV", "music video mirror error (${mirrorError.errorCodeName})", mirrorError)
+                    mirror.player.release()
+                    playing.mirror = null
+                    if (playing.mirrorReopens < 2 && mirrorViews.isNotEmpty()) {
+                        playing.mirrorReopens++
+                        openMirror(playing)?.player?.playWhenReady = p.playWhenReady
+                    }
+                } else {
+                    val mp = mirror.player
+                    mp.playWhenReady = p.playWhenReady
+                    if (abs(target - mp.currentPosition) > MIRROR_SEEK_MS) {
+                        mp.seekTo(target.coerceAtMost(end))
+                    }
+                }
+            }
             // Let go again right on time, not up to a whole check too late.
             delay(if (hold) (-off / song.speed).toLong().coerceIn(MIN_CHECK_MS, CHECK_MS) else CHECK_MS)
         }
@@ -403,6 +542,7 @@ class MusicVideoPlayer @Inject constructor(
         const val FIRST_JUMP_MS = 500L
         const val MAX_JUMP_AHEAD_MS = 4_000L
         const val LOST_MS = 15_000L
+        const val MIRROR_SEEK_MS = 600L
         const val LOST_RETRY_MS = 5_000L
         const val SWAP_AHEAD_MS = 2_500L
         const val SWAP_WAIT_MS = 10_000L

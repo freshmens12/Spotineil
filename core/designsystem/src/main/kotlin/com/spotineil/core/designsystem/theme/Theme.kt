@@ -108,11 +108,15 @@ private fun lightScheme(accent: Color): ColorScheme {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Soft glass: a dark, softly coloured backdrop with translucent, lightly outlined panels.
+// Soft glass: almost no panel at all, over a neutral charcoal backdrop. Frosted glass keeps the
+// heavier navy gradient; the two themes should never look like the same thing.
 // ---------------------------------------------------------------------------------------------
 
-/** True in the Soft glass theme (panels are translucent and sit on the coloured backdrop). */
+/** True in the frosted or soft glass theme: panels sit on the backdrop instead of a flat colour. */
 val LocalGlass = staticCompositionLocalOf { false }
+
+/** True in the new Soft glass theme: panels are almost invisible, so the background shows through. */
+val LocalSoftGlass = staticCompositionLocalOf { false }
 
 private val GlassTint = Color.White
 private val GlassBase = Color(0xFF15152E)
@@ -145,6 +149,47 @@ private fun glassScheme(accent: Color): ColorScheme {
         inverseOnSurface = base,
         outline = GlassTint.copy(alpha = 0.38f),
         outlineVariant = GlassTint.copy(alpha = 0.18f),
+        error = Color(0xFFFF8A95),
+        onError = Color.Black,
+    )
+}
+
+// ---------------------------------------------------------------------------------------------
+// Soft glass: nearly invisible panels, so the person's own picture or video (or the accent
+// gradient when there is none) is what the app is drawn on.
+// ---------------------------------------------------------------------------------------------
+
+private val SoftGlassBase = Color(0xFF0B0B0F)
+
+private fun softGlassScheme(accent: Color): ColorScheme {
+    val tint = Color.White
+    return darkColorScheme(
+        primary = accent,
+        onPrimary = Color.Black,
+        primaryContainer = accent.copy(alpha = 0.18f).compositeOver(SoftGlassBase),
+        onPrimaryContainer = Color.White,
+        secondary = Color(0xFFE2E2EE),
+        onSecondary = Color.Black,
+        secondaryContainer = tint.copy(alpha = 0.05f),
+        onSecondaryContainer = Color.White,
+        tertiary = accent,
+        // Transparent, so the picture, video or backdrop shows through every screen.
+        background = Color.Transparent,
+        onBackground = Color.White,
+        surface = Color.Transparent,
+        onSurface = Color.White,
+        surfaceVariant = tint.copy(alpha = 0.035f),
+        onSurfaceVariant = Color(0xFFE8E8F2),
+        surfaceContainerLowest = Color.Transparent,
+        // Almost no panel: a few percent of white, and nothing else. Frosted glass is 6–16%.
+        surfaceContainerLow = tint.copy(alpha = 0.015f),
+        surfaceContainer = tint.copy(alpha = 0.03f),
+        surfaceContainerHigh = tint.copy(alpha = 0.045f),
+        surfaceContainerHighest = tint.copy(alpha = 0.07f),
+        inverseSurface = Color.White.copy(alpha = 0.94f),
+        inverseOnSurface = SoftGlassBase,
+        outline = tint.copy(alpha = 0.20f),
+        outlineVariant = tint.copy(alpha = 0.08f),
         error = Color(0xFFFF8A95),
         onError = Color.Black,
     )
@@ -219,6 +264,10 @@ private fun sepiaScheme(accent: Color): ColorScheme {
     )
 }
 
+// ---------------------------------------------------------------------------------------------
+// Frosted glass backdrop: deep navy with soft blobs of the accent, violet and cyan.
+// ---------------------------------------------------------------------------------------------
+
 /** The glass backdrop: deep navy with soft blobs of the accent, violet and cyan. */
 private fun Modifier.glassBackdrop(accent: Color): Modifier = drawBehind {
     val w = size.width
@@ -238,15 +287,53 @@ private fun Modifier.glassBackdrop(accent: Color): Modifier = drawBehind {
     blob(Color(0xFF22D3EE).copy(alpha = 0.20f), 0.15f, 0.95f, w * 0.85f)
 }
 
+// ---------------------------------------------------------------------------------------------
+// Soft glass backdrop: neutral charcoal with one faint accent bloom. Deliberately not the navy,
+// violet and cyan of Frosted glass, so the two themes never look like the same one.
+// ---------------------------------------------------------------------------------------------
+
+/** The Soft glass backdrop: flat charcoal with one very faint accent bloom. */
+private fun Modifier.softGlassBackdrop(accent: Color): Modifier = drawBehind {
+    val w = size.width
+    val h = size.height
+    drawRect(
+        Brush.linearGradient(
+            listOf(Color(0xFF191920), Color(0xFF0B0B0F), Color(0xFF141419)),
+            start = Offset(0f, 0f),
+            end = Offset(w, h),
+        ),
+    )
+    drawRect(
+        Brush.radialGradient(
+            listOf(accent.copy(alpha = 0.10f), Color.Transparent),
+            center = Offset(w * 0.15f, h * 0.05f),
+            radius = w * 0.9f,
+        ),
+    )
+}
+
 /** A frosted panel: translucent white with a soft light edge. Falls back to a plain tint outside the glass theme. */
 @Composable
-fun Modifier.glassPanel(shape: Shape, fill: Float = 0.12f, scrim: Float = 0f): Modifier =
-    if (!LocalGlass.current) this
-    else this
+fun Modifier.glassPanel(shape: Shape, fill: Float = 0.12f, scrim: Float = 0f): Modifier {
+    if (!LocalGlass.current) return this
+    val soft = LocalSoftGlass.current
+    return this
         .clip(shape)
-        .background(GlassBase.copy(alpha = scrim))
-        .background(GlassTint.copy(alpha = fill))
-        .border(1.dp, Brush.verticalGradient(listOf(GlassTint.copy(alpha = 0.38f), GlassTint.copy(alpha = 0.08f))), shape)
+        // Soft glass keeps only a trace of the dark base and the white fill, so the picture or the
+        // backdrop behind the panel is what you see. Frosted glass keeps its full frosted values.
+        .background((if (soft) SoftGlassBase else GlassBase).copy(alpha = if (soft) scrim * 0.08f else scrim))
+        .background(GlassTint.copy(alpha = if (soft) fill * 0.25f else fill))
+        .border(
+            1.dp,
+            Brush.verticalGradient(
+                listOf(
+                    GlassTint.copy(alpha = if (soft) 0.10f else 0.38f),
+                    GlassTint.copy(alpha = if (soft) 0.02f else 0.08f),
+                ),
+            ),
+            shape,
+        )
+}
 
 /**
  * The colour to paint under a full-screen layer that must hide what is behind it (the full player).
@@ -254,19 +341,36 @@ fun Modifier.glassPanel(shape: Shape, fill: Float = 0.12f, scrim: Float = 0f): M
  * page underneath through it; this is the solid base colour of the glass backdrop instead.
  */
 @Composable
-fun opaqueBackground(): Color = if (LocalGlass.current) GlassBase else MaterialTheme.colorScheme.background
+fun opaqueBackground(): Color = when {
+    LocalSoftGlass.current -> SoftGlassBase
+    LocalGlass.current -> GlassBase
+    else -> MaterialTheme.colorScheme.background
+}
 
-// Dialogs, sheets and menus sit over content, so in the glass theme they get a dark, mostly opaque glass.
+// Dialogs, sheets and menus sit over content, so in a glass theme they get a dark, mostly opaque glass.
 private val GlassOverlay = Color(0xFF22224A).copy(alpha = 0.94f)
+private val SoftGlassOverlay = Color(0xFF15151F).copy(alpha = 0.92f)
 
 @Composable
-fun dialogContainer(): Color = if (LocalGlass.current) GlassOverlay else MaterialTheme.colorScheme.surfaceContainerHigh
+fun dialogContainer(): Color = when {
+    LocalSoftGlass.current -> SoftGlassOverlay
+    LocalGlass.current -> GlassOverlay
+    else -> MaterialTheme.colorScheme.surfaceContainerHigh
+}
 
 @Composable
-fun sheetContainer(): Color = if (LocalGlass.current) GlassOverlay else MaterialTheme.colorScheme.surfaceContainerLow
+fun sheetContainer(): Color = when {
+    LocalSoftGlass.current -> SoftGlassOverlay
+    LocalGlass.current -> GlassOverlay
+    else -> MaterialTheme.colorScheme.surfaceContainerLow
+}
 
 @Composable
-fun menuContainer(): Color = if (LocalGlass.current) GlassOverlay else MaterialTheme.colorScheme.surfaceContainer
+fun menuContainer(): Color = when {
+    LocalSoftGlass.current -> SoftGlassOverlay
+    LocalGlass.current -> GlassOverlay
+    else -> MaterialTheme.colorScheme.surfaceContainer
+}
 
 private fun Color.compositeOver(background: Color): Color {
     val a = alpha
@@ -284,7 +388,7 @@ private fun Color.darken(fraction: Float) = Color(red * (1 - fraction), green * 
 fun isAppInDarkTheme(mode: ThemeMode): Boolean = when (mode) {
     ThemeMode.System -> isSystemInDarkTheme()
     ThemeMode.Light -> false
-    ThemeMode.Dark, ThemeMode.Amoled, ThemeMode.Glass, ThemeMode.Midnight -> true
+    ThemeMode.Dark, ThemeMode.Amoled, ThemeMode.Glass, ThemeMode.SoftGlass, ThemeMode.Midnight -> true
     ThemeMode.Sepia -> false
 }
 
@@ -297,17 +401,28 @@ fun SpotineilTheme(
     font: AppFont = AppFont.Manrope,
     textSize: TextSize = TextSize.Normal,
     textColor: TextColor = TextColor.Default,
+    /** A picture or video is set behind the app, so the theme must not paint over it. */
+    customBackground: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val accentColor = Color(accent.argb)
     val glass = themeMode == ThemeMode.Glass
+    val softGlass = themeMode == ThemeMode.SoftGlass
+    val seeThrough = glass || softGlass
+    // Each glass theme paints its own backdrop, but only when the person has not chosen a
+    // background of their own: Frosted glass the navy one, Soft glass the neutral charcoal one.
+    val backdropPaint = when {
+        !seeThrough || customBackground -> Modifier
+        softGlass -> Modifier.softGlassBackdrop(accentColor)
+        else -> Modifier.glassBackdrop(accentColor)
+    }
     val dark = isAppInDarkTheme(themeMode)
     val context = LocalContext.current
     val dynamic = useSystemColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val scheme = when {
-        // A plain colour scheme (the accent-based one, or the system's) is the same for every theme
-        // except Soft glass, which needs its translucent surfaces whatever the theme is.
+        // Both glass themes are see-through: the picture, video or gradient behind shows through.
         glass -> glassScheme(accentColor)
+        softGlass -> softGlassScheme(accentColor)
         themeMode == ThemeMode.Midnight -> midnightScheme(accentColor)
         themeMode == ThemeMode.Sepia -> sepiaScheme(accentColor)
         dynamic && dark -> dynamicDarkColorScheme(context)
@@ -324,21 +439,32 @@ fun SpotineilTheme(
         val l = it.luminance()
         (maxOf(l, background) + 0.05f) / (minOf(l, background) + 0.05f) >= 3f
     }
-    val textScheme = if (chosenText == null) scheme else scheme.copy(
+    val painted = if (chosenText == null) scheme else scheme.copy(
         onSurface = chosenText,
         onBackground = chosenText,
         onSurfaceVariant = chosenText.copy(alpha = 0.78f),
     )
+    // With the person's own background, the theme's flat background must get out of the way —
+    // otherwise Dark or Light would hide the picture behind an opaque colour.
+    val textScheme = if (customBackground && !seeThrough) {
+        painted.copy(background = Color.Transparent, surface = Color.Transparent)
+    } else {
+        painted
+    }
     val typography = remember(font, textSize) { appTypography(font, textSize.scale) }
-    CompositionLocalProvider(LocalDataSaver provides dataSaver, LocalGlass provides glass) {
+    CompositionLocalProvider(
+        LocalDataSaver provides dataSaver,
+        LocalGlass provides seeThrough,
+        LocalSoftGlass provides softGlass,
+    ) {
         MaterialTheme(
             colorScheme = textScheme,
             typography = typography,
             shapes = SpotineilShapes,
         ) {
             // Always the same Box: wrapping the content only for one theme would rebuild the whole app
-            // (and send it back to Home) every time the theme is switched to or from Soft glass.
-            Box(Modifier.fillMaxSize().then(if (glass) Modifier.glassBackdrop(accentColor) else Modifier)) { content() }
+            // (and send it back to Home) every time the theme is switched to or from a glass theme.
+            Box(Modifier.fillMaxSize().then(backdropPaint)) { content() }
         }
     }
 }

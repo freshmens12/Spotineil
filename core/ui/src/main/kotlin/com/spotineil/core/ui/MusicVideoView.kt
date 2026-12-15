@@ -62,6 +62,10 @@ internal class NowPlayingVideo(
     val player: MusicVideoPlayer,
     val toggle: () -> Unit,
     val playPause: () -> Unit,
+    /** Where the lookup got to, so a screen can say "no music video" instead of guessing. */
+    val state: MusicVideoState,
+    /** Whether "Video" is the chosen side of the switch. */
+    val wanted: Boolean,
 ) {
     /** Its picture is on screen. */
     val showing: Boolean get() = ready != null && player.showing
@@ -99,7 +103,7 @@ internal fun rememberNowPlayingVideo(): NowPlayingVideo? {
     LaunchedEffect(ready, lifecycle) {
         if (ready != null) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.player.use(ready) }
     }
-    return NowPlayingVideo(ready, viewModel.player, session::toggle, viewModel.playback::togglePlayPause)
+    return NowPlayingVideo(ready, viewModel.player, session::toggle, viewModel.playback::togglePlayPause, state, wanted)
 }
 
 /**

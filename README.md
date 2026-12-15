@@ -108,7 +108,8 @@ Everything below is free, with no account and no ads.
 - Nine home-screen widgets: **Your playlists** (tap to shuffle), **Player** (2×2), **Now playing** (4×1), **Now playing with progress** (4×2), **Quick picks**, **Mini player** (2×1), **Quick actions** (4×1), **Recently played** (4×2) and **Lyrics** (4×2, the line being sung). The player widgets show the sung line too, and have tap-to-jump and −10s / +10s. Long-press your Home screen, tap Widgets and pick Spotineil.
 
 ### 🎨 Look and language
-- Themes: System, Light, Dark, AMOLED black, **Soft glass**, **Midnight blue** and **Sepia paper**, with 8 accent colours.
+- Themes: System, Light, Dark, AMOLED black, **Frosted glass**, **Soft glass**, **Midnight blue** and **Sepia paper**, with 8 accent colours.
+- **Your own background**: pick a picture or a video from your phone and it sits behind every screen. A video loops silently while the app is open and pauses when you leave it.
 - **Text size, font and text colour** of your choice, with a preview of each.
 - **Settings by category**, with a search box to find any setting.
 - English, Spanish and Tagalog, or Automatic (follows your phone).

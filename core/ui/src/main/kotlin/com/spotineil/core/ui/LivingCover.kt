@@ -105,9 +105,11 @@ fun LivingCover(
     visualizerStyle: VisualizerStyle = LocalVisualizerStyle.current,
 ) {
     val reducedMotion = rememberReducedMotion()
-    val stillCover = style == CoverStyle.Still || reducedMotion
+    // Immersive fills the whole top of Now playing: the picture changes the layout there, so it
+    // stays still and carries no visualizer (the choice is kept for the other styles).
+    val stillCover = style == CoverStyle.Still || style == CoverStyle.Immersive || reducedMotion
     // The visualizer moves, so a Still cover draws it too; only "Remove animations" keeps it off.
-    val showVisualizer = visualizer && isPlaying && !reducedMotion
+    val showVisualizer = visualizer && isPlaying && !reducedMotion && style != CoverStyle.Immersive
     if (stillCover && !showVisualizer) {
         CoverArt(imageUrl, contentDescription, modifier, shape, motionUrl.takeUnless { reducedMotion }, isPlaying)
         return
@@ -144,6 +146,8 @@ fun LivingCover(
             // A moving cover would be stretched on the wide label: the picture only.
             CoverStyle.Cassette -> CassetteCover({ m, s -> CoverArt(imageUrl, contentDescription, m, s, null, isPlaying) }, motion, glow, inner)
             CoverStyle.Neon -> NeonCover(art, motion, glow, inner, shape)
+            // Unreachable (Immersive returns as still above); kept so the list stays complete.
+            CoverStyle.Immersive -> DriftCover(art, motion, glow, inner, shape)
             CoverStyle.Living, CoverStyle.Still -> DriftCover(art, motion, glow, inner, shape)
         }
         // In front of the cover, so it is actually seen: light waves over the artwork, cut to the

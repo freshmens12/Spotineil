@@ -1,6 +1,17 @@
 package com.spotineil.core.model
 
-enum class ThemeMode { System, Light, Dark, Amoled, Glass, Midnight, Sepia }
+enum class ThemeMode {
+    System,
+    Light,
+    Dark,
+    Amoled,
+    /** Frosted panels over a deep navy gradient backdrop. */
+    Glass,
+    /** Panels you can see straight through, over a picture, a video or the theme's own colour. */
+    SoftGlass,
+    Midnight,
+    Sepia,
+}
 
 /** Preset accent colors (ARGB). The first one is the default Spotineil green. */
 enum class AccentColor(val argb: Long) {
@@ -45,6 +56,12 @@ enum class CoverStyle {
 
     /** A neon light in the cover's colours runs around its edge and flares on the beat. */
     Neon,
+
+    /**
+     * The artwork fills the whole top of Now playing, edge to edge, with the title, lyric line,
+     * buttons and seek bar over it. Its full-screen view turns the phone sideways for the lyrics.
+     */
+    Immersive,
 }
 
 /**
@@ -330,6 +347,13 @@ data class PlaylistCleanupSettings(
 data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.Dark,
     val accent: AccentColor = AccentColor.Green,
+    /**
+     * The picture or video the person picked as the background behind every screen
+     * (Settings → Appearance). Null means the theme's own background.
+     */
+    val backgroundUri: String? = null,
+    /** True when [backgroundUri] is a video that loops while the app is open. */
+    val backgroundIsVideo: Boolean = false,
     /** How big the text is drawn. */
     val textSize: TextSize = TextSize.Normal,
     /** The typeface. */
@@ -375,6 +399,11 @@ data class UserSettings(
     val floatingPlayerY: Float? = null,
     /** What the customizable player gestures do (see [GestureConfig]). */
     val gestures: GestureConfig = GestureConfig(),
+    /**
+     * On Now playing, a small player shows at the top once the cover has scrolled away
+     * (Settings → Playback). On by default.
+     */
+    val showCoverAtTopOnScroll: Boolean = true,
     /** Intro/outro skipping (Settings → Playback). Off by default; see [SkipSegment]. */
     val skipIntroEnabled: Boolean = false,
     val skipOutroEnabled: Boolean = false,

@@ -88,6 +88,10 @@
     <string name="free_no_tracks">No playable songs here.</string>
     <!-- YouTube (main catalog) -->
     <string name="yt_now_playing">Now playing</string>
+    <string name="yt_top_expand">Show player controls</string>
+    <string name="yt_top_soft">Back to the cover</string>
+    <string name="yt_shuffle">Shuffle</string>
+    <string name="yt_repeat">Repeat</string>
     <string name="yt_like">Add to Liked Songs</string>
     <string name="yt_unlike">Remove from Liked Songs</string>
     <string name="yt_previous">Previous</string>

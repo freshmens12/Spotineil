@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
@@ -12,6 +14,7 @@ import coil.memory.MemoryCache
 import com.spotineil.app.widget.WidgetLink
 import com.spotineil.app.widget.WidgetUpdater
 import com.spotineil.core.common.SpotifyAppConfig
+import com.spotineil.core.model.AppLanguage
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -22,6 +25,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 @HiltAndroidApp
 class SpotineilApplication : Application(), ImageLoaderFactory {
@@ -38,6 +42,7 @@ class SpotineilApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        seedNewInstallDefaults()
         CrashReporter.install(this)
         // Arm the crash log from the setting as soon as the process starts, not only once the main
         // screen opens. Playback runs in a service: started from a widget, Bluetooth or Android
@@ -56,6 +61,44 @@ class SpotineilApplication : Application(), ImageLoaderFactory {
         panelSync.start()
         partySync.start()
     }
+
+    /**
+     * A new install opens in English; a phone that updates keeps the language it had.
+     *
+     * Runs once, on the first launch after installing, before any screen exists: AppCompat is
+     * given the locale up front, so even the first frame is English instead of the phone's
+     * language, and the settings DataStore stores the choice so the row (and every later start)
+     * agrees. Only ever applied when nothing is stored, so a pick made after this, or one returned
+     * by the account backup, is never changed. The marker keeps later launches from running this
+     * again — otherwise a person who picked Spanish would see English first on every start.
+     */
+    private fun seedNewInstallDefaults() {
+        val prefs = getSharedPreferences(APP_DEFAULTS_PREFS, MODE_PRIVATE)
+        if (!isFreshInstall()) return
+        if (!prefs.getBoolean(KEY_LANGUAGE_SEEDED, false)) {
+            val wroteLanguage = runCatching {
+                runBlocking { settings.setLanguageIfUnset(AppLanguage.English) }
+            }.getOrDefault(false)
+            if (wroteLanguage) {
+                AppCompatDelegate.setApplicationLocales(
+                    LocaleListCompat.forLanguageTags(AppLanguage.English.tag),
+                )
+            }
+            prefs.edit().putBoolean(KEY_LANGUAGE_SEEDED, true).apply()
+        }
+    }
+
+    /**
+     * True on the first launch after installing, false once the app has been updated in place.
+     * Android records both times at install; any update (sideloaded, from Studio or the store)
+     * moves the second one. If the times cannot be read, assume an existing install and leave
+     * the language alone — the safer mistake for someone who already had a choice.
+     */
+    @Suppress("DEPRECATION")
+    private fun isFreshInstall(): Boolean = runCatching {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        info.lastUpdateTime - info.firstInstallTime <= FRESH_INSTALL_WINDOW_MS
+    }.getOrDefault(false)
 
     /**
      * Long-press the app icon: Liked Songs, Downloads, Wrapped, Shuffle Liked Songs.
@@ -95,6 +138,16 @@ class SpotineilApplication : Application(), ImageLoaderFactory {
         .diskCache { DiskCache.Builder().directory(cacheDir.resolve("images")).maxSizeBytes(150L * 1024 * 1024).build() }
         .build()
 }
+
+/**
+ * Install and update times are a few milliseconds apart on a fresh install (two separate
+ * system writes) and at least seconds apart on a real update.
+ */
+private const val FRESH_INSTALL_WINDOW_MS = 5_000L
+
+/** Where the one-time new-install defaults are recorded. */
+private const val APP_DEFAULTS_PREFS = "app_defaults"
+private const val KEY_LANGUAGE_SEEDED = "language_seeded"
 
 @Module
 @InstallIn(SingletonComponent::class)

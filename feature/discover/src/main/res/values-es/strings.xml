@@ -89,6 +89,10 @@
     <string name="free_no_tracks">No hay canciones reproducibles.</string>
     <!-- YouTube (catálogo principal) -->
     <string name="yt_now_playing">Reproduciendo</string>
+    <string name="yt_top_expand">Mostrar los controles del reproductor</string>
+    <string name="yt_top_soft">Volver a la portada</string>
+    <string name="yt_shuffle">Aleatorio</string>
+    <string name="yt_repeat">Repetir</string>
     <string name="yt_like">Añadir a Canciones que te gustan</string>
     <string name="yt_unlike">Quitar de Canciones que te gustan</string>
     <string name="yt_previous">Anterior</string>

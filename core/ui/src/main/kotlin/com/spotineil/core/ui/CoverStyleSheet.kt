@@ -298,6 +298,7 @@ fun CoverStyle.labelRes(): Int = when (this) {
     CoverStyle.Ripples -> R.string.ui_cover_ripples
     CoverStyle.Cassette -> R.string.ui_cover_cassette
     CoverStyle.Neon -> R.string.ui_cover_neon
+    CoverStyle.Immersive -> R.string.ui_cover_immersive
 }
 
 @StringRes
@@ -320,4 +321,5 @@ fun CoverStyle.descriptionRes(): Int = when (this) {
     CoverStyle.Ripples -> R.string.ui_cover_ripples_desc
     CoverStyle.Cassette -> R.string.ui_cover_cassette_desc
     CoverStyle.Neon -> R.string.ui_cover_neon_desc
+    CoverStyle.Immersive -> R.string.ui_cover_immersive_desc
 }
