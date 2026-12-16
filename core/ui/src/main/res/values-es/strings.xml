@@ -106,6 +106,10 @@
     <string name="ui_video_pause">Pausar</string>
     <string name="ui_video_next">Siguiente</string>
     <string name="ui_video_previous">Anterior</string>
+<string name="ui_video_back_10">Retroceder 10 segundos</string>
+<string name="ui_video_forward_10">Avanzar 10 segundos</string>
+<string name="ui_lyrics_hide">Ocultar la letra</string>
+<string name="ui_lyrics_show">Mostrar la letra</string>
     <string name="ui_keep_downloaded">Mantener descargada</string>
     <string name="ui_keep_downloaded_on">Se mantiene descargada</string>
     <string name="ui_keep_downloaded_title">¿Mantener %1$s descargada?</string>

@@ -101,6 +101,12 @@
     <string name="settings_lyrics_highlight">Highlight style</string>
     <string name="settings_lyrics_animation">Line animation</string>
     <string name="settings_lyrics_background">Background</string>
+    <string name="settings_lyrics_shade">Full-screen lyrics shade</string>
+    <string name="settings_lyrics_shade_none">Off</string>
+    <string name="settings_lyrics_shade_light">Light</string>
+    <string name="settings_lyrics_shade_medium">Medium</string>
+    <string name="settings_lyrics_shade_dark">Dark</string>
+    <string name="settings_lyrics_shade_solid">Solid dark</string>
     <string name="settings_lyrics_layout">Layout</string>
     <string name="settings_lyrics_font">Font</string>
     <string name="settings_lyrics_font_follow">Follow app</string>

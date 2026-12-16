@@ -11,8 +11,10 @@ import com.spotineil.core.player.message
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -26,6 +28,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import com.spotineil.core.model.FloatRect
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -65,6 +72,20 @@ fun PlayerHost(
     // Opened by a customizable player gesture (cover sheet / visualizer section).
     var coverSheetSection by remember { mutableStateOf<com.spotineil.core.ui.CoverSheetSection?>(null) }
     var immersiveFull by rememberSaveable { mutableStateOf(false) }
+    // Where the floating bar was tapped, so the full player grows out of that exact spot
+    // (the docked bottom player keeps the plain shared-element fade). Cleared on collapse.
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    var expandRect by remember { mutableStateOf<FloatRect?>(null) }
+    val originProgress = remember { Animatable(1f) }
+    androidx.compose.runtime.LaunchedEffect(expanded, expandRect) {
+        if (expanded && expandRect != null) {
+            originProgress.snapTo(0f)
+            originProgress.animateTo(1f, tween(320))
+        } else {
+            originProgress.snapTo(1f)
+            if (!expanded) expandRect = null
+        }
+    }
     // Outside controls (notification, lock screen, Bluetooth, Auto, widgets) read this lock
     // through the session player; the passcode itself never leaves this screen.
     androidx.compose.runtime.LaunchedEffect(partyMode, partyLocked) {
@@ -133,7 +154,7 @@ fun PlayerHost(
         onOpenCoverSheet = { coverSheetSection = it },
     )
 
-    SharedTransitionLayout(modifier) {
+    SharedTransitionLayout(modifier.onSizeChanged { containerSize = it }) {
         AnimatedContent(
             targetState = expanded,
             transitionSpec = { fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) togetherWith fadeOut(spring(stiffness = Spring.StiffnessMediumLow)) },
@@ -148,7 +169,24 @@ fun PlayerHost(
                 rememberSharedContentState(key = "title"),
                 animatedVisibilityScope = this@AnimatedContent,
             )
+            val fromRect = expandRect
+            val origin = if (fromRect != null && containerSize.width > 0 && containerSize.height > 0) {
+                TransformOrigin(
+                    ((fromRect.left + fromRect.width / 2f) / containerSize.width).coerceIn(0f, 1f),
+                    ((fromRect.top + fromRect.height / 2f) / containerSize.height).coerceIn(0f, 1f),
+                )
+            } else {
+                TransformOrigin.Center
+            }
+            val originScale = if (fromRect == null) 1f else 0.82f + 0.18f * originProgress.value
             if (isExpanded) {
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        transformOrigin = origin
+                        scaleX = originScale
+                        scaleY = originScale
+                    },
+                ) {
                 FullPlayer(
                     state = state,
                     actions = actions,
@@ -191,6 +229,7 @@ fun PlayerHost(
                     },
                     onImmersiveFullScreen = { immersiveFull = true },
                 )
+                }
             } else {
                 val displayMode by viewModel.miniPlayerDisplay.collectAsStateWithLifecycle()
                 if (displayMode == com.spotineil.core.model.MiniPlayerDisplay.Bottom) {
@@ -210,6 +249,7 @@ fun PlayerHost(
                         onDrop = viewModel::settleFloatingDrop,
                         onRectChanged = viewModel::reportFloatingRect,
                         onHidden = viewModel::clearFloatingRect,
+                        onOpenPlayer = { rect -> expandRect = rect; onExpandedChange(true) },
                     )
                 }
             }
@@ -257,6 +297,7 @@ fun PlayerHost(
             isPlaying = state.playback.isPlaying,
             transportLocked = immersiveGateLocked,
             onSeek = viewModel::seekTo,
+            onSeekBy = viewModel::seekBy.takeIf { restrictions.canSeek && !immersiveGateLocked },
             onTogglePlayPause = viewModel::togglePlayPause,
             onNext = viewModel::next.takeIf { restrictions.canSkipNext },
             onPrevious = viewModel::previous.takeIf { restrictions.canSkipPrevious || state.positionMs > 3_000L },

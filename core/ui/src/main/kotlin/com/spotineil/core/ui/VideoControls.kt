@@ -90,10 +90,11 @@ import kotlinx.coroutines.delay
 
 /**
  * The picture of the music video (see [MusicVideoPlayer]), with [cutX] and [cutY] of its bars cut off.
- * With [mirror] the view is fed by the player's second, smallest-size background player, so the
- * same video can play in two places at full frame rate (one decoder cannot feed two views: they
- * would steal each other's frames). The Immersive landscape background uses it; the left square
- * and every portrait video use the main player.
+ * With [mirror] the view is fed by the player's second, smallest-size player, so the same video
+ * can play in two places at full frame rate (one decoder cannot feed two views: they would steal
+ * each other's frames). The small left square in Immersive landscape uses it; the full-screen
+ * landscape background and every portrait video use the main player (its best size, so the big
+ * picture stays sharp).
  */
 @Composable
 internal fun MusicVideoPicture(

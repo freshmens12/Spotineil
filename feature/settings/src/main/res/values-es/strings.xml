@@ -101,6 +101,12 @@
     <string name="settings_lyrics_highlight">Estilo de resaltado</string>
     <string name="settings_lyrics_animation">Animación de línea</string>
     <string name="settings_lyrics_background">Fondo</string>
+    <string name="settings_lyrics_shade">Sombra de la letra a pantalla completa</string>
+    <string name="settings_lyrics_shade_none">Apagada</string>
+    <string name="settings_lyrics_shade_light">Ligera</string>
+    <string name="settings_lyrics_shade_medium">Media</string>
+    <string name="settings_lyrics_shade_dark">Oscura</string>
+    <string name="settings_lyrics_shade_solid">Oscura sólida</string>
     <string name="settings_lyrics_layout">Presentación</string>
     <string name="settings_lyrics_font">Fuente</string>
     <string name="settings_lyrics_font_follow">Seguir la app</string>

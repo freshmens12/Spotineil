@@ -33,10 +33,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -48,6 +52,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -88,13 +93,15 @@ import com.spotineil.core.player.video.MusicVideoState
 
 /**
  * The Immersive cover's full-screen lyrics: the phone turned sideways, the music video (or the
- * song's artwork) as a heavily darkened backdrop, the video fitted into a square on the left with
- * the title under it and the synced lyrics on
- * the right (about 40/60). This is the small shared version of the lyrics panel: the same
+ * song's artwork) as a backdrop, clear while a music video plays (the artwork stays darkened), the
+ * video fitted into a square on the left with the title under it and the synced lyrics on
+ * the right (about 40/60) over a shade the person picks in Settings (off by default). This is the small shared version of the lyrics panel: the same
  * [Lyrics] data and [LyricsAppearance] settings, and the song's own sync offset applied before
  * a line is picked or tapped. Unsynced lyrics are plain scrollable text; a song without lyrics
  * says so in the middle. Tapping an empty area shows or hides the controls (close and transport);
- * the close button and Back both return to the portrait player. The screen stays on while this
+ * the transport pill also carries back/forward 10 seconds ([onSeekBy]) and a hide/show button
+ * that leaves only the (then lighter-dimmed) background video or artwork on screen.
+ * The close button and Back both return to the portrait player. The screen stays on while this
  * is open. While party mode is locked ([transportLocked]) nothing here can pause, skip or seek.
  */
 @Composable
@@ -113,6 +120,7 @@ fun ImmersiveFullScreenLyrics(
     onNext: (() -> Unit)?,
     onPrevious: (() -> Unit)?,
     onClose: () -> Unit,
+    onSeekBy: ((Long) -> Unit)? = null,
 ) {
     val activity = LocalContext.current.findActivityCompat()
     DisposableEffect(activity) {
@@ -133,9 +141,12 @@ fun ImmersiveFullScreenLyrics(
         }
         val controls = rememberControlsState(isPlaying)
         LaunchedEffect(Unit) { controls.show() }
-        // The music video, when "Video" is chosen and one can play along: the left square gets the
-        // main picture surface and the background gets the player's synced mirror (see
-        // MusicVideoPicture), so both places play smoothly at full frame rate.
+        // The pill's hide button: only the background stays on screen (dimmed more lightly).
+        var hideLyrics by remember { mutableStateOf(false) }
+        // The music video, when "Video" is chosen and one can play along: the full-screen
+        // background gets the main player's picture (its best size, so it stays sharp) and the
+        // small left square gets the player's synced smallest-size mirror (see MusicVideoPicture),
+        // so both places play smoothly at full frame rate.
         val nowPlayingVideo = rememberNowPlayingVideo()
         BoxWithConstraints(
             Modifier
@@ -145,9 +156,10 @@ fun ImmersiveFullScreenLyrics(
                 .pointerInput(Unit) { detectTapGestures(onTap = { controls.toggle() }) }
                 .testTag("immersive_full_screen"),
         ) {
-            // Behind everything, heavily darkened: the music video playing when "Video" is chosen
-            // and one is ready, else the artwork. The video also plays fitted in the left square.
-            if (nowPlayingVideo?.showing == true) {
+            // Behind everything, clear: the music video playing when "Video" is chosen
+            // and one is ready, else the darkened artwork. The video also plays fitted in the left square.
+            val videoShowing = nowPlayingVideo?.showing == true
+            if (videoShowing) {
                 val player = nowPlayingVideo.player
                 val cutX by animateFloatAsState(player.steadyBars.x, tween(500), label = "side bars")
                 val cutY by animateFloatAsState(player.steadyBars.y, tween(500), label = "top bars")
@@ -162,19 +174,24 @@ fun ImmersiveFullScreenLyrics(
                         },
                         cutX = { cutX },
                         cutY = { cutY },
-                        mirror = true,
                     )
                 }
             } else {
                 CoverImage(imageUrl, null, Modifier.fillMaxSize(), shape = RectangleShape)
             }
-            Box(
-                Modifier.fillMaxSize().background(
-                    Color.Black.copy(alpha = if (nowPlayingVideo?.showing == true) 0.6f else 0.78f),
-                ),
-            )
+            // A music video stays completely clear (no dim layer). Artwork stays darkened behind
+            // the words; hiding the words eases it back.
+            if (!videoShowing) {
+                val dimAlpha by animateFloatAsState(if (hideLyrics) 0.35f else 0.78f, tween(300), label = "immersive dim")
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Color.Black.copy(alpha = dimAlpha),
+                    ),
+                )
+            }
 
             val videoSide = (maxWidth * 0.30f).coerceAtMost(maxHeight * 0.52f)
+            if (!hideLyrics) {
             Row(
                 Modifier
                     .fillMaxSize()
@@ -220,6 +237,7 @@ fun ImmersiveFullScreenLyrics(
                                     },
                                     cutX = { cutX },
                                     cutY = { cutY },
+                                    mirror = true,
                                 )
                             }
                         }
@@ -263,8 +281,13 @@ fun ImmersiveFullScreenLyrics(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                // Right ~60%: the words.
-                Box(Modifier.weight(0.6f).fillMaxHeight()) {
+                // Right ~60%: the words, over the shade picked in Settings (none by default).
+                Box(
+                    Modifier
+                        .weight(0.6f)
+                        .fillMaxHeight()
+                        .background(Color.Black.copy(alpha = appearance.shade.alpha), RoundedCornerShape(16.dp)),
+                ) {
                     ImmersiveLyricsList(
                         lyrics = lyrics,
                         positionMs = positionMs,
@@ -274,6 +297,7 @@ fun ImmersiveFullScreenLyrics(
                         onSeek = onSeek,
                     )
                 }
+            }
             }
 
             AnimatedVisibility(
@@ -300,7 +324,7 @@ fun ImmersiveFullScreenLyrics(
                                 .testTag("immersive_transport_pill"),
                         ) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(32.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             IconButton(
@@ -309,6 +333,13 @@ fun ImmersiveFullScreenLyrics(
                                 modifier = Modifier.testTag("immersive_previous"),
                             ) {
                                 Icon(Icons.Rounded.SkipPrevious, stringResource(R.string.ui_video_previous))
+                            }
+                            IconButton(
+                                onClick = { onSeekBy?.invoke(-10_000L); controls.show() },
+                                enabled = !transportLocked && onSeekBy != null,
+                                modifier = Modifier.testTag("immersive_back_10"),
+                            ) {
+                                Icon(Icons.Rounded.Replay10, stringResource(R.string.ui_video_back_10))
                             }
                             IconButton(
                                 onClick = { if (!transportLocked) onTogglePlayPause(); controls.show() },
@@ -321,11 +352,29 @@ fun ImmersiveFullScreenLyrics(
                                 )
                             }
                             IconButton(
+                                onClick = { onSeekBy?.invoke(10_000L); controls.show() },
+                                enabled = !transportLocked && onSeekBy != null,
+                                modifier = Modifier.testTag("immersive_forward_10"),
+                            ) {
+                                Icon(Icons.Rounded.Forward10, stringResource(R.string.ui_video_forward_10))
+                            }
+                            IconButton(
                                 onClick = { onNext?.invoke(); controls.show() },
                                 enabled = !transportLocked && onNext != null,
                                 modifier = Modifier.testTag("immersive_next"),
                             ) {
                                 Icon(Icons.Rounded.SkipNext, stringResource(R.string.ui_video_next))
+                            }
+                            // Hiding the words and the square is only a view choice, so a party
+                            // lock does not disable it.
+                            IconButton(
+                                onClick = { hideLyrics = !hideLyrics; controls.show() },
+                                modifier = Modifier.testTag("immersive_hide_lyrics"),
+                            ) {
+                                Icon(
+                                    if (hideLyrics) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                                    stringResource(if (hideLyrics) R.string.ui_lyrics_show else R.string.ui_lyrics_hide),
+                                )
                             }
                         }
                         }

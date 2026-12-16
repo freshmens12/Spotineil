@@ -126,18 +126,38 @@ fun NowPlayingCover(
     /** Runs instead when the long-press is set to another action (Like, Next, Lyrics…). */
     onCoverLongPress: (() -> Unit)? = null,
     /**
-     * Fill the whole box the caller gives (the Immersive style): the music video covers it edge
-     * to edge, centre-cropped, instead of fitting inside with its own size.
+     * Fill the whole box the caller gives: the video covers it edge to edge, centre-cropped,
+     * instead of fitting inside with its own size. Immersive uses this so the video fills the
+     * whole portrait screen behind the player.
      */
     fill: Boolean = false,
+    /**
+     * Told whether a music video is on screen, so a screen that puts a dark shade over the cover
+     * (Immersive) can take the shade away while the video plays.
+     */
+    onVideoShowing: (Boolean) -> Unit = {},
+    /**
+     * Show the "No music video found" message over the cover when "Video" is chosen and there
+     * is none. Defaults to [fill]; a screen that fits the video whole passes true itself.
+     */
+    showNoVideoMessage: Boolean = fill,
+    /**
+     * Immersive's tap on a playing video: called instead of toggling the small video controls.
+     * Immersive hides the small controls (its player overlay already has play, full screen and
+     * the rest) and uses this tap to hide or show the whole overlay. Null keeps the old behavior.
+     */
+    onVideoTap: (() -> Unit)? = null,
 ) {
     val video = rememberNowPlayingVideo()
     val toggleVideo by rememberUpdatedState(video?.toggle)
     val videoShowing = video?.showing == true
+    val reportVideoShowing by rememberUpdatedState(onVideoShowing)
+    SideEffect { reportVideoShowing(videoShowing) }
     val videoShowingNow by rememberUpdatedState(videoShowing)
     val videoBars = video?.player?.bars ?: Bars()
     val controls = rememberControlsState(isPlaying)
     LaunchedEffect(videoShowing) { if (!videoShowing) controls.hide() }
+    val videoTap by rememberUpdatedState(onVideoTap)
     var fullScreen by remember { mutableStateOf(false) }
     val cutX = animateFloatAsState(videoBars.x, tween(500), label = "side bars")
     // Smaller bars mean a part of the picture is hidden: show it at once.
@@ -166,7 +186,7 @@ fun NowPlayingCover(
         detectTapGestures(
             onTap = {
                 if (videoShowingNow) {
-                    controls.toggle()
+                    videoTap?.invoke() ?: controls.toggle()
                 } else {
                     toggleVideo?.let { toggle ->
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -239,7 +259,14 @@ fun NowPlayingCover(
             .onSizeChanged { width = it.width }
             .then(
                 if (video == null) Modifier else Modifier.semantics {
-                    onClick(switchLabel) { if (videoShowingNow) controls.toggle() else toggleVideo?.invoke(); true }
+                    onClick(switchLabel) {
+                        if (videoShowingNow) {
+                            videoTap?.invoke() ?: controls.toggle()
+                        } else {
+                            toggleVideo?.invoke()
+                        }
+                        true
+                    }
                 },
             )
             .then(taps)
@@ -332,17 +359,19 @@ fun NowPlayingCover(
                     .testTag("music_video"),
             ) {
                 MusicVideoPicture(shown.player, Modifier.matchParentSize(), cutX = { cutX.value }, cutY = { cutY.value })
-                SmallVideoControls(
-                    visible = controls.visible,
-                    isPlaying = isPlaying,
-                    onPlayPause = { shown.playPause(); controls.show() },
-                    onFullScreen = { controls.hide(); fullScreen = true },
-                )
+                if (onVideoTap == null) {
+                    SmallVideoControls(
+                        visible = controls.visible,
+                        isPlaying = isPlaying,
+                        onPlayPause = { shown.playPause(); controls.show() },
+                        onFullScreen = { controls.hide(); fullScreen = true },
+                    )
+                }
             }
         }
         // Fill (Immersive) with "Video" chosen but no usable music video: say so over the
         // artwork instead of showing some other video (a lyric or audio video) or nothing at all.
-        if (fill && video != null && video.wanted && video.ready == null) {
+        if (showNoVideoMessage && video != null && video.wanted && video.ready == null) {
             val message = when (video.state) {
                 MusicVideoState.NotFound -> stringResource(R.string.ui_video_none)
                 MusicVideoState.OutOfStep -> stringResource(R.string.ui_video_out_of_step)

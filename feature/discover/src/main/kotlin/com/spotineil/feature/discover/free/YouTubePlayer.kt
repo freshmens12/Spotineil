@@ -234,24 +234,14 @@ class YouTubePlayerViewModel @Inject constructor(
     val durationMs: StateFlow<Long> = freePlayer.playback.map { it.track?.durationMs ?: 0L }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
-    private var lastSavedAt = 0L
-
     init {
-        // Play on as soon as the next songs arrive after the last one ended.
+        // Play on as soon as the next songs arrive after the last one ended. ("Continue
+        // listening" positions are saved by FreePlayer itself now, so Immersive keeps them too.)
         viewModelScope.launch {
             state.collect {
                 if (waitingForNext && it.hasNext) {
                     waitingForNext = false
                     freePlayer.nextYouTube()
-                }
-            }
-        }
-        // Remember where we are every few seconds ("Continue listening").
-        viewModelScope.launch {
-            positionMs.collect { ms ->
-                if (kotlin.math.abs(ms - lastSavedAt) >= SAVE_EVERY_MS) {
-                    lastSavedAt = ms
-                    freePlayer.saveYouTubePosition(ms)
                 }
             }
         }
@@ -275,7 +265,6 @@ class YouTubePlayerViewModel @Inject constructor(
     fun previous() = freePlayer.previousYouTube()
     fun select(i: Int) {
         waitingForNext = false
-        lastSavedAt = 0
         freePlayer.selectYouTube(i)
     }
 
@@ -347,10 +336,6 @@ class YouTubePlayerViewModel @Inject constructor(
                 _busy.value = YouTubeBusy.None
             }
         }
-    }
-
-    private companion object {
-        const val SAVE_EVERY_MS = 5_000L
     }
 }
 
@@ -632,6 +617,7 @@ fun YouTubePlayerScreen(nav: FreeNavigation, viewModel: YouTubePlayerViewModel =
             isPlaying = playing || buffering,
             transportLocked = partyLocked,
             onSeek = { if (!partyLocked) viewModel.seekTo(it) },
+            onSeekBy = { delta -> if (!partyLocked) viewModel.seekTo((position + delta).coerceAtLeast(0L)) },
             onTogglePlayPause = { if (!partyLocked) viewModel.togglePlayPause() },
             onNext = viewModel::next.takeIf { state.hasNext },
             onPrevious = viewModel::previous.takeIf { state.hasPrevious || canRestart },

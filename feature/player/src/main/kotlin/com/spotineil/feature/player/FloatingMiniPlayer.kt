@@ -45,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,6 +59,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -87,7 +89,9 @@ import kotlin.math.sin
  * so a tap still collapses/expands (icon form) or opens the full player (bar form), and taps
  * on the buttons inside are left to those buttons. [onDrop] settles the resting rect (the
  * host keeps it clear of the Home microphone and remembers the spot); until the first drop,
- * the saved [savedFraction] — or the bottom-left corner — decides where it sits.
+ * the saved [savedFraction] — or the bottom-left corner — decides where it sits. A tap on the
+ * expanded bar hands its drawn rect to [onOpenPlayer] (when set) so the host can open the
+ * full player growing out of that exact spot.
  */
 @Composable
 fun FloatingMiniPlayer(
@@ -101,9 +105,11 @@ fun FloatingMiniPlayer(
     onDrop: (rect: FloatRect, maxX: Float, maxY: Float) -> FloatRect,
     onRectChanged: (FloatRect) -> Unit,
     onHidden: () -> Unit,
+    onOpenPlayer: ((FloatRect) -> Unit)? = null,
 ) {
     val track = state.track ?: return
     DisposableEffect(Unit) { onDispose { onHidden() } }
+    val currentOnOpen by rememberUpdatedState(onOpenPlayer)
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
@@ -187,41 +193,84 @@ fun FloatingMiniPlayer(
                         pressed = true
                         // From where it is drawn now: this block is not restarted when the spot
                         // changes, so targetX/targetY here would still be the first drag's start.
-                        var cur = Offset(animX.value.coerceIn(0f, maxX), animY.value.coerceIn(0f, maxY))
-                        var total = Offset.Zero
+                        val start = Offset(animX.value.coerceIn(0f, maxX), animY.value.coerceIn(0f, maxY))
+                        var cur = start
+                        var upChange: PointerInputChange? = null
+                        var moved = Offset.Zero
                         var wasDragging = false
-                        var lastChange: PointerInputChange? = null
+                        // Watch the rest of the press in the Initial pass and decide the tap
+                        // there: this widget floats above the screen content, and a tap it does
+                        // not consume is taken by whatever is underneath (a Home tile opened
+                        // instead of the icon expanding). Consuming the up here, before the
+                        // content sees it in the Main pass, keeps the tap on the widget —
+                        // except over the bar's own buttons.
+                        while (true) {
+                            val change = awaitPointerEvent(PointerEventPass.Initial)
+                                .changes.firstOrNull { it.id == down.id } ?: continue
+                            if (!change.pressed) {
+                                upChange = change
+                                break
+                            }
+                            moved += change.positionChange()
+                            if (moved.getDistance() > viewConfiguration.touchSlop) {
+                                wasDragging = true
+                                break
+                            }
+                        }
+                        if (upChange != null) {
+                            pressed = false
+                            // The bar's buttons live at its right end (Like, Pause, Collapse);
+                            // taps there are left to those buttons. Everywhere else — the whole
+                            // icon, and the bar's artwork/title — is this widget's tap.
+                            val buttonsDp = if (expanded) {
+                                48f * (1 + (if (state.canLike) 1 else 0) +
+                                    (if (mode == MiniPlayerDisplay.FloatingIcon) 1 else 0)) + 16f
+                            } else {
+                                0f
+                            }
+                            val buttonZoneStart = widgetWPx - with(density) { buttonsDp.dp.toPx() }
+                            if (upChange.position.x < buttonZoneStart) {
+                                upChange.consume()
+                                // Expand the icon, or open the full player from the bar —
+                                // handing over where the bar is drawn now ([cur] never moved
+                                // on a clean tap) so the player grows out of that spot.
+                                if (expanded) {
+                                    val open = currentOnOpen
+                                    if (open != null) {
+                                        open(FloatRect(cur.x, cur.y, widgetWPx, widgetHPx))
+                                    } else {
+                                        actions.onExpand()
+                                    }
+                                } else {
+                                    collapsed = false
+                                }
+                            }
+                            return@awaitEachGesture
+                        }
+                        // A drag: carry on in the Main pass from where the Initial pass left off.
+                        dragging = true
+                        cur = Offset(
+                            x = (start.x + moved.x).coerceIn(0f, maxX),
+                            y = (start.y + moved.y).coerceIn(0f, maxY),
+                        )
+                        draggedPos = cur
                         while (true) {
                             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                            lastChange = change
                             if (!change.pressed) break
                             val delta = change.positionChange()
-                            total += delta
-                            if (!wasDragging && total.getDistance() > viewConfiguration.touchSlop) {
-                                wasDragging = true
-                                dragging = true
-                            }
-                            if (wasDragging) {
-                                change.consume()
-                                cur = Offset(
-                                    x = (cur.x + delta.x).coerceIn(0f, maxX),
-                                    y = (cur.y + delta.y).coerceIn(0f, maxY),
-                                )
-                                draggedPos = cur
-                            }
+                            change.consume()
+                            cur = Offset(
+                                x = (cur.x + delta.x).coerceIn(0f, maxX),
+                                y = (cur.y + delta.y).coerceIn(0f, maxY),
+                            )
+                            draggedPos = cur
                         }
                         pressed = false
-                        if (wasDragging) {
-                            // Hand the resting spot to the settle animation (dragging off first,
-                            // so it springs there — mic step-aside included — instead of snapping).
-                            dragging = false
-                            val resolved = onDrop(FloatRect(cur.x, cur.y, widgetWPx, widgetHPx), maxX, maxY)
-                            draggedPos = Offset(resolved.left, resolved.top)
-                        } else if (lastChange?.isConsumed != true) {
-                            // A clean tap that no button claimed: expand the icon, or open the
-                            // full player from the bar.
-                            if (expanded) actions.onExpand() else collapsed = false
-                        }
+                        // Hand the resting spot to the settle animation (dragging off first,
+                        // so it springs there — mic step-aside included — instead of snapping).
+                        dragging = false
+                        val resolved = onDrop(FloatRect(cur.x, cur.y, widgetWPx, widgetHPx), maxX, maxY)
+                        draggedPos = Offset(resolved.left, resolved.top)
                     }
                 }
                 .testTag("floating_player"),

@@ -17,9 +17,11 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import com.spotineil.core.data.innertube.ResolvedYouTubeVideo
 import com.spotineil.core.data.repository.SettingsRepository
 import com.spotineil.core.model.VideoSize
 import com.spotineil.core.player.video.Bars
@@ -58,6 +60,21 @@ internal fun watchSizes(sizes: List<VideoSize>, limit: Int): List<VideoSize> {
 private const val SMALLEST_QUALITY = 360
 
 /**
+ * Sizes to actually play, best first. When the extractor also gave the picture as one direct
+ * file (see [ResolvedYouTubeVideo.directVideo]) and it fits the limit, it plays first: a plain
+ * file download cannot be stopped by SABR attestation the way a SABR session can. The SABR
+ * sizes follow, for stepping down when it isn't smooth.
+ */
+internal fun playbackSizes(stream: ResolvedYouTubeVideo, limit: Int): List<VideoSize> {
+    val watched = watchSizes(stream.sizes, limit)
+    val direct = stream.directVideo
+        ?.let { VideoSize(it.width, it.height, it.mimeType, it.bytes) }
+        ?.takeIf { it.quality <= limit }
+        ?: return watched
+    return listOf(direct) + watched.filter { it.width != direct.width || it.height != direct.height }
+}
+
+/**
  * The one picture of the music video, for every place that shows it. The small video and full screen
  * share it, so going from one to the other (or turning the phone) doesn't load anything again.
  *
@@ -83,10 +100,11 @@ class MusicVideoPlayer @Inject constructor(
     private val views = ArrayList<TextureView>()
 
     /**
-     * Where the background mirror can be shown (the Immersive landscape backdrop). It is a second,
-     * smallest-size player opened lazily while a mirror view exists, synced from the same song
-     * clock in [follow] — one decoder cannot feed two views at full frame rate (they would
-     * steal each other's frames, which looks like a slideshow on the loser).
+     * Where the mirror can be shown (the small left square in Immersive landscape; the large
+     * background uses the main player so it stays sharp). It is a second,
+     * smallest-size player opened lazily while a mirror view exists, synced to the main picture's
+     * own position and speed in [follow] — one decoder cannot feed two views at full frame rate
+     * (they would steal each other's frames, which looks like a slideshow on the loser).
      */
     private val mirrorViews = ArrayList<TextureView>()
     private var activePlaying: Playing? = null
@@ -155,7 +173,7 @@ class MusicVideoPlayer @Inject constructor(
         if (next != null) player?.setVideoTextureView(next) else player?.clearVideoTextureView(view)
     }
 
-    /** Shows this view on the mirror (background) player, opening it at the smallest size if needed. */
+    /** Shows this view on the mirror (the small landscape square), opening it at the smallest size if needed. */
     fun showMirror(view: TextureView) {
         mirrorViews += view
         val playing = activePlaying ?: return
@@ -177,12 +195,17 @@ class MusicVideoPlayer @Inject constructor(
         }
     }
 
-    /** Opens the mirror at the smallest available size, at the song's current video position. */
+    /**
+     * Opens the mirror at the smallest available size, where the main picture is now (the song
+     * clock would sit seconds behind it after a jump, which aims ahead on purpose).
+     */
     private fun openMirror(playing: Playing): Opened? {
         val mediaId = currentMediaId ?: return null
         val ready = currentVideo ?: return null
         val size = currentSizes.lastOrNull() ?: return null
-        return open(mediaId, ready, size, currentEnd).also { opened ->
+        val main = playing.opened.player
+        val atMain = if (main.playbackState == Player.STATE_READY) main.currentPosition else null
+        return open(mediaId, ready, size, currentEnd, startAtMs = atMain).also { opened ->
             playing.mirror = opened
             mirrorViews.lastOrNull()?.let(opened.player::setVideoTextureView)
         }
@@ -190,7 +213,7 @@ class MusicVideoPlayer @Inject constructor(
 
     private suspend fun run(mediaId: String, video: ReadyMusicVideo) {
         val finder = videos.blackBars(video.video.id)
-        val all = watchSizes(video.stream.sizes, minOf(networkLimit(), phoneLimit))
+        val all = playbackSizes(video.stream, minOf(networkLimit(), phoneLimit))
         var at = 0
         val end = (video.stream.durationMs - END_MARGIN_MS).coerceAtLeast(0L)
         val playing = Playing(open(mediaId, video, all[at], end))
@@ -320,9 +343,9 @@ class MusicVideoPlayer @Inject constructor(
         return try {
             videos.forgetStream(video.video.id)
             val fresh = videos.stream(video.video.id, forceRefresh = true)
-            val freshAll = watchSizes(fresh.sizes, minOf(networkLimit(), phoneLimit))
-            val size = freshAll.getOrElse(at) { freshAll.last() }
             val ready = ReadyMusicVideo(video.video, fresh, video.timeline)
+            val freshAll = playbackSizes(fresh, minOf(networkLimit(), phoneLimit))
+            val size = freshAll.getOrElse(at) { freshAll.last() }
             val opened = open(mediaId, ready, size, end)
             playing.opened.player.release()
             playing.opened = opened
@@ -341,9 +364,9 @@ class MusicVideoPlayer @Inject constructor(
         }
     }
 
-    private fun open(mediaId: String, video: ReadyMusicVideo, size: VideoSize, end: Long, aheadMs: Long = 0L): Opened {
+    private fun open(mediaId: String, video: ReadyMusicVideo, size: VideoSize, end: Long, aheadMs: Long = 0L, startAtMs: Long? = null): Opened {
         val song = SongClock.now()?.takeIf { it.mediaId == mediaId }
-        val start = ((song?.let { video.timeline.videoTime(it.positionMs) } ?: 0L) + aheadMs).coerceIn(0L, end)
+        val start = ((startAtMs ?: song?.let { video.timeline.videoTime(it.positionMs) } ?: 0L) + aheadMs).coerceIn(0L, end)
         val p = ExoPlayer.Builder(context)
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(10_000, 25_000, 500, 1_000).build())
             .build()
@@ -354,8 +377,18 @@ class MusicVideoPlayer @Inject constructor(
         })
         // The sound is always the song's own.
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
-        val source = ProgressiveMediaSource.Factory(VideoPictureDataSourceFactory(video.stream, size, start))
-            .createMediaSource(MediaItem.fromUri(Uri.parse("musicvideo://${video.video.id}/${size.height}")))
+        val direct = video.stream.directVideo
+        val source = if (direct != null && size.width == direct.width && size.height == direct.height) {
+            // The picture as one direct file: plain progressive HTTP (range seeks included),
+            // no SABR session for attestation to stop.
+            val http = DefaultHttpDataSource.Factory()
+                .setDefaultRequestProperties(direct.headers)
+                .setAllowCrossProtocolRedirects(true)
+            ProgressiveMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(Uri.parse(direct.url)))
+        } else {
+            ProgressiveMediaSource.Factory(VideoPictureDataSourceFactory(video.stream, size, start))
+                .createMediaSource(MediaItem.fromUri(Uri.parse("musicvideo://${video.video.id}/${size.height}")))
+        }
         p.setMediaSource(source, start)
         p.prepare()
         return opened
@@ -379,6 +412,7 @@ class MusicVideoPlayer @Inject constructor(
         val follower = SongFollower()
         val watch = SmoothWatch()
         var seekAt = 0L // when the last jump started (0 = it has landed)
+        var mirrorSeekAt = 0L // when the background mirror last jumped (keeps seeks apart)
         var jumpTime = FIRST_JUMP_MS // how long a jump takes here: aim that far ahead
         var landed = false
         var moving = false // it played normally at the last check
@@ -465,8 +499,12 @@ class MusicVideoPlayer @Inject constructor(
                 if (watch.isLoadingTooSlow(now) && canBeSmaller) return Rough.Internet
             }
             p.playWhenReady = song.isPlaying && !hold
-            // The background mirror follows the same target, with a gentle correction seek only
-            // when it drifts (it is dimmed and low-resolution, so a few hundred ms is invisible).
+            // The background mirror follows the main picture itself — its position and speed —
+            // not the song clock: after a jump the main picture aims ahead of the song on
+            // purpose, so the clock would leave the background seconds behind. It only seeks
+            // when both players are ready (seeking a buffering player just restarts its load),
+            // and at most once per grace period. When the main picture pauses or buffers, the
+            // background holds its frame with it.
             playing.mirror?.let { mirror ->
                 val mirrorError = mirror.error
                 if (mirrorError != null) {
@@ -477,13 +515,24 @@ class MusicVideoPlayer @Inject constructor(
                     playing.mirror = null
                     if (playing.mirrorReopens < 2 && mirrorViews.isNotEmpty()) {
                         playing.mirrorReopens++
-                        openMirror(playing)?.player?.playWhenReady = p.playWhenReady
+                        mirrorSeekAt = 0L
+                        openMirror(playing)?.player?.also { reopened ->
+                            reopened.playWhenReady = p.playWhenReady && p.playbackState == Player.STATE_READY
+                            reopened.setPlaybackSpeed(p.playbackParameters.speed)
+                        }
                     }
                 } else {
                     val mp = mirror.player
-                    mp.playWhenReady = p.playWhenReady
-                    if (abs(target - mp.currentPosition) > MIRROR_SEEK_MS) {
-                        mp.seekTo(target.coerceAtMost(end))
+                    val mainReady = p.playbackState == Player.STATE_READY
+                    mp.playWhenReady = p.playWhenReady && mainReady
+                    val mainSpeed = p.playbackParameters.speed
+                    if (abs(mainSpeed - mp.playbackParameters.speed) > 0.005f) mp.setPlaybackSpeed(mainSpeed)
+                    if (mainReady && mp.playbackState == Player.STATE_READY &&
+                        now - mirrorSeekAt >= MIRROR_SEEK_GRACE_MS &&
+                        abs(p.currentPosition - mp.currentPosition) > MIRROR_SEEK_MS
+                    ) {
+                        mp.seekTo(p.currentPosition.coerceIn(0L, end))
+                        mirrorSeekAt = now
                     }
                 }
             }
@@ -542,7 +591,8 @@ class MusicVideoPlayer @Inject constructor(
         const val FIRST_JUMP_MS = 500L
         const val MAX_JUMP_AHEAD_MS = 4_000L
         const val LOST_MS = 15_000L
-        const val MIRROR_SEEK_MS = 600L
+        const val MIRROR_SEEK_MS = 400L
+        const val MIRROR_SEEK_GRACE_MS = 1_500L
         const val LOST_RETRY_MS = 5_000L
         const val SWAP_AHEAD_MS = 2_500L
         const val SWAP_WAIT_MS = 10_000L

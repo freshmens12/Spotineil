@@ -119,41 +119,62 @@ class MusicVideoSession @Inject constructor(
         _wanted.collectLatest { wanted -> if (wanted) show(media, found.video, exact) else send(found) }
     }
 
-    /** Shows the video as soon as it surely lines up here, and makes that exact for the whole song after. */
+    /**
+     * Shows the video at once when its offset is known. Otherwise it starts at the song's own
+     * position (offset 0) and is moved to the checked offset as soon as the sound check finds it:
+     * the first picture no longer waits for the compare.
+     */
     private suspend fun ProducerScope<MusicVideoState>.show(media: PlayableMedia, video: MusicVideo, exact: ExactMatch) {
-        if (!exact.isDone) send(MusicVideoState.Preparing(video))
-        val result = orFailed {
-            val known = if (exact.isDone) exact.get() else videos.savedTimeline(media, video)
-            if (known == null && !exact.isDone) {
-                var stream = videos.stream(video.id)
-                var quick = attempt { videos.quickTimeline(media, stream, position(media)) }.getOrNull()
-                if (quick == null) {
-                    // One fresh retry (new stream URLs for both soundtracks) before the heavy
-                    // full compare: a single expired URL or dropped piece must not fail the video.
-                    com.spotineil.core.player.youtube.YouTubeDownloader.videoId(media)?.let { videos.forgetStream(it) }
-                    videos.forgetStream(video.id)
-                    stream = videos.stream(video.id)
-                    quick = attempt { videos.quickTimeline(media, stream, position(media)) }.getOrNull()
-                }
-                if (quick != null) {
-                    val ready = ReadyMusicVideo(video, stream, quick)
-                    waitingForPicture.value = true
-                    send(MusicVideoState.Ready(media.mediaId, ready))
-                    val whole = attempt { exact.get() }
-                    // Couldn't check the rest (e.g. no internet): this part does fit, so keep showing it.
-                    if (whole.isSuccess) ready.timeline = whole.getOrNull() ?: return@orFailed MusicVideoState.OutOfStep
-                    return@orFailed MusicVideoState.Ready(media.mediaId, ready)
-                }
+        val saved = if (exact.isDone) null else videos.savedTimeline(media, video)
+        if (!exact.isDone && saved == null) {
+            send(MusicVideoState.Preparing(video))
+            val stream = attempt { videos.stream(video.id) }.getOrElse {
+                finish(media, orFailed { throw it })
+                return
             }
-            val timeline = known ?: exact.get() ?: return@orFailed MusicVideoState.OutOfStep
+            val ready = ReadyMusicVideo(video, stream, VideoTimeline.Same)
+            waitingForPicture.value = true
+            send(MusicVideoState.Ready(media.mediaId, ready))
+            var quick = attempt { videos.quickTimeline(media, stream, position(media)) }.getOrNull()
+            if (quick == null) quick = attempt { videos.quickTimeline(media, stream, position(media)) }.getOrNull()
+            if (quick != null) ready.timeline = quick
+            val whole = attempt { exact.get() }
+            val result = when {
+                whole.isSuccess -> {
+                    val timeline = whole.getOrNull()
+                    if (timeline != null) {
+                        ready.timeline = timeline
+                        MusicVideoState.Ready(media.mediaId, ready)
+                    } else {
+                        MusicVideoState.OutOfStep
+                    }
+                }
+                // Couldn't check the rest (e.g. no internet): a checked part still fits, so keep
+                // showing it. With no check at all, don't guess.
+                quick != null -> MusicVideoState.Ready(media.mediaId, ready)
+                else -> MusicVideoState.Failed
+            }
+            finish(media, result)
+            return
+        }
+        val result = orFailed {
+            val timeline = if (exact.isDone) {
+                exact.get() ?: return@orFailed MusicVideoState.OutOfStep
+            } else {
+                saved ?: return@orFailed MusicVideoState.Failed
+            }
             val ready = ReadyMusicVideo(video, videos.stream(video.id), timeline)
             waitingForPicture.value = true
             MusicVideoState.Ready(media.mediaId, ready)
         }
+        finish(media, result)
+    }
+
+    private suspend fun ProducerScope<MusicVideoState>.finish(media: PlayableMedia, result: MusicVideoState) {
+        if (result !is MusicVideoState.Ready) waitingForPicture.value = false
         send(result)
         if (result is MusicVideoState.Ready) {
-            videos.onShown()
-            delay(GET_READY_AFTER_MS)
+            delay(NEXT_READY_AFTER_MS)
             if (videos.mayGetReady()) attempt { getNextReady() }
         }
     }
@@ -239,7 +260,8 @@ class MusicVideoSession @Inject constructor(
     }
 
     private companion object {
-        const val GET_READY_AFTER_MS = 4_000L
+        const val GET_READY_AFTER_MS = 500L
+        const val NEXT_READY_AFTER_MS = 1_500L
 
         /** The whole-soundtrack compare downloads both songs; cap it so a stuck download fails fast instead of hanging. */
         const val EXACT_TIMEOUT_MS = 90_000L

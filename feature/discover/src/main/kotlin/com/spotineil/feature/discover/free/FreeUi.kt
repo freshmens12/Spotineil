@@ -201,14 +201,18 @@ class FreePlayer @Inject constructor(
         return if (id == videoId) ms else 0L
     }
 
-    /** Opens the saved session again (the caller then navigates to the YouTube player). */
+    /** Opens the saved session again (the caller then opens the player), where it stopped. */
     fun continueYouTube(session: YouTubeSession) {
         if (session.queue.isEmpty()) return
         _youTubeQueue.value = session.queue
         val i = session.index.coerceIn(0, session.queue.lastIndex)
         _youTubeIndex.value = i
-        resumeAt = session.resumePoint()
-        player.playMedia(session.queue.map { it.toPlayable() }, i)
+        // Start at the saved spot straight away (0 in the song's last seconds), in every style —
+        // the YouTube player screen is not opened in Immersive, so it cannot seek there itself.
+        val start = session.resumePoint()?.takeIf { it.first == session.queue[i].id }?.second ?: 0L
+        resumeAt = null
+        player.playMedia(session.queue.map { it.toPlayable() }, i, start)
+        saveYouTubePosition(start)
     }
 
     /** The saved song and position; a song saved in its last seconds starts over instead. */
@@ -241,6 +245,23 @@ class FreePlayer @Inject constructor(
             scope.launch {
                 runCatching { podcastPlayback.savePosition(feedUrl, episodeId, positionMs, track.durationMs) }
             }
+        }
+    }
+
+    /**
+     * Saves where the playing YouTube song is, for "Continue listening". Runs here in the app
+     * scope (not on a player screen), so it also works in Immersive, where the YouTube player
+     * screen is never opened. Only saves when the queue's current song is the one playing.
+     */
+    private fun rememberYouTubePosition() {
+        val s = player.state.value
+        val track = s.track ?: return
+        if (!track.uri.startsWith(YOUTUBE_MEDIA_PREFIX)) return
+        val current = _youTubeQueue.value.getOrNull(_youTubeIndex.value) ?: return
+        if (YOUTUBE_MEDIA_PREFIX + current.id != track.uri) return
+        val positionMs = s.estimatedPosition(System.currentTimeMillis())
+        if (kotlin.math.abs(positionMs - lastSavedPosition) >= POSITION_SAVE_EVERY_MS) {
+            saveYouTubePosition(positionMs)
         }
     }
 
@@ -354,11 +375,13 @@ class FreePlayer @Inject constructor(
                 tickListening()
             }
         }
-        // Remember where each song is, so playing it again continues from there.
+        // Remember where each song is, so playing it again continues from there (and the
+        // YouTube queue's spot, for "Continue listening").
         scope.launch {
             while (true) {
                 kotlinx.coroutines.delay(POSITION_SAVE_EVERY_MS)
                 rememberPosition()
+                rememberYouTubePosition()
             }
         }
         scope.launch { player.state.map { it.isPlaying }.distinctUntilChanged().collect { rememberPosition() } }

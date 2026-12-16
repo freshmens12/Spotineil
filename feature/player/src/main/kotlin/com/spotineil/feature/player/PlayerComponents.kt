@@ -2,6 +2,10 @@
 
 package com.spotineil.feature.player
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -65,6 +69,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -257,6 +262,20 @@ fun FullPlayer(
 
     var menuOpen by remember { mutableStateOf(false) }
     var skipDialogOpen by remember { mutableStateOf(false) }
+    // A music video playing in Immersive fills the screen on its own: no dark shade over it.
+    var videoShowing by remember { mutableStateOf(false) }
+    // In Immersive, tapping the playing video hides the whole player overlay (header, title,
+    // lyric line, seek bar, buttons, full-screen button); tapping again brings it all back.
+    // It starts shown (the title and lyric line must be there when a video starts) and shows
+    // again when the video stops or the song changes.
+    var videoUiHidden by remember { mutableStateOf(false) }
+    val hideVideoUi = immersive && videoShowing && videoUiHidden
+    LaunchedEffect(videoShowing, track?.uri) { videoUiHidden = false }
+    val shadeAlpha by androidx.compose.animation.core.animateFloatAsState(
+        if (videoShowing) 0f else 1f,
+        androidx.compose.animation.core.tween(300),
+        label = "immersive shade",
+    )
 
     // One runner for every customizable gesture (double-taps, swipes, long-press via the cover).
     fun runGestureAction(action: com.spotineil.core.model.GestureAction) {
@@ -317,6 +336,9 @@ fun FullPlayer(
                 artist = track?.artists,
                 album = track?.album,
                 fill = true,
+                onVideoShowing = { videoShowing = it },
+                showNoVideoMessage = true,
+                onVideoTap = { videoUiHidden = !videoUiHidden },
                 onCoverDoubleTap = if (
                     gestures.doubleTapArtwork == com.spotineil.core.model.GestureAction.None &&
                         gestures.doubleTapRight == com.spotineil.core.model.GestureAction.None
@@ -343,15 +365,16 @@ fun FullPlayer(
                 },
             )
             // Shade top (header) and foot (controls) so the words stay readable over any artwork.
+            // Fades out while a music video plays, so the video keeps its own colours.
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.Black.copy(alpha = 0.35f),
+                            Color.Black.copy(alpha = 0.35f * shadeAlpha),
                             Color.Transparent,
                             Color.Transparent,
-                            Color.Black.copy(alpha = 0.55f),
-                            Color.Black.copy(alpha = 0.8f),
+                            Color.Black.copy(alpha = 0.55f * shadeAlpha),
+                            Color.Black.copy(alpha = 0.8f * shadeAlpha),
                         ),
                     ),
                 ),
@@ -374,6 +397,12 @@ fun FullPlayer(
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.material3.LocalContentColor provides
                 if (immersive) Color.White else MaterialTheme.colorScheme.onSurface,
+        ) {
+        AnimatedVisibility(
+            visible = !hideVideoUi,
+            modifier = Modifier.fillMaxSize(),
+            enter = fadeIn(tween(150)),
+            exit = fadeOut(tween(250)),
         ) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp),
@@ -426,7 +455,7 @@ fun FullPlayer(
                     Box(Modifier.align(Alignment.Center)) {
                         com.spotineil.core.ui.SongVideoSwitch()
                     }
-                    if (immersive && onImmersiveFullScreen != null) {
+                    if (onImmersiveFullScreen != null) {
                         IconButton(
                             onClick = onImmersiveFullScreen,
                             modifier = Modifier.align(Alignment.CenterEnd).testTag("player_immersive_fullscreen"),
@@ -570,6 +599,53 @@ fun FullPlayer(
                             else -> Unit
                         }
                     }
+            }
+        }
+        }
+        // Tapping a playing video in Immersive hides every control; only the song's name,
+        // artist and the line being sung stay, at the bottom over the video.
+        AnimatedVisibility(
+            visible = hideVideoUi,
+            modifier = Modifier.fillMaxSize(),
+            enter = fadeIn(tween(150)),
+            exit = fadeOut(tween(250)),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Transparent,
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.75f),
+                            ),
+                        ),
+                    )
+                    .testTag("immersive_video_caption"),
+                contentAlignment = Alignment.BottomStart,
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp, vertical = 24.dp),
+                ) {
+                    Text(
+                        track?.name.orEmpty(),
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        track?.artists.orEmpty(),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Color.White.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    lyricPeek?.invoke()
+                }
             }
         }
         }

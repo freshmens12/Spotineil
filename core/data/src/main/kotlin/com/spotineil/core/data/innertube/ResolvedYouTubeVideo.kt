@@ -14,6 +14,16 @@ class StreamPiece(
     val startMs: Long?,
 )
 
+/** One picture file served straight over HTTP (no SABR session, so no attestation can stop it). */
+class DirectVideo(
+    val url: String,
+    val width: Int,
+    val height: Int,
+    val mimeType: String,
+    val bytes: Long?,
+    val headers: Map<String, String>,
+)
+
 /** A video that can be streamed or saved: its picture (in any of [sizes]) and its sound are separate. */
 class ResolvedYouTubeVideo(
     val videoId: String,
@@ -28,4 +38,6 @@ class ResolvedYouTubeVideo(
     val picture: (size: VideoSize, startMs: Long) -> Flow<StreamPiece>,
     /** The sound, from a time on. */
     val sound: (startMs: Long) -> Flow<StreamPiece>,
+    /** The picture as one direct file, when the extractor gave one (see [DirectVideo]). */
+    val directVideo: DirectVideo? = null,
 )

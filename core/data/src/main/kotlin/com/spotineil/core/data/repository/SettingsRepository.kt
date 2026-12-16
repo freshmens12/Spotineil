@@ -234,6 +234,7 @@ class DataStoreSettingsRepository @Inject constructor(
                 highlight = p[LYRICS_HIGHLIGHT].toEnum(defaults.lyricsAppearance.highlight),
                 animation = p[LYRICS_ANIMATION].toEnum(defaults.lyricsAppearance.animation),
                 background = p[LYRICS_BACKGROUND].toEnum(defaults.lyricsAppearance.background),
+                shade = p[LYRICS_SHADE].toEnum(defaults.lyricsAppearance.shade),
                 layout = p[LYRICS_LAYOUT].toEnum(defaults.lyricsAppearance.layout),
                 font = p[LYRICS_FONT]?.takeIf { it != LYRICS_FONT_FOLLOW }
                     ?.let { name -> AppFont.entries.firstOrNull { it.name == name } },
@@ -354,6 +355,7 @@ class DataStoreSettingsRepository @Inject constructor(
             it[LYRICS_HIGHLIGHT] = appearance.highlight.name
             it[LYRICS_ANIMATION] = appearance.animation.name
             it[LYRICS_BACKGROUND] = appearance.background.name
+            it[LYRICS_SHADE] = appearance.shade.name
             it[LYRICS_LAYOUT] = appearance.layout.name
             it[LYRICS_FONT] = appearance.font?.name ?: LYRICS_FONT_FOLLOW
             it[LYRICS_FONT_SCALE] = appearance.fontScale.coerceIn(0.8f, 1.6f)
@@ -548,6 +550,7 @@ class DataStoreSettingsRepository @Inject constructor(
         val LYRICS_HIGHLIGHT = stringPreferencesKey("lyrics_highlight")
         val LYRICS_ANIMATION = stringPreferencesKey("lyrics_animation")
         val LYRICS_BACKGROUND = stringPreferencesKey("lyrics_background")
+        val LYRICS_SHADE = stringPreferencesKey("lyrics_shade")
         val LYRICS_LAYOUT = stringPreferencesKey("lyrics_layout")
         val LYRICS_FONT = stringPreferencesKey("lyrics_font")
         val LYRICS_FONT_SCALE = floatPreferencesKey("lyrics_font_scale")

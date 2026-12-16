@@ -4,6 +4,23 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.26.2] - 2026-12-16
+
+### Added
+- **Immersive full screen controls + floating player animation**: in the sideways Immersive view, the bottom pill gains back/forward 10 seconds and a hide-lyrics button — hiding leaves only the background video (or artwork) showing, more clearly than before, and tapping again brings the words back. Tapping the floating mini-player bar now opens the full player growing out of the bar's own spot on screen.
+
+### Changed
+- **Immersive is the same full player however you open it**: starting a song in the Immersive cover opens the one full player (the same screen the mini player expands to, with the car, party and sleep buttons in the header), so Immersive looks exactly the same however you open it.
+
+### Fixed
+- **Immersive music video fills the whole portrait screen**: in the portrait Immersive cover the video now covers the whole screen edge to edge behind the player again. In the sideways full-screen lyrics view the big background video now uses the best quality player (the small left square keeps the small one), so the full-screen picture is sharp too.
+- **In portrait Immersive, tapping a playing video hides the controls, keeping the song and the lyric**: the title, artist, lyric line, seek bar, buttons and the Full screen button start visible while a video plays. A tap hides all of them with a short fade; only the song's name, artist and the line being sung stay at the bottom over the video. Tapping again brings everything back. The Full screen button opens the landscape view with the left video and the lyrics again, as before.
+- **Full screen button in every cover style**: the Full screen button beside the Song / Video switch now shows in every cover style and in both Song and Video modes, not only in Immersive.
+- **Immersive music videos stay bright and clear**: in the Immersive cover the dark shade over the screen now fades away while a music video plays, so the video keeps its real colours and quality like in the other cover styles (artwork keeps its shade). In the sideways full-screen lyrics view the video also plays with no dim over it — background, left square and lyrics — and the shade behind the lyrics is yours to choose: Settings → Appearance → Lyrics appearance → **Full-screen lyrics shade** (Off, Light, Medium, Dark, Solid dark; Off by default).
+- **Music videos show faster**: the picture now starts right away, at the song's own position, and moves to the matched spot as soon as the sound check returns — it no longer waits for the whole check first. The check uses about 12 seconds of sound instead of 36, starts earlier (on mobile data too, unless Data saver is on), keeps what it already worked out for longer (resolved streams for 30 minutes, soundtrack outlines for a week), and does not wait behind the song's own loading.
+- **The landscape video copies play smoothly together, at the same moment**: the background and the left-hand video in Immersive full screen ran from one shared decoder output, which made one of them a slideshow; the background now has its own small player, following the left-hand picture's own position and speed (it used to follow the song clock, so after a seek it sat seconds behind). Continue listening also keeps its spot in Immersive now, saved while the song plays instead of only on the YouTube player screen.
+- **The queue keeps its spot when the app is killed mid-song**: the last queue is now saved every 5 seconds while music plays (it used to save only on a song change or pause), so closing Spotineil part-way through a song and reopening resumes there instead of from the start.
+
 ## [1.26.1] - 2026-12-15
 
 ### Added

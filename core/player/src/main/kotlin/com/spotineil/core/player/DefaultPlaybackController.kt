@@ -186,6 +186,21 @@ class DefaultPlaybackController @Inject constructor(
                     }
                 }
         }
+        // ...and periodically while playing, so being killed mid-song (swiping the app away)
+        // still restores the spot instead of the start of the song.
+        scope.launch {
+            while (isActive) {
+                delay(5_000L)
+                val s = state.value
+                if (route() == Route.Local && s.track != null && s.isPlaying) {
+                    queuePersistence.save(
+                        PlaybackSource.Local,
+                        queue(),
+                        s.estimatedPosition(System.currentTimeMillis()),
+                    )
+                }
+            }
+        }
     }
 
     /** Poll the Web API only when App Remote can't give us push updates. */

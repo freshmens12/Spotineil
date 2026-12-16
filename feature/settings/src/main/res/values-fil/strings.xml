@@ -101,6 +101,12 @@
     <string name="settings_lyrics_highlight">Estilo ng pag-highlight</string>
     <string name="settings_lyrics_animation">Animation ng linya</string>
     <string name="settings_lyrics_background">Background</string>
+    <string name="settings_lyrics_shade">Shade ng lyrics sa full screen</string>
+    <string name="settings_lyrics_shade_none">Naka-off</string>
+    <string name="settings_lyrics_shade_light">Magaan</string>
+    <string name="settings_lyrics_shade_medium">Katamtaman</string>
+    <string name="settings_lyrics_shade_dark">Madilim</string>
+    <string name="settings_lyrics_shade_solid">Solidong madilim</string>
     <string name="settings_lyrics_layout">Layout</string>
     <string name="settings_lyrics_font">Font</string>
     <string name="settings_lyrics_font_follow">Sundin ang app</string>

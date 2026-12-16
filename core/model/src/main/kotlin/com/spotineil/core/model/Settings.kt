@@ -449,6 +449,12 @@ enum class LyricsAnimation { Fade, SlideUp, Scale, WordReveal, None }
 /** What sits behind the lyrics. Default keeps the player's artwork backdrop. */
 enum class LyricsBackground { Default, Solid, Dark, Gradient, Accent }
 
+/**
+ * The dark shade behind the words on the sideways (landscape) Immersive full-screen lyrics.
+ * None leaves the music video or artwork completely clear; the other steps darken it a little more.
+ */
+enum class LyricsShade(val alpha: Float) { None(0f), Light(0.25f), Medium(0.45f), Dark(0.65f), Solid(0.85f) }
+
 /** How many lines the panel shows, and how big. */
 enum class LyricsLayout { Full, Focused, CurrentOnly, Centered, Karaoke }
 
@@ -463,6 +469,8 @@ data class LyricsAppearance(
     val highlight: LyricsHighlight = LyricsHighlight.Solid,
     val animation: LyricsAnimation = LyricsAnimation.Fade,
     val background: LyricsBackground = LyricsBackground.Default,
+    /** The shade behind the landscape Immersive full-screen lyrics; off keeps the video clear. */
+    val shade: LyricsShade = LyricsShade.None,
     val layout: LyricsLayout = LyricsLayout.Full,
     /** Null follows the app's chosen font. */
     val font: AppFont? = null,

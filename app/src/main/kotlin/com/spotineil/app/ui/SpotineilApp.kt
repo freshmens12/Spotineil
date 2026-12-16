@@ -51,6 +51,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -72,6 +73,7 @@ import com.spotineil.app.collectAsStateValue
 import com.spotineil.app.R
 import com.spotineil.app.widget.WidgetLink
 import com.spotineil.app.auth.openSpotifyInPlayStore
+import com.spotineil.core.model.CoverStyle
 import com.spotineil.core.designsystem.theme.LocalBottomContentPadding
 import com.spotineil.core.designsystem.theme.LocalGlass
 import com.spotineil.core.designsystem.theme.glassPanel
@@ -252,6 +254,21 @@ private fun MainShell(mainViewModel: MainViewModel, free: Boolean) {
         }
     }
 
+    val shellSettings = (mainViewModel.uiState.collectAsStateValue() as? MainUiState.Ready)?.settings
+    val immersiveCover = shellSettings?.coverStyle == CoverStyle.Immersive
+    // In Immersive a song opens the one full player (the same screen the mini player expands to),
+    // never the YouTube player screen, so both ways of opening a player look exactly the same.
+    val openYouTubePlayer: () -> Unit = remember(navController, immersiveCover) {
+        {
+            if (immersiveCover) {
+                playerExpanded = true
+            } else {
+                navController.navigate(YouTubePlayerRoute) { launchSingleTop = true }
+            }
+        }
+    }
+    val openYouTubePlayerNow by rememberUpdatedState(openYouTubePlayer)
+
     // A home-screen widget asked for a screen (only the free app has these screens).
     LaunchedEffect(navController, free) {
         if (!free) return@LaunchedEffect
@@ -268,7 +285,7 @@ private fun MainShell(mainViewModel: MainViewModel, free: Boolean) {
                 destination == WidgetLink.DOWNLOADS -> navController.navigateToDownloads()
                 destination == WidgetLink.WRAPPED ->
                     navController.navigate(com.spotineil.feature.discover.free.WrappedRoute) { launchSingleTop = true }
-                destination == WidgetLink.PLAYER -> navController.navigate(YouTubePlayerRoute) { launchSingleTop = true }
+                destination == WidgetLink.PLAYER -> openYouTubePlayerNow()
                 destination == WidgetLink.EXPAND -> playerExpanded = true
             }
         }
@@ -280,9 +297,17 @@ private fun MainShell(mainViewModel: MainViewModel, free: Boolean) {
     val onFullPlayer = currentEntry?.destination?.hasRoute(YouTubePlayerRoute::class) == true
     val onParty = currentEntry?.destination?.hasRoute(com.spotineil.feature.discover.free.PartyRoute::class) == true
     val showMini = hasTrack && !onFullPlayer && !onParty
+    // Safety net: the YouTube player screen is already open while the style is Immersive (the
+    // style was picked on that screen, or a back stack was restored) — close it and show the one
+    // full player instead, so Immersive never shows two different players.
+    LaunchedEffect(onFullPlayer, immersiveCover) {
+        if (onFullPlayer && immersiveCover) {
+            playerExpanded = true
+            navController.popBackStack()
+        }
+    }
     // A floating mini player (Settings → Music Player Display) takes no docked space, so the
     // lists do not keep reserving room for a bar that is not there.
-    val shellSettings = (mainViewModel.uiState.collectAsStateValue() as? MainUiState.Ready)?.settings
     val miniDisplay = shellSettings?.miniPlayerDisplay
     val floatingMini = miniDisplay != null && miniDisplay != com.spotineil.core.model.MiniPlayerDisplay.Bottom
     // Arm (or disarm) the daily listening-goal reminder whenever its settings change.
@@ -324,7 +349,7 @@ private fun MainShell(mainViewModel: MainViewModel, free: Boolean) {
                 com.spotineil.core.ui.LocalSongMenu provides { songMenuDownload = null; songMenu = it },
                 com.spotineil.core.ui.LocalSongMenuWithDownload provides { media, download -> songMenuDownload = download; songMenu = media },
             ) {
-                AppNavHost(navController, showMessage, startDestination = tabs.first().route, onOpenLyrics = openLyrics)
+                AppNavHost(navController, showMessage, startDestination = tabs.first().route, onOpenLyrics = openLyrics, onOpenPlayer = openYouTubePlayer)
             }
         }
         // In the floating PiP window only the YouTube video is shown: no bar, mini player or sheets.
@@ -414,19 +439,19 @@ private fun BottomBar(navController: NavHostController, tabs: List<TopLevel>, mo
 }
 
 @Composable
-private fun AppNavHost(navController: NavHostController, onMessage: (String) -> Unit, startDestination: Any, onOpenLyrics: () -> Unit = {}) {
+private fun AppNavHost(navController: NavHostController, onMessage: (String) -> Unit, startDestination: Any, onOpenLyrics: () -> Unit = {}, onOpenPlayer: (() -> Unit)? = null) {
     val back: () -> Unit = { navController.popBackStack() }
     val toArtist: (String) -> Unit = { navController.navigateToArtist(it) }
     val toAlbum: (String) -> Unit = { navController.navigateToAlbum(it) }
     val toPlaylist: (String) -> Unit = { navController.navigateToPlaylist(it) }
-    val freeNav = remember(navController, onMessage) {
+    val freeNav = remember(navController, onMessage, onOpenPlayer) {
         FreeNavigation(
             onPodcast = { navController.navigate(it.toRoute()) },
             onCollection = { navController.navigate(it.toRoute()) },
             onBrowse = { navController.navigate(it) },
             onLikedSongs = { navController.navigate(LikedMediaRoute) },
             onHistory = { navController.navigate(HistoryRoute) },
-            onYouTubePlayer = { navController.navigate(YouTubePlayerRoute) { launchSingleTop = true } },
+            onYouTubePlayer = onOpenPlayer ?: { navController.navigate(YouTubePlayerRoute) { launchSingleTop = true } },
             onLocalMusic = { navController.navigateToLocalFiles() },
             onDownloads = { navController.navigateToDownloads() },
             onUserPlaylist = { navController.navigate(com.spotineil.feature.discover.free.UserPlaylistRoute(it)) },

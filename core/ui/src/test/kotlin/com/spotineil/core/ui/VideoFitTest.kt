@@ -1,8 +1,11 @@
 package com.spotineil.core.ui
 
+import com.spotineil.core.data.innertube.DirectVideo
+import com.spotineil.core.data.innertube.ResolvedYouTubeVideo
 import com.spotineil.core.model.VideoDownloadSettings
 import com.spotineil.core.model.VideoFileFormat
 import com.spotineil.core.model.VideoSize
+import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -59,6 +62,34 @@ class VideoFitTest {
         // Nothing fits, or there are only tiny ones: the best that can be done.
         assertEquals(listOf(1440), watchSizes(sizes(1440, 2160), 1080).map { it.quality })
         assertEquals(listOf(240), watchSizes(sizes(144, 240), 1080).map { it.quality })
+    }
+
+    @Test
+    fun `a direct file that fits plays first, then the stream sizes to step down to`() {
+        fun stream(directHeight: Int?) = ResolvedYouTubeVideo(
+            videoId = "v",
+            durationMs = 200_000,
+            sizes = listOf(
+                VideoSize(1920, 1080, "video/webm", 1),
+                VideoSize(1280, 720, "video/webm", 1),
+                VideoSize(640, 360, "video/webm", 1),
+            ),
+            audioMimeType = "audio/webm",
+            audioBytes = null,
+            expiresAtEpochMillis = null,
+            picture = { _, _ -> emptyFlow() },
+            sound = { emptyFlow() },
+            directVideo = directHeight?.let {
+                DirectVideo("https://example.invalid/v", it * 16 / 9, it, "video/mp4", 1, emptyMap())
+            },
+        )
+        // Direct 1080p replaces SABR 1080p at the front; duplicates are dropped.
+        assertEquals(listOf(1080, 720, 360), playbackSizes(stream(1080), 1080).map { it.quality })
+        // A smaller direct file leads within its own limit (Data saver).
+        assertEquals(listOf(480, 360), playbackSizes(stream(480), 480).map { it.quality })
+        // Over the limit, or no direct file at all: the watched sizes as before.
+        assertEquals(listOf(1080, 720, 360), playbackSizes(stream(2160), 1080).map { it.quality })
+        assertEquals(listOf(1080, 720, 360), playbackSizes(stream(null), 1080).map { it.quality })
     }
 
     private fun option(quality: Int, canConvert: Boolean = true) =

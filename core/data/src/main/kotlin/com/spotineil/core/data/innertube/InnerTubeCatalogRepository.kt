@@ -38,9 +38,16 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import io.ktor.client.HttpClient
+import io.ktor.client.request.header
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.isSuccess
+import io.ktor.utils.io.readAvailable
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.ListSerializer
 import com.spotineil.core.model.YouTubeVideo
@@ -354,7 +361,9 @@ class DefaultInnerTubeCatalogRepository @Inject constructor(
             }
         }
         val video = pickMusicVideo(candidates, title, artist, durationMs)
-        cache.put(key, FoundMusicVideo.serializer(), FoundMusicVideo(video))
+        // Only a found video is remembered: one empty or unlucky search must not hide a song's
+        // video for a week (the next play simply searches again instead).
+        if (video != null) cache.put(key, FoundMusicVideo.serializer(), FoundMusicVideo(video))
         video
     }
 
@@ -373,6 +382,19 @@ class DefaultInnerTubeCatalogRepository @Inject constructor(
                     VideoSize(width, v.height, v.mimeType, v.contentLengthBytes) to v
                 }
                 if (variants.isEmpty()) throw IllegalStateException("The video has no sizes")
+                // The extractor also gives plain file URLs (the same ones song playback uses).
+                // SABR sessions can be stopped cold by YouTube demanding attestation
+                // ("SABR stream protection requires attestation"), which no token provider here
+                // can answer — a direct file download has no such gate, so the sound (used to
+                // line a video up with its song) comes from there when one is offered.
+                // (A sabr:// pseudo-URL is not a file link: only http(s) URLs are used directly.)
+                val directAudioUrl = stream.audioUrl?.takeIf { it.startsWith("http") }
+                val directVideo = stream.videoUrl?.takeIf { it.startsWith("http") }?.let { url ->
+                    val width = stream.videoWidth ?: return@let null
+                    val height = stream.videoHeight ?: return@let null
+                    DirectVideo(url, width, height, stream.videoMimeType ?: "video/mp4", stream.videoContentLengthBytes, stream.headers)
+                }
+                var cachedAudioDirect: Pair<String, Map<String, String>>? = null
                 ResolvedYouTubeVideo(
                     videoId = videoId,
                     durationMs = session.durationMs,
@@ -390,19 +412,84 @@ class DefaultInnerTubeCatalogRepository @Inject constructor(
                         ).chunks().map { it.toPiece() }
                     },
                     sound = { startMs ->
-                        SabrAudioStream(
-                            httpClient = streams,
-                            bootstrap = session,
-                            initialPlayerTimeMs = startMs,
-                            logger = logger,
-                        ).chunks().map { it.toPiece() }
+                        if (directAudioUrl != null) {
+                            directSound(directAudioUrl, stream.headers)
+                        } else {
+                            // The video extract gave only a SABR audio URL: fetch this video's
+                            // plain audio link (the one song playback uses) and stream that —
+                            // a SABR session here can be stopped by attestation.
+                            flow {
+                                val direct = cachedAudioDirect ?: audioDirect(videoId)?.also { cachedAudioDirect = it }
+                                if (direct != null) {
+                                    emitAll(directSound(direct.first, direct.second))
+                                } else {
+                                    emitAll(
+                                        SabrAudioStream(
+                                            httpClient = streams,
+                                            bootstrap = session,
+                                            initialPlayerTimeMs = startMs,
+                                            logger = logger,
+                                            tokenSupplier = { session.poToken },
+                                        ).chunks().map { it.toPiece() },
+                                    )
+                                }
+                            }
+                        }
                     },
+                    directVideo = directVideo,
                 )
             }
         }
     }
 
     private fun SabrChunk.toPiece() = StreamPiece(data, startRange, isInitialization, startMs)
+
+    /** This video's plain audio file link (url + headers), from an audio-only extraction. */
+    private suspend fun audioDirect(videoId: String): Pair<String, Map<String, String>>? {
+        val stream = try {
+            withTimeout(20_000) {
+                extractor.extract(
+                    videoId = videoId,
+                    hints = ContentHints(wantVideo = false)
+                        .withStreamCapabilities(allowHls = true, allowSabr = true, allowBoundedRange = true),
+                    audioQuality = AudioQuality.HIGH,
+                )
+            }
+        } catch (e: TimeoutCancellationException) {
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("MWV", "direct audio lookup failed for $videoId", e)
+            null
+        }
+        val url = stream?.audioUrl?.takeIf { it.startsWith("http") } ?: return null
+        return url to stream.headers
+    }
+
+    /**
+     * The sound as a plain file streamed from its direct URL, in order from the start. Always
+     * from byte 0 (the lining-up code reads each packet's own time, or needs the whole sound),
+     * so no SABR session — and no attestation — is involved.
+     */
+    private fun directSound(url: String, headers: Map<String, String>): Flow<StreamPiece> = flow {
+        val response = streams.prepareGet(url) {
+            headers.forEach { (name, value) -> header(name, value) }
+        }.execute()
+        if (!response.status.isSuccess()) throw IllegalStateException("The sound download failed (${response.status})")
+        val channel = response.bodyAsChannel()
+        // Big pieces: every piece waits for music headroom (MusicFirst), so fewer pieces is faster.
+        val buffer = ByteArray(1024 * 1024)
+        var offset = 0L
+        while (true) {
+            val n = channel.readAvailable(buffer, 0, buffer.size)
+            if (n < 0) break
+            if (n > 0) {
+                emit(StreamPiece(buffer.copyOf(n), offset, offset == 0L, null))
+                offset += n
+            }
+        }
+    }
 
     private fun sabrFlow(
         httpClient: HttpClient,
@@ -413,6 +500,7 @@ class DefaultInnerTubeCatalogRepository @Inject constructor(
         bootstrap = bootstrap,
         initialPlayerTimeMs = positionMs,
         logger = logger,
+        tokenSupplier = { bootstrap.poToken },
     ).bytes()
 
     private suspend fun <T> retry(times: Int, block: suspend () -> T): T {

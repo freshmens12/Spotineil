@@ -22,7 +22,7 @@ heartbeat's track fields are sent empty on purpose (`PanelSync.sendHeartbeat`); 
 | GitHub | [`freshmens12/Spotineil`](https://github.com/freshmens12/Spotineil) — public, GPL-3.0 |
 | Default branch | `main` |
 | Owner / sole contributor | `freshmens12 <204819485+freshmens12@users.noreply.github.com>` |
-| Current version | **1.26.1** (versionCode 33) |
+| Current version | **1.26.2** (versionCode 34) |
 | Package | `com.spotineil.app` (debug: `com.spotineil.app.debug`) |
 | Languages | English, Spanish (`es`), Filipino/Tagalog (`fil`) |
 
@@ -45,6 +45,7 @@ These are the owner's rules. Breaking one is worse than not finishing the task.
 | **Clean build leftovers after a build** | Disk space is tight. Once a build is finished and its APK handed off, run `./gradlew --stop`, then delete **generated output only**: every module's `build/`, the project `.gradle/` and `.kotlin/`, and in `%USERPROFILE%\.gradle\` the old Gradle-version caches (`caches\<old version>`), `caches\build-cache-1`, the `daemon\` logs, `jdks\*.zip*` leftovers, and wrapper dists that are not the current version. A clean tree is ~65 MB. The first build after a cleanup recompiles everything and is slower — expected. **Never** delete sources, `.git`, `local.properties`, the current-version cache (`caches\9.8*`, `modules-2`) or the current wrapper dist, and never touch the signing or mappings folders. Spotineil's panel repo (`Desktop\spotineil-web`) cleans the same way: `.next\` is generated output. |
 | **No ripping, no login bypass, no ad blocking** | No cookie or account login to YouTube/Spotify, no circumventing reCAPTCHA or TOTP, no ad blocking. This is a hard line the owner has drawn, independent of what is technically possible. |
 | **Test on the phone, trust the phone** | The emulator has known faults (see §8). If the owner reports a bug from their phone, the phone is right. |
+| **Test every debug build on the emulator before hand-off** | No debug APK goes to the Desktop until it has been installed on `Spotineil_Lite`, launched, and walked through the screens the change touches, with logcat checked for crashes (`FATAL`, `AndroidRuntime`, `MWV`). Fix what the emulator finds, rebuild, and re-test before copying the APK over. Say plainly what the emulator cannot judge (sound, true video smoothness/sync, PiP, real rotation — §8); the phone is still the authority for those. Unit tests passing is not a substitute for opening the app. |
 
 ---
 
@@ -132,14 +133,14 @@ named arguments.
 ### Release build (~13 min)
 
 ```bash
-./gradlew :app:assembleRelease -PappVersionName=1.26.1 -PappVersionCode=33
+./gradlew :app:assembleRelease -PappVersionName=1.26.2 -PappVersionCode=34
 ./gradlew --stop
 ```
 
 `-PappVersionName` / `-PappVersionCode` override the defaults in `app/build.gradle.kts`; they are
 also how you build a deliberately *older* debug APK to make the in-app Update dialog appear.
 
-**Under PowerShell, quote each one** — `"-PappVersionName=1.26.1"` — or PowerShell splits the
+**Under PowerShell, quote each one** — `"-PappVersionName=1.26.2"` — or PowerShell splits the
 argument at the `=` and Gradle fails with `Task '.21.3' not found`.
 
 ### Verify the signature before publishing
@@ -301,15 +302,34 @@ live preview on every choice, or from Settings (one "Cover visualizer" row, no s
 skip; **Immersive** (the 10th style, also Settings → Appearance → **Immersive cover**, off by default;
 both read and write the same stored style, and turning it off restores the style from before it, or
 Still when there was none — `applyImmersiveCover`/`applyCoverStyleChoice` in `SettingsRepository.kt`,
-unit-tested) is a **fixed full-screen layout on both Now playing screens**: the artwork (probed at
+unit-tested) is a **fixed full-screen layout, and only one player screen**: in Immersive a song
+always opens the regular full player (`PlayerHost`/`FullPlayer` — the same screen the mini player
+expands to, with the down-chevron / car / party / sleep / ⋮ header, the Song/Video row, the bottom
+action row, and no Home/Search/Your Library bar over it), never `YouTubePlayerRoute`; a safety
+redirect in `app/.../SpotineilApp.kt` closes that route and expands the full player if it is
+already on screen (style picked while on it, restored back stack). The old `ImmersiveFixedLayout`
+on the YouTube screen is kept for now only as a one-frame fallback behind that redirect — delete
+it once the unified player is confirmed on a phone. Start radio / Play similar / Up next belong to
+the non-Immersive YouTube screen, so they do not show in Immersive. The artwork (probed at
 full size, `rememberHiResArtwork` in `core/ui/.../HiResArtwork.kt`: maxres → sd → original
 thumbnail, Data saver caps at sd, because the small song thumbnail looks soft stretched wide) or
-the tapped music video fills the whole screen behind everything, and the header, title/artist,
-lyric line, action buttons, seek bar and transport sit *inside* it over a dark foot scrim — never
-scrollable, sized by the screen itself (on the YouTube screen a separate `ImmersiveFixedLayout`
-branch replaces the scroll there, so Start radio / Play similar / Up next do not show in Immersive
-on that screen; on the regular full player the cover is a root-level full-size layer behind the
-existing column, whose empty cover area is then just transparent space). The cover's tap (toggle
+the tapped music video sits behind everything covering the whole portrait screen edge to edge
+(`fill = true`, centre-cropped; the owner asked for this full-screen look again on 2026-12-16),
+and the header, title/artist,
+lyric line, action buttons, seek bar and transport sit *inside* it over a dark foot scrim (the shade
+fades out while a music video is showing, reported by `NowPlayingCover(onVideoShowing)`, so the
+video keeps its own colours and quality in Immersive just like the other styles). While a music
+video shows in Immersive, the whole player overlay (header, Song/Video row with the Full screen
+button, title, lyric line, seek bar, buttons) starts visible, and a tap on the video hides all of
+it (`NowPlayingCover(onVideoTap)` → `videoUiHidden`/`hideVideoUi` in `FullPlayer`); only the song's
+name, artist and the line being sung stay at the bottom over a dark gradient, and a tap again
+brings everything back with a short fade. The Full screen button beside the Song/Video switch
+shows in every cover style and in both Song and Video modes. The small play/full-screen controls
+over the video are not
+shown in Immersive (the overlay has the same buttons), so the video stays undimmed and a tap
+hides the controls, never
+scrollable, sized by the screen itself (on the full player the cover is a root-level full-size
+layer behind the existing column, whose empty cover area is then just transparent space). The cover's tap (toggle
 video), swipe-to-skip, long-press-for-the-cover-sheet and, on the full player, the customizable
 gestures work on the empty artwork because the foreground column has no handlers of its own except
 on its buttons (an earlier pinned design behind a *scrolling* column broke them; a second version
@@ -327,13 +347,43 @@ once on a completely fresh resolve, the quick timeline retries once on fresh str
 full compare (which has a 90 s timeout in `MusicVideoSession`), and a mid-playback player error
 reopens once on fresh stream URLs at the current position instead of toasting at once — the
 "Couldn't play the music video" toast and the switch back to the cover now come only after those
-retries fail. Its **Full screen** button (and the lyric line) open `ImmersiveFullScreenLyrics`
-(`core/ui/.../ImmersiveLyrics.kt`, opened from both players): forced landscape, the music video
-itself playing as the heavily darkened background when "Video" is chosen and one is ready — on a
-second, smallest-size **mirror player** opened lazily only while the landscape view is up and
-synced from the same song clock in `MusicVideoPlayer.follow` (one decoder cannot feed two views:
-they steal each other's frames and one turns into a slideshow; the dimmed artwork is the
-background otherwise), and on the left ~40% the music video itself on the main player, fitted whole into a
+retries fail. **Video shows without waiting for the sound check** (`MusicVideoSession.show`): when
+the offset is not known yet, the picture starts at the song's own position (`VideoTimeline.Same`,
+offset 0) right after the stream resolve, and moves to the real offset when the quick check or
+the full compare returns; a confirmed mismatch is still OutOfStep, and if no check works at all
+it is Failed. The quick check needs only ~12 s of each soundtrack (`QUICK_MS`, margin 3 s) and
+does not wait for `MusicFirst` (`outlinePart`). The quiet warm-up starts 0.5 s after the video
+is found (`GET_READY_AFTER_MS`) on any connection unless Data saver is on (`mayGetReady`; the old
+`onShown`/Wi-Fi-only gate is gone), and the next song is lined up 1.5 s after a video shows
+(`NEXT_READY_AFTER_MS`). Cached longer: timeline 90 days, soundtrack outlines 7 days (kept after
+a compare, not deleted), resolved video streams 30 min (expiry margin 1 min). Only a found video is cached (`musicVideo` in `DefaultInnerTubeCatalogRepository.kt`):
+one empty or unlucky search is not remembered for a week. **When YouTube's SABR stream demands
+attestation** ("SABR stream protection requires attestation", which no token provider here can
+answer) the sound used to line a video up with its song comes from the video's plain audio file
+link instead (`audioDirect` → `directSound` in `DefaultInnerTubeCatalogRepository.kt`, the same
+audio-only extract song playback uses: 20 s timeout, 1 MB pieces so fewer pieces wait for
+the music headroom, always from byte 0; `audioDirect` returns null on its own timeout instead of
+hanging the resolve). The picture uses a direct file (`DirectVideo`) when the extractor gave an
+http(s) link — a `sabr://` pseudo-URL never counts; a progressive lookup that always failed on the
+emulator was dropped. `sound(...)` falls back to `SabrAudioStream` when no direct link exists.
+Its **Full screen** button (beside the Song/Video switch on the full player) opens
+`ImmersiveFullScreenLyrics`
+(`core/ui/.../ImmersiveLyrics.kt`; the lyric line opens the lyrics panel instead, as in every
+other style): forced landscape, the music video
+itself playing as the background when "Video" is chosen and one is ready — with **no dim layer
+while a video plays** (the left square video and the background video stay clear, and the words
+have no dim over them; only the artwork background is still darkened) — the full-screen background
+plays on the **main player** (its best size, so the big picture is as sharp as in the other
+styles), and the small left square plays on a second, smallest-size **mirror player** opened
+lazily only while the landscape view is up and synced to the main picture's own position and speed
+in `MusicVideoPlayer.follow` (it follows `p.currentPosition`, not the song clock — a jump aims the
+main picture ahead of the song on purpose, so the clock left the background seconds behind after a
+seek; it seeks only when both players are `STATE_READY`, at most once per 1.5 s, copies the main
+speed, and holds its frame while the main picture pauses or buffers; one decoder cannot feed two
+views: they steal each other's frames and one turns into a slideshow; the dimmed artwork is the
+background otherwise; the background used to be the smallest-size mirror, which made the
+full-screen video look soft, so the two were swapped), and on the left ~40% the music video
+itself on the mirror, fitted whole into a
 smaller square (at most 30% of width / 52% of height — there is no cover image in full screen),
 with the title/artist centred underneath, or the "No music video found" message in its place when
 "Video" is chosen and there is none, or just the title/artist when "Song" is chosen; the synced
@@ -341,8 +391,14 @@ lyrics on the right ~60% (extra top/bottom list padding so lines clear the statu
 transport pill, which sits on its own dark pill backing) — current line large and bright,
 auto-scrolling, tap to
 seek — reusing the lyrics
-appearance settings and the song's own sync offset (`LyricsSyncRepository.offsetFor`); unsynced
-lyrics are plain scrollable text, no lyrics say "Lyrics not available", tapping an empty area toggles
+appearance settings and the song's own sync offset (`LyricsSyncRepository.offsetFor`); the words
+sit on a shade chosen in Settings → Appearance → Lyrics appearance → **Full-screen lyrics shade**
+(`LyricsShade` in `core/model/.../Settings.kt`, saved as `lyrics_shade` in the settings DataStore:
+Off, Light, Medium, Dark, Solid dark; Off by default so the video is completely clear); unsynced
+lyrics are plain scrollable text, no lyrics say "Lyrics not available"; the transport pill also
+carries back/forward 10 seconds and a hide/show-lyrics button — hiding leaves only the background
+video or artwork on screen, its dark layer eased back so the video shows clearly, and the same
+button brings the square and words back; tapping an empty area toggles
 the controls (close + transport), the screen stays on, and Back or close returns to portrait;
 **top player on scroll** (Settings → Playback → **Show cover at top when scrolling**, on by
 default): once the square cover has scrolled fully off screen (measured with `boundsInRoot` and a
@@ -362,7 +418,11 @@ hidden exactly where the docked bar hides (each drag starts from where the widge
 `animX/animY` — the gesture block is not restarted when the spot changes, so reading the
 composition's target there made a second drag jump back to the first spot); both widgets dip on press, lift (scale + shadow) while
 dragged, spring into their resting spot on drop, and the icon/bar size animates when expanding or
-collapsing. The floating player and the Home microphone share
+collapsing. Tapping the expanded bar opens the full player growing out of that exact spot
+(`onOpenPlayer` hands the drawn rect to `PlayerHost`, which scales the player up around its
+centre over ~300 ms; the docked bottom player keeps the shared-element fade and no scaling).
+Clean taps are decided in the Initial pass (consuming the up away from the bar's right-end
+buttons) so the content underneath a floating widget cannot also take the same tap. The floating player and the Home microphone share
 their rects through `FloatingWidgetsState` (`core/data/.../repository/`), and whichever is
 dropped second steps aside (`resolveFloatingOverlap` in `core/model/.../FloatingLayout.kt`,
 unit-tested) so they can never rest on top of each other; **customizable player gestures**
@@ -402,8 +462,10 @@ so other YouTube pages (@handles, search) stay with the browser. **App-icon shor
 (long-press the icon): Liked Songs, Downloads, Wrapped and Shuffle Liked Songs, through the same
 `WidgetLink` hand-off the widgets use (`app/src/main/res/xml/shortcuts.xml`). **Songs always start from 0** (`startPoint()` in
 `FreeUi.kt`); only podcast episodes resume. After the app is closed and reopened, the last queue
-comes back paused (`QueuePersistenceRepository`, restored in `DefaultPlaybackController`, which must
-set `localActive = true` or play/next/previous do nothing).
+comes back paused at the spot it left (`QueuePersistenceRepository`, restored in
+`DefaultPlaybackController`, which must set `localActive = true` or play/next/previous do nothing;
+the queue is saved on track change and on pause and every 5 s while playing, so being killed
+mid-song also restores the spot — verified on the emulator 2026-12-16).
 
 **Voice control** — the mic in car mode, in party mode and on Home understands a song to play
 asked for in any way ("play Summer Crush", "play music summer crush on Spotineil", "I want to
@@ -698,7 +760,7 @@ no-ops) removes it. Unsend before collection needs no app code: the panel simply
 | Downloads, conversion, Wi-Fi gate, storage summary | `core/player/.../youtube/YouTubeDownloader.kt` |
 | Music-video matching | `core/player/.../video/` (`MusicVideos`, `SongFollower`, `MusicFirst`) |
 | Cover styles + visualizer | `core/ui/.../LivingCover.kt`, `core/ui/.../CoverStyleSheet.kt` |
-| Immersive (fixed full-screen layout) + landscape lyrics/video | `ImmersiveFixedLayout` in `feature/discover/.../free/YouTubePlayer.kt`; root-level full-screen cover layer in `feature/player/.../PlayerComponents.kt` (`FullPlayer`, button wired in `PlayerHost.kt`); `core/ui/.../ImmersiveLyrics.kt` (`ImmersiveFullScreenLyrics`); fill mode + no-music-video message in `core/ui/.../NowPlayingCover.kt` (`fill`); sharp artwork in `core/ui/.../HiResArtwork.kt` (`rememberHiResArtwork`) |
+| Immersive (the one full player) + landscape lyrics/video | Root-level full-screen cover layer in `feature/player/.../PlayerComponents.kt` (`FullPlayer`, button wired in `PlayerHost.kt`), opened for every song in Immersive by `SpotineilApp.kt` (`openYouTubePlayer` + safety redirect); `ImmersiveFixedLayout` in `feature/discover/.../free/YouTubePlayer.kt` kept only as a one-frame fallback behind that redirect; `core/ui/.../ImmersiveLyrics.kt` (`ImmersiveFullScreenLyrics`; landscape pill ±10 s + hide/show lyrics via `onSeekBy`); floating tap handling + origin-open animation in `feature/player/.../FloatingMiniPlayer.kt` (`onOpenPlayer`, Initial-pass tap) and `PlayerHost.kt` (origin scale); fill mode + no-music-video message in `core/ui/.../NowPlayingCover.kt` (`fill`); sharp artwork in `core/ui/.../HiResArtwork.kt` (`rememberHiResArtwork`) |
 | Top player on scroll (mini bar under the header) | `feature/discover/.../free/TopPlayer.kt` (`TopPlayerElement`) |
 | Music-video matching (official only; lyric/audio/etc. excluded) | `core/data/.../innertube/MusicVideoMatch.kt` (`pickMusicVideo`, `NOT_A_MUSIC_VIDEO`) |
 | Seek clamp + outro watcher disarm on manual seek | `core/player/.../DefaultPlaybackController.kt` (`seekTo`, `SEEK_FOOT_MS`/`SEEK_GRACE_MS`), seek-bar drag keyed by song in `YouTubePlayer.kt` and `feature/player/.../PlayerComponents.kt` |
@@ -759,6 +821,7 @@ no-ops) removes it. Unsend before collection needs no app code: the panel simply
 
 | Version | Date | Highlights |
 |---|---|---|
+| **1.26.2** | 2026-12-16 | Immersive cover is the one full player however a song is opened; portrait Immersive music video fills the whole screen again and a tap hides the controls, keeping only the song name, artist and lyric line at the bottom; Full screen button in every cover style and both Song and Video modes; Immersive videos stay bright (shade fades) with a Full-screen lyrics shade setting; music videos show faster (picture starts at offset 0 while the 12 s sound check runs, earlier warm-up, longer cache) and direct audio is used when YouTube demands attestation; landscape video background on the best-size player with the left mirror following the picture's own position; landscape Immersive ±10 s and hide-lyrics buttons, floating player expand animation; queue saved every 5 s; retry once on fresh stream URLs for video load and mid-play errors |
 | **1.26.1** | 2026-12-15 | Themes back to the familiar set: the old see-through theme is now **Frosted glass** (same look) and a clearer **Soft glass** joins it; **your own picture or video behind every screen** (Settings → Appearance → Background, video loops muted and pauses with the app); new installs start in English; Search and Home fixed on phones whose language or country YouTube Music refuses (locale normalizer + one-time English (US) fallback), failed requests now say what happened instead of "Something went wrong.", first search waits longer on a slow connection; Share Spotineil moved under Support the developer; **Immersive cover** (fixed full-screen artwork, sharp hi-res art, landscape full-screen lyrics/video with a synced mirror player); **cover at the top when scrolling**; music videos retry stream resolve, quick compare and mid-play errors once on fresh URLs (and the retry now keeps the fresh stream); only real music videos count ("No music video found" otherwise); seeks clamp 1.2 s short of the end and a manual seek into the outro is respected; seek-bar drags are keyed by song |
 | **1.26.0** | 2026-12-13 | Settings by category with search, intro/outro skip, daily timeline and listening goals, lyrics appearance, lyrics sync and saved lines, player buttons, gestures and fades, floating mini player, playlist cleanup, Google picture, Google-only parties with names, six more party looks, theme requests, guest control; fixed: Song/Video switch wrapping, cleanup removing the wrong song, floating player jumping on a second drag, empty search headers, button reorder, long-press gestures, lyrics buttons off small screens |
 | 1.25.0 | 2026-12-12 | Listen Party, shared playlists, voice control (pause/next/seek/speed), floating Home mic, DLNA casting of local files, text size/font/colour, Midnight blue and Sepia themes, caption lyrics fallback, widget lyric line and seek; fixed: titles with control words ("play Stop This Train") paused instead of playing, "normal speed" forced episodes to 1×, volume stuck low after leaving a party mid-fade, unreadable text colours |
@@ -784,8 +847,10 @@ adb emu kill    # to close
 ```
 
 The owner watches the emulator window during tests — **keep it visible**, and say so when you close
-it on purpose. **Only start it if the owner asked for it**; they often prefer to take the debug APK
-and test on their own phone instead.
+it on purpose. **Every debug build is tested here before hand-off** (§2, §10): start it in the
+background as part of handing over a build, window visible, install the new APK, walk the changed
+screens, then close it and say so. The owner may still prefer to test on their own phone as well —
+the phone stays the authority for sound, true video smoothness/sync, PiP and real rotation.
 
 Tap by uiautomator label, never by fixed coordinates — Home tiles reorder after playback:
 
@@ -832,11 +897,21 @@ adb shell run-as com.spotineil.app.debug cp /data/local/tmp/whats_new.xml \
 ### After any code change
 
 1. Compile the affected modules; run their tests.
-2. `./gradlew app:assembleDebug` — confirm the APK is newer than every source file you touched, then copy it to `C:\Users\Admin1\Desktop\Spotineil-debug.apk`.
-3. If you added strings: check `values-es/` and `values-fil/` of the same module.
-4. `./gradlew lintDebug --continue` if you touched manifests, permissions or resources.
-5. **Stop and report** what you built and what you verified. **Wait for go.**
-6. Once the APK is handed off, clean the generated outputs (§2, "Clean build leftovers after a build") so the laptop keeps its space.
+2. `./gradlew app:assembleDebug` — confirm the APK is newer than every source file you touched.
+3. **Emulator smoke test (§2, §8) — before the APK is handed over:** stop Gradle, start
+   `Spotineil_Lite` in the background (window visible; call adb by its full path
+   `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe` when it is not on PATH), install the new
+   APK, launch it, and walk the screens the change touches, tapping by uiautomator label (§8)
+   and saving screenshots. Clear logcat before launching and check it after for `FATAL`,
+   `AndroidRuntime` and `MWV`. Any crash, exception or wrong screen: fix it, rerun the affected
+   tests, rebuild, reinstall, and walk it again. Only then copy the APK to
+   `C:\Users\Admin1\Desktop\Spotineil-debug.apk`. If the emulator cannot run, say so plainly in
+   the report instead of handing over an untested build as tested.
+4. If you added strings: check `values-es/` and `values-fil/` of the same module.
+5. `./gradlew lintDebug --continue` if you touched manifests, permissions or resources.
+6. **Stop and report** what you built, what the emulator showed, and what only the phone can
+   still judge. **Wait for go.**
+7. Once the APK is handed off, clean the generated outputs (§2, "Clean build leftovers after a build") so the laptop keeps its space.
 
 ### Before committing
 
@@ -952,10 +1027,13 @@ phone, and the remembered spot across rotation/restarts have not been tried on a
   player reached via the mini player) with the same layout as the other styles on both players,
   probed hi-res artwork, and the landscape video as background and in the left square (no cover
   image there). Built:
-  the top element is only the mini-player bar (the cutout decision was removed), Immersive is the
-  fixed full-screen layouts on both players (cover/video behind everything, all controls inside
-  it, nothing scrollable; the full player's negative-padding/shared-element cover crashed the app
-  on return via the mini player and is gone), landscape shows the ready music video surface as its
+  the top element is only the mini-player bar (the cutout decision was removed), Immersive is now
+  the one full player only (a song opens `PlayerHost`/`FullPlayer` however it is started — first
+  play or mini player — with the down-chevron / car / party / sleep / ⋮ header, the Song/Video
+  row, the bottom action row and no bottom bar over it; `YouTubePlayerRoute` is kept out of
+  Immersive by `SpotineilApp.kt`, with a safety redirect if it is already on screen; the full
+  player's negative-padding/shared-element cover crashed the app on return via the mini player
+  and is gone), landscape shows the ready music video surface as its
   dimmed background with
   the fitted video square on the left (or the "No music video found" message in its place),
   lyric/audio/visualizer/karaoke/instrumental videos never match as a music video
@@ -964,18 +1042,24 @@ phone, and the remembered spot across rotation/restarts have not been tried on a
   short of the end and disarm the outro skip, and the Innertube locale fallback now also fires on
   403. Still **not re-tried on a phone** after these fixes. What to check: the app no longer closes
   on back-then-return via the mini player in Immersive (repeatedly, and after switching style while
-  open); Immersive truly full-screen on both players with the header over the artwork and the
-  transport clear of the app's bottom bar (Home/Search/Your Library are drawn over screens, so the
-  fixed layout pads by `LocalBottomContentPadding`), controls
-  readable over bright/dark covers and video in every theme (white foreground over the scrim),
-  fitting small screens and large text without scrolling or clipping, with long-press, swipes,
-  tap-for-video and the customizable gestures landing on the empty artwork; and sharpness of the
+  open); Immersive is the same full player however a song is opened (first play from Home/Search
+  and reopening from the mini player look identical, cover the bottom bar, and switching the style
+  to Immersive while the YouTube player is open redirects without a crash or a loop), with the
+  header over the artwork, controls readable over bright/dark covers and video in every theme
+  (white foreground over the scrim), fitting small screens and large text without scrolling or
+  clipping, with long-press, swipes,
+  tap-for-video and the customizable gestures landing on the empty artwork; the Continue listening
+  card saving the spot and resuming there in Immersive; and sharpness of the
   probed artwork (including
   a video with no maxres image, and over a custom background) on small screens, large text and
   two-pane; the landscape video surface handing over between portrait and landscape (and back)
-  without a frozen or doubled picture — the landscape background now plays on a second,
-  smallest-size mirror player synced in `MusicVideoPlayer.follow` (a shared surface texture made
-  the left copy a slideshow: the two views steal each other's frames), which must be verified on a
+  without a frozen or doubled picture — the landscape full-screen background now plays on the
+  main player (best size) while the small left square plays on a second, smallest-size mirror
+  player synced in `MusicVideoPlayer.follow` to the main picture's own
+  position and speed (seeking only when both players are ready, at most once per 1.5 s; following
+  the song clock instead left it seconds behind after a seek, because a jump aims the main
+  picture ahead on purpose — a shared surface texture also made the left copy a slideshow: the
+  two views steal each other's frames), which must be verified on a
   phone for smoothness, sync and cost (the mirror opens lazily only in landscape and releases on
   close; if it stutters there, drop its resolution further or fall back to background-only); the
   "No music video found" message for songs with only a
@@ -985,6 +1069,49 @@ phone, and the remembered spot across rotation/restarts have not been tried on a
   phones set to English (Philippines), Filipino (PH), Spanish, Arabic (Saudi), Chinese (mainland)
   and English (US) — the accepted language/region lists were last checked 2026-12-14 and may go
   stale, which is what the one-time English (US) fallback in `retry()` covers.
+  **Emulator smoke test 2026-12-16 (`Spotineil_Lite`, this build):** installed and walked through
+  Immersive first-play vs reopening (identical full player), the landscape ±10 s buttons and
+  hide/show lyrics (background-only, dim eased back), the floating icon tap → bar, bar drag and
+  Play button, tapping the bar opening the player growing out of the bar's spot (caught
+  mid-animation in a screenshot), and kill-mid-song → relaunch restoring the spot (0:33 → 0:32)
+  after the 5 s periodic queue save was added for it. No `FATAL`/`AndroidRuntime`/`MWV` in
+  logcat; the early System UI ANRs were the documented emulator boot overload (§8). Still
+  **phone-only**: sound, true video smoothness/sync (landscape was tested in Song/artwork mode,
+  not with a playing music-video mirror), PiP, real rotation, and how the origin animation
+  feels. Tester note: tap by uiautomator label or a pixel-measured centre — eyeballing
+  screenshot coordinates missed the 98 px floating icon by ~90 px three times (it has no
+  semantics node), which looks exactly like a tap-through bug.
+  **Evening video-fix retest 2026-12-16 (same AVD, clean build):** direct audio is confirmed
+  working on the emulator (`audioDirect … usable=true`; the attestation failure is gone), but
+  preparation could not finish within a song on the slow guest (the quick and full soundtrack
+  compares need more CPU than the emulator gets; a song ending cancels it), so a real Video
+  switch was **not** seen on the emulator. 301 unit tests pass, `lintDebug` (core:ui,
+  feature:player, feature:discover, feature:settings) and detekt are green, and the final smoke
+  launch had no `FATAL`/`AndroidRuntime`/`MWV`. **Phone check needed**: switch to Video on a song
+  that failed before and confirm it follows the song with the direct-audio change; if a slow
+  phone is like the emulator, the first preparation needs time (or a retry).
+  **Video-start speed-up 2026-12-16 (in 1.26.2):** the picture now starts at offset 0 while
+  the sound check runs (option 1), the quick check is 12 s, the warm-up starts at 0.5 s on any
+  connection unless Data saver is on, outlines/streams/timelines stay cached longer. Unit tests
+  and a debug build pass; the visible effect (fast first picture, one correction jump on videos
+  with a long intro) is not yet seen on the emulator or a phone.
+  **Immersive video brightness 2026-12-16 (in 1.26.2):** the portrait Immersive shade now fades
+  out while a music video shows (artwork keeps its shade), the landscape Immersive screen has no
+  dim layer over a video at all (background, left square and lyrics clear; artwork still dimmed),
+  and the lyrics shade is a user setting (`LyricsShade`, Settings → Appearance → Lyrics appearance →
+  Full-screen lyrics shade, Off by default). Compiled and unit-tested; the look is not yet seen
+  on a phone.
+  **Immersive video quality + portrait tap-hide 2026-12-16 (in 1.26.2):** the portrait Immersive
+  video now covers the whole screen edge to edge again (`fill = true`, centre-cropped), as the
+  owner asked; earlier it was changed to fit the screen width whole because the crop looked soft
+  on the phone. In landscape full screen the background uses the main (best-size) player and the
+  small left square uses the smallest-size mirror (swapped). In portrait Immersive the overlay
+  starts visible while a video plays (title, lyric line, Full screen button included); a tap on
+  the video hides the controls with a short fade and leaves only the song's name, artist and the
+  line being sung at the bottom over a dark gradient; a tap again shows everything. The small
+  video controls are not used in Immersive. The Full screen button beside the Song/Video switch
+  now shows in every cover style and in both Song and Video modes. Compiled and unit-tested; not
+  yet seen on a phone.
 The same goes for **manual lyrics sync offsets, saved lyric lines, customizable player
 gestures and custom playback fades**: compiled, linted and unit-tested where pure (serde +
 controller compile; the fake in `PlayerViewModelTest` covers the new settings calls), but

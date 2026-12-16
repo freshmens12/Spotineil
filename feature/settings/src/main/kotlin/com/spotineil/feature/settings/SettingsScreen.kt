@@ -535,6 +535,13 @@ fun SettingsRoute(
                     modifier = Modifier.clickable { dialog = "lyricbackground" }.testTag("settings_lyrics_background"),
                 )
             }
+            settingItem(R.string.settings_lyrics_shade) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_lyrics_shade)) },
+                    trailingContent = { Text(stringResource(settings.lyricsAppearance.shade.label()), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "lyricshade" }.testTag("settings_lyrics_shade"),
+                )
+            }
             settingItem(R.string.settings_lyrics_layout) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_lyrics_layout)) },
@@ -1544,6 +1551,17 @@ fun SettingsRoute(
             },
             onDismiss = { dialog = null },
         )
+        "lyricshade" -> ChoiceDialog(
+            title = stringResource(R.string.settings_lyrics_shade),
+            options = com.spotineil.core.model.LyricsShade.entries.toList(),
+            selected = settings.lyricsAppearance.shade,
+            label = { stringResource(it.label()) },
+            onSelect = { picked ->
+                viewModel.updateLyricsAppearance { it.copy(shade = picked) }
+                dialog = null
+            },
+            onDismiss = { dialog = null },
+        )
         "lyriclayout" -> ChoiceDialog(
             title = stringResource(R.string.settings_lyrics_layout),
             options = com.spotineil.core.model.LyricsLayout.entries.toList(),
@@ -1950,6 +1968,14 @@ private fun com.spotineil.core.model.LyricsBackground.label() = when (this) {
     com.spotineil.core.model.LyricsBackground.Dark -> R.string.settings_lyrics_bg_dark
     com.spotineil.core.model.LyricsBackground.Gradient -> R.string.settings_lyrics_bg_gradient
     com.spotineil.core.model.LyricsBackground.Accent -> R.string.settings_lyrics_bg_accent
+}
+
+private fun com.spotineil.core.model.LyricsShade.label() = when (this) {
+    com.spotineil.core.model.LyricsShade.None -> R.string.settings_lyrics_shade_none
+    com.spotineil.core.model.LyricsShade.Light -> R.string.settings_lyrics_shade_light
+    com.spotineil.core.model.LyricsShade.Medium -> R.string.settings_lyrics_shade_medium
+    com.spotineil.core.model.LyricsShade.Dark -> R.string.settings_lyrics_shade_dark
+    com.spotineil.core.model.LyricsShade.Solid -> R.string.settings_lyrics_shade_solid
 }
 
 private fun com.spotineil.core.model.LyricsLayout.label() = when (this) {

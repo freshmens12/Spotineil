@@ -1,7 +1,6 @@
 package com.spotineil.core.player.video
 
 import android.content.Context
-import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Process
 import androidx.annotation.OptIn
@@ -50,7 +49,10 @@ import kotlinx.serialization.Serializable
 class ReadyMusicVideo(
     val video: MusicVideo,
     val stream: ResolvedYouTubeVideo,
-    /** At first it can be only sure for the part now playing; it is replaced once all of it is known. */
+    /**
+     * At first it is only the song's own position (offset 0), then the part now playing, and
+     * finally the whole song once all of it is known.
+     */
     @Volatile var timeline: VideoTimeline,
 )
 
@@ -104,7 +106,7 @@ class MusicVideos @Inject constructor(
         if (!forceRefresh) {
             opened[videoId]?.let { o ->
                 val expires = o.stream.expiresAtEpochMillis
-                if (now - o.at < KEEP_STREAM_MS && (expires == null || expires - now > KEEP_STREAM_MS)) return o.stream
+                if (now - o.at < KEEP_STREAM_MS && (expires == null || expires - now > EXPIRY_MARGIN_MS)) return o.stream
             }
         }
         return try {
@@ -144,22 +146,11 @@ class MusicVideos @Inject constructor(
 
     // ------------------------------------------------------------------- being ready in advance
 
-    private val prefs by lazy { context.getSharedPreferences("music_videos", Context.MODE_PRIVATE) }
-
-    /** A music video was shown: from now on they can be made ready in advance. */
-    fun onShown() {
-        if (!prefs.getBoolean(USED, false)) prefs.edit().putBoolean(USED, true).apply()
-    }
-
     /**
      * Whether a video may be made ready before it is asked for, which downloads the sound of both:
-     * only for people who use music videos, on Wi-Fi, without Data saver.
+     * on any connection, unless Data saver is on.
      */
-    suspend fun mayGetReady(): Boolean {
-        if (!prefs.getBoolean(USED, false) || settings.settings.first().dataSaver) return false
-        val network = context.getSystemService(ConnectivityManager::class.java) ?: return false
-        return network.activeNetwork != null && !network.isActiveNetworkMetered
-    }
+    suspend fun mayGetReady(): Boolean = !settings.settings.first().dataSaver
 
     // ------------------------------------------------------------------------- lining them up
 
@@ -190,7 +181,7 @@ class MusicVideos @Inject constructor(
     }
 
     /**
-     * How the video lines up around [positionMs], from only about half a minute of the song: enough
+     * How the video lines up around [positionMs], from only about 12 seconds of the song: enough
      * to start showing it. Null when that isn't clear, or wouldn't be quicker than [timeline].
      */
     suspend fun quickTimeline(media: PlayableMedia, stream: ResolvedYouTubeVideo, positionMs: Long): VideoTimeline? {
@@ -231,8 +222,9 @@ class MusicVideos @Inject constructor(
             reader.add(data, length, offset)
         }
         // The download goes on in its own thread while the sound is read here, but only one piece
-        // (10 s) ahead: otherwise it would fetch the whole song before it is told to stop.
-        stream.sound(startMs).musicFirst().buffer(1).flowOn(Dispatchers.IO).transformWhile<StreamPiece, Unit> { piece ->
+        // ahead: otherwise it would fetch the whole song before it is told to stop. It does not
+        // wait for the song's headroom: this is a short piece and the picture is waiting for it.
+        stream.sound(startMs).buffer(1).flowOn(Dispatchers.IO).transformWhile<StreamPiece, Unit> { piece ->
             webm.add(piece.bytes)
             last < endMs
         }.collect()
@@ -271,9 +263,8 @@ class MusicVideos @Inject constructor(
         val timeline = withContext(quiet) {
             SoundtrackAligner.align(songOutline, videoOutline) { ensureActive() }
         }
-        // The answer itself is saved from here on.
-        File(dir, "song-$songId.$OUTLINE").delete()
-        File(dir, "video-${stream.videoId}.$OUTLINE").delete()
+        // The answer is saved from here on. The outlines stay a week too: a later compare
+        // (e.g. a retry after a failed one) then only needs the other side.
         timeline
     }
 
@@ -428,12 +419,12 @@ class MusicVideos @Inject constructor(
 
     private companion object {
         const val KEEP_MS = 90L * 24 * 60 * 60 * 1000
-        const val KEEP_STREAM_MS = 10L * 60_000
+        const val KEEP_STREAM_MS = 30L * 60_000
+        const val EXPIRY_MARGIN_MS = 60_000L
         const val MAX_STREAMS = 8
         const val MAX_BARS = 100
-        const val USED = "used"
-        const val QUICK_MS = 36_000L
-        const val QUICK_MARGIN_MS = 6_000L
+        const val QUICK_MS = 12_000L
+        const val QUICK_MARGIN_MS = 3_000L
         const val KEEP_SOUND_MS = 60L * 60_000
         const val KEEP_OUTLINE_MS = 7L * 24 * 60 * 60_000
         const val OUTLINE = "outline"
