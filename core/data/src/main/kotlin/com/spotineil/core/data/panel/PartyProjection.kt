@@ -65,3 +65,38 @@ fun partyFollowDecision(localIndex: Int, projectionIndex: Int): PartyFollowDecis
     localIndex < projectionIndex -> PartyFollowDecision.SwitchForward
     else -> PartyFollowDecision.FollowProjection
 }
+
+/**
+ * True when a snapshot must be dropped as stale: the panel already sent a newer revision
+ * and this one arrived late (socket broadcasts can overtake a poll answer, or each other).
+ * A revision of 0 means the panel sent none (older panel) and always applies, as does the
+ * first snapshot of a room ([lastAppliedRevision] -1). An equal revision still applies —
+ * it is the same room state seen again, and applying it is harmless.
+ */
+fun isOlderPartyRevision(incomingRevision: Int, lastAppliedRevision: Int): Boolean =
+    incomingRevision > 0 && lastAppliedRevision >= 0 && incomingRevision < lastAppliedRevision
+
+/** The most often a playing host re-reports the same song and play state. */
+const val HOST_PUSH_MIN_INTERVAL_MS = 1_000L
+
+/**
+ * Whether the host (or an open-control guest) should push state now: immediately when the
+ * song or the play state changed (play, pause, seek onto another song), then at most once a
+ * second while the same song keeps playing. A paused, unchanged state is never re-pushed —
+ * with the socket broadcasting every accepted push back to the host's own phone, re-pushing
+ * an unchanged state would loop.
+ */
+fun shouldPushPartyState(
+    lastIndex: Int,
+    lastIsPlaying: Boolean,
+    lastPushAtMs: Long,
+    nowMs: Long,
+    index: Int,
+    isPlaying: Boolean,
+    minIntervalMs: Long = HOST_PUSH_MIN_INTERVAL_MS,
+): Boolean = when {
+    lastPushAtMs < 0L -> true
+    index != lastIndex || isPlaying != lastIsPlaying -> true
+    isPlaying && nowMs - lastPushAtMs >= minIntervalMs -> true
+    else -> false
+}

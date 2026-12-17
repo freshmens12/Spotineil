@@ -291,6 +291,7 @@ fun PartyScreen(nav: FreeNavigation, viewModel: PartyViewModel = hiltViewModel()
             onRefreshPublic = viewModel::refreshPublic,
             onEnterSetup = viewModel::startPublicRefresh,
             onExitSetup = viewModel::stopPublicRefresh,
+            onSetupVisible = viewModel::onSetupScreenVisible,
         )
     } else {
         PartyRoomScreen(live = live, roomCode = joined.code, viewModel = viewModel, onBack = nav.onBack)
@@ -319,6 +320,7 @@ private fun PartySetupScreen(
     onRefreshPublic: () -> Unit,
     onEnterSetup: () -> Unit,
     onExitSetup: () -> Unit,
+    onSetupVisible: () -> Unit,
 ) {
     val theme = partyThemes.first()
     var code by rememberSaveable { mutableStateOf("") }
@@ -327,7 +329,12 @@ private fun PartySetupScreen(
     // The name everyone sees for this phone in a party. It follows the account until the
     // person types their own here (saved on this phone, sent with every join).
     var nameEdit by remember(displayName) { mutableStateOf(displayName) }
-    LaunchedEffect(Unit) { onEnterSetup() }
+    // Opening setup wakes the party service first, so it is starting while the person
+    // decides whether to create or join (a cold service needs about a minute).
+    LaunchedEffect(Unit) {
+        onSetupVisible()
+        onEnterSetup()
+    }
     DisposableEffect(Unit) { onDispose { onExitSetup() } }
     Box(Modifier.fillMaxSize()) {
         PartyBackdrop(theme, playing = true)

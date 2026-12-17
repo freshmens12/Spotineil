@@ -226,11 +226,27 @@ class PartyViewModel @Inject constructor(
         }
     }
 
-    /** The party screen is on screen again: this phone plays the party's song once more. */
+    private var wakeRequested = false
+
+    /** The setup screen opened: wake the party service once, before anyone creates or joins. */
+    fun onSetupScreenVisible() = wakeOnce()
+
+    /**
+     * The party room is on screen again: this phone plays the party's song once more, and
+     * the party service is woken once per visit — a sleeping Render service takes about a
+     * minute to start, so it should begin before anyone creates or joins.
+     */
     fun onPartyScreenVisible() {
         refreshDisplayName()
         party.requestPartyAudioAdopt()
         party.requestSync()
+        wakeOnce()
+    }
+
+    private fun wakeOnce() {
+        if (wakeRequested) return
+        wakeRequested = true
+        party.wakeUp()
     }
 
     private var searchJob: Job? = null

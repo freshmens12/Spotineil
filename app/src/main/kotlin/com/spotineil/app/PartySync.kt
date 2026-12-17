@@ -7,6 +7,7 @@ import com.spotineil.core.data.panel.PartyProjection
 import com.spotineil.core.data.panel.partyFollowDecision
 import com.spotineil.core.data.panel.PartyRepository
 import com.spotineil.core.data.panel.PartySeen
+import com.spotineil.core.data.panel.shouldPushPartyState
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -19,17 +20,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
 /**
  * Keeps this phone in step with its Listen Party room. While a room is joined (or hosted) it
- * polls the panel every few seconds: as host it reports its queue and progress and adopts
- * songs guests added; as guest it follows the room — same song, play/pause, and position
- * (seeking when it drifts more than a couple of seconds). Guests also walk the room's own
- * timeline, so the music keeps going when the host leaves the app. The room ending on the
- * panel ends the local party; whatever was playing here keeps playing.
+ * follows the room socket when one is connected (every accepted change arrives at once) and
+ * polls the panel every few seconds when it is not: as host it reports its queue and progress
+ * and adopts songs guests added; as guest it follows the room — same song, play/pause, and
+ * position (seeking when it drifts more than a couple of seconds). Guests also walk the
+ * room's own timeline, so the music keeps going when the host leaves the app. The room ending
+ * on the panel ends the local party; whatever was playing here keeps playing.
  *
  * Leaving the app's foreground (Home button, app closed) counts as leaving the party: the
  * process-lifecycle stop below leaves at once, and a killed app is covered by the panel's
@@ -69,11 +73,14 @@ class PartySync @Inject constructor(
                 if (room == null) {
                     adoptedCode = null
                     adoptPending = false
+                    resetLastPush()
                     return@collectLatest
                 }
                 while (true) {
                     runTick()
-                    delay(POLL_MS)
+                    // Over the socket the rounds ride the 1 s cadence (host pushes, drift
+                    // checks); without it, the REST poll at its usual pace.
+                    delay(if (party.socketConnected.value) SOCKET_TICK_MS else POLL_MS)
                 }
             }
         }
@@ -81,6 +88,19 @@ class PartySync @Inject constructor(
         // out the poll delay, so the new song shows up in the room straight away.
         scope.launch {
             party.syncRequests.collect { runTick() }
+        }
+        // Socket snapshots run a round at once, so a change reaches this phone within a
+        // round-trip instead of at the next poll; the round decides from that snapshot.
+        scope.launch {
+            party.socketSnapshots.collect { seen -> runTick(seen) }
+        }
+        // Playback events (song change, play, pause) report at once instead of waiting for
+        // the next round; the push throttle in hostTick/guestTick keeps the cadence sane.
+        scope.launch {
+            player.state
+                .map { it.track?.media?.mediaId to it.isPlaying }
+                .distinctUntilChanged()
+                .collect { if (party.room.value != null) runTick() }
         }
         // Party audio switched back on (join, rejoin, party screen opened): adopt the
         // room on the next round even if this phone is playing its own song right now.
@@ -100,28 +120,68 @@ class PartySync @Inject constructor(
     @Volatile
     private var tickPending = false
 
-    /** Runs one sync round at a time; requests arriving mid-round queue exactly one more. */
-    private suspend fun runTick() {
+    /**
+     * Runs one sync round at a time; requests arriving mid-round queue exactly one more.
+     * A snapshot that arrives mid-round is not lost: the queued round re-reads the live
+     * state the repository already folded that snapshot into.
+     */
+    private suspend fun runTick(seenOverride: PartySeen? = null) {
         if (!tickMutex.tryLock()) {
             tickPending = true
             return
         }
         try {
             do {
+                val first = tickPending
                 tickPending = false
-                runCatching { tick() }
+                runCatching { tick(if (first) null else seenOverride) }
             } while (tickPending)
         } finally {
             tickMutex.unlock()
         }
     }
 
-    private suspend fun tick() {
+    private suspend fun tick(seenOverride: PartySeen? = null) {
         if (party.room.value == null) return
-        val seen = party.poll() ?: return
+        // A socket snapshot that just landed is the round — nothing to fetch. Between
+        // broadcasts the loop ticks on the last snapshot (host pushes ride that cadence);
+        // only with the socket down does a round poll REST, as before.
+        val seen = seenOverride ?: run {
+            val latest = if (party.socketConnected.value) party.live.value else party.poll()
+            latest ?: return
+        }
         // A banned phone plays nothing; polls keep running so an unban is noticed.
         if (BanGate.banned.value) return
         if (seen.youAreHost) hostTick(seen) else guestTick(seen)
+    }
+
+    // The last state this phone successfully reported, per room. The socket broadcasts every
+    // accepted push back to this phone too, so re-pushing an unchanged state would loop;
+    // shouldPushPartyState decides (immediate on song/play change, then 1 s while playing).
+    private var lastPushCode: String? = null
+    private var lastPushIndex = -1
+    private var lastPushIsPlaying = false
+    private var lastPushAtMs = -1L
+
+    private fun resetLastPush() {
+        lastPushCode = null
+        lastPushIndex = -1
+        lastPushIsPlaying = false
+        lastPushAtMs = -1L
+    }
+
+    private suspend fun pushStateThrottled(code: String, index: Int, isPlaying: Boolean, positionMs: Long) {
+        if (lastPushCode != code) resetLastPush()
+        val now = System.currentTimeMillis()
+        if (!shouldPushPartyState(lastPushIndex, lastPushIsPlaying, lastPushAtMs, now, index, isPlaying)) return
+        // Only a landed push counts: a failed one is retried on the next round instead of
+        // being remembered as sent.
+        if (party.pushState(index, isPlaying, positionMs)) {
+            lastPushCode = code
+            lastPushIndex = index
+            lastPushIsPlaying = isPlaying
+            lastPushAtMs = now
+        }
     }
 
     private suspend fun hostTick(seen: PartySeen) {
@@ -202,7 +262,12 @@ class PartySync @Inject constructor(
         val pushIndex = if (replaced) mergedIndex else seen.tracks.indexOfFirst { it.mediaId == currentId }
         if (pushIndex < 0) return
         val stateNow = player.state.value
-        party.pushState(pushIndex, stateNow.isPlaying, stateNow.estimatedPosition(System.currentTimeMillis()))
+        pushStateThrottled(
+            seen.code,
+            pushIndex,
+            stateNow.isPlaying,
+            stateNow.estimatedPosition(System.currentTimeMillis()),
+        )
     }
 
     private suspend fun guestTick(seen: PartySeen) {
@@ -235,7 +300,7 @@ class PartySync @Inject constructor(
         if (seen.canControl && controlIndex >= 0) {
             adoptPending = false
             adoptedCode = seen.code
-            party.pushState(controlIndex, state.isPlaying, state.estimatedPosition(now))
+            pushStateThrottled(seen.code, controlIndex, state.isPlaying, state.estimatedPosition(now))
             val queue = runCatching { player.queue() }.getOrNull()
             val upcoming = queue?.upcoming.orEmpty().mapNotNull { it.media }
             val wantedUpcoming = seen.tracks.drop(controlIndex + 1)
@@ -350,6 +415,7 @@ class PartySync @Inject constructor(
 
     private companion object {
         const val POLL_MS = 2_000L
+        const val SOCKET_TICK_MS = 1_000L
         const val DRIFT_MS = 2_500L
         const val ADOPT_DRIFT_MS = 5_000L
         const val MAX_SNAPSHOT = 500

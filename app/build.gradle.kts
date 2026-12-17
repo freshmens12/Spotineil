@@ -20,8 +20,8 @@ android {
     defaultConfig {
         applicationId = "com.spotineil.app"
         // Releases bump these; -PappVersionName / -PappVersionCode override them (used to test updates).
-        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 34
-        versionName = (findProperty("appVersionName") as String?) ?: "1.26.2"
+        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 35
+        versionName = (findProperty("appVersionName") as String?) ?: "1.27.0"
 
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"${secret("SPOTIFY_CLIENT_ID") ?: ""}\"")
         buildConfigField("String", "SPOTIFY_REDIRECT_URI", "\"spotineil://callback\"")
@@ -34,6 +34,9 @@ android {
         // the panel has in SPOTINEIL_API_KEY; without it the app just skips the panel.
         buildConfigField("String", "PANEL_URL", "\"https://spotineil.vercel.app\"")
         buildConfigField("String", "PANEL_API_KEY", "\"${secret("SPOTINEIL_API_KEY") ?: ""}\"")
+        // Listen Party real-time socket, straight to the Render party service (Vercel's rewrite
+        // proxy carries no WebSocket upgrades). Blank would leave the app on REST polling only.
+        buildConfigField("String", "PARTY_WS_URL", "\"wss://spotineil-party.onrender.com\"")
         // The panel's Google web client id. A client id is public, not a secret. The app uses it so
         // Google's account picker can open inside the app instead of a browser.
         buildConfigField(

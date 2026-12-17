@@ -169,6 +169,7 @@ object AppModule {
             apiKey = BuildConfig.PANEL_API_KEY,
             appVersion = BuildConfig.VERSION_NAME,
             googleClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID,
+            partyWsUrl = BuildConfig.PARTY_WS_URL,
         )
 
     @Provides

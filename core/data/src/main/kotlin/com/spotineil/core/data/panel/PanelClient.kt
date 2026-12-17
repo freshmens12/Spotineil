@@ -17,6 +17,9 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 
 /**
  * One message the panel sent to this phone. [id] is the delivery id (the local key);
@@ -193,6 +196,11 @@ data class PartySnapshot(
      * when the host turned approval off. Absent (false) until the panel supports it.
      */
     val canControl: Boolean = false,
+    /**
+     * Goes up on every accepted room change on the panel. 0 when the panel does not send it
+     * (older panel): snapshots then apply unconditionally, exactly as polling always did.
+     */
+    val revision: Int = 0,
 )
 
 /** One public party in the discoverable list. [track] is the room's current song, encoded like [PartySnapshot.tracks]. */
@@ -637,6 +645,78 @@ class PanelClient @Inject constructor(
     fun endParty(deviceId: String, code: String): Boolean =
         call(Request.Builder().url("$base/api/v1/party?device_id=$deviceId&code=$code").delete().build()) != null
 
+    /**
+     * Wakes the Render party service so it starts before anyone tries to create or join (a cold
+     * service needs ~a minute; the probe itself is public and cheap). Asked directly on the
+     * socket's own host first — no Vercel hop, no main-thread wait — and through the panel's
+     * proxy path when no socket URL is set or the direct call fails. Best effort: false just
+     * means "not answered yet", and a cold service may answer on a later attempt anyway.
+     * Blocking: call off the main thread.
+     */
+    fun wakeParty(): Boolean {
+        val wsBase = config.partyWsUrl.trim().trimEnd('/')
+        if (wsBase.isNotBlank()) {
+            val host = wsBase.substringAfter("://").substringBefore('/')
+            val scheme = if (wsBase.startsWith("ws://")) "http://" else "https://"
+            val direct = runCatching {
+                http.newCall(Request.Builder().url("$scheme$host/api/v1/party/wake").get().build())
+                    .execute().use { it.isSuccessful }
+            }.getOrDefault(false)
+            if (direct) return true
+        }
+        return get("/api/v1/party/wake") != null
+    }
+
+    /**
+     * Opens the room's live socket straight to the party service (the panel's HTTP proxy carries
+     * no WebSocket upgrades). The service answers every accepted room change with a fresh
+     * snapshot for this phone. Null when no socket URL is configured — polling only, then.
+     * [onClosed] fires once, whether the close was the service's, the network's or ours.
+     */
+    fun openPartySocket(
+        deviceId: String,
+        code: String,
+        onOpen: () -> Unit,
+        onSnapshot: (PartySnapshot) -> Unit,
+        onClosed: () -> Unit,
+    ): PartySocketHandle? {
+        val wsBase = config.partyWsUrl.trim().trimEnd('/')
+        if (wsBase.isBlank() || !config.isConfigured) return null
+        val closedOnce = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun fireClosed() {
+            if (closedOnce.compareAndSet(false, true)) onClosed()
+        }
+        val request = Request.Builder()
+            .url("$wsBase/api/v1/party/ws?code=$code&device_id=$deviceId")
+            .header("x-api-key", config.apiKey)
+            .get()
+            .build()
+        val socket = http.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                onOpen()
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
+                _banInfo.value = banInfoFrom(obj)
+                parseParty(obj)?.let(onSnapshot)
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                fireClosed()
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                fireClosed()
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                fireClosed()
+            }
+        })
+        return PartySocketHandle(socket)
+    }
+
     private fun parseParty(obj: JsonObject?): PartySnapshot? {
         if (obj == null) return null
         val code = obj["code"]?.jsonPrimitive?.contentOrNullSafe() ?: return null
@@ -730,6 +810,7 @@ class PanelClient @Inject constructor(
             messages = messages,
             requests = requests,
             canControl = flag("can_control"),
+            revision = number("revision").toInt(),
         )
     }
 
@@ -744,6 +825,14 @@ class PanelClient @Inject constructor(
             // The panel may name it picture, picture_url or avatar_url, depending on the route.
             pictureUrl = text("picture") ?: text("picture_url") ?: text("avatar_url"),
         )
+    }
+}
+
+/** A live party socket; [close] forgets it locally and tells the service this phone left. */
+class PartySocketHandle internal constructor(private val socket: WebSocket) {
+    fun close() {
+        runCatching { socket.close(1000, "leave") }
+        runCatching { socket.cancel() }
     }
 }
 

@@ -2,6 +2,7 @@ package com.spotineil.core.data.panel
 
 import com.spotineil.core.model.PlayableMedia
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -100,5 +101,69 @@ class PartyProjectionTest {
         // Host reported song a at 0, then left. Ten minutes later the room is in song c.
         val at = projectParty(tracks, 0, 0, true, 1_000_000, 1_600_000, 5_000, 5_000)
         assertTrue(at.index == 2 && at.positionMs <= 90_000)
+    }
+
+    @Test
+    fun `an older socket revision than the last applied is dropped`() {
+        assertTrue(isOlderPartyRevision(3, 5))
+        assertTrue(isOlderPartyRevision(1, 2))
+    }
+
+    @Test
+    fun `newer and equal revisions still apply`() {
+        // Equal is the same room state seen again (a poll after a broadcast): harmless to apply.
+        assertFalse(isOlderPartyRevision(5, 5))
+        assertFalse(isOlderPartyRevision(6, 5))
+    }
+
+    @Test
+    fun `a snapshot without a revision always applies`() {
+        // 0 = an older panel that sends none; -1 = nothing applied yet for this room.
+        assertFalse(isOlderPartyRevision(0, 5))
+        assertFalse(isOlderPartyRevision(1, -1))
+        assertFalse(isOlderPartyRevision(0, -1))
+    }
+
+    @Test
+    fun `the first push is always due`() {
+        assertTrue(shouldPushPartyState(-1, false, -1L, 10_000L, 0, true))
+    }
+
+    @Test
+    fun `a song or play state change pushes at once`() {
+        // Play -> pause 200 ms after the last push: immediate, not after the interval.
+        assertTrue(shouldPushPartyState(0, true, 10_000L, 10_200L, 0, false))
+        // Next song while playing: immediate too.
+        assertTrue(shouldPushPartyState(0, true, 10_000L, 10_200L, 1, true))
+    }
+
+    @Test
+    fun `the same playing song re-pushes only once a second`() {
+        assertFalse(shouldPushPartyState(0, true, 10_000L, 10_999L, 0, true))
+        assertTrue(shouldPushPartyState(0, true, 10_000L, 11_000L, 0, true))
+        assertTrue(shouldPushPartyState(0, true, 10_000L, 25_000L, 0, true))
+    }
+
+    @Test
+    fun `an unchanged paused state never re-pushes`() {
+        // The socket broadcasts this phone's own push back to it; re-pushing would loop.
+        assertFalse(shouldPushPartyState(1, false, 10_000L, 10_200L, 1, false))
+        assertFalse(shouldPushPartyState(1, false, 10_000L, 60_000L, 1, false))
+    }
+
+    @Test
+    fun `a failed push is not remembered as sent`() {
+        // The throttle only records landed pushes (PartySync), so with nothing landed the
+        // next round is due again even inside the interval.
+        assertTrue(shouldPushPartyState(-1, false, -1L, 10_100L, 0, true))
+    }
+
+    @Test
+    fun `a one second old snapshot projects one second ahead`() {
+        // Host pushed 1 s ago at 10 s into song a; the guest projection is 11 s in, well
+        // inside the drift band, so no seek is needed between socket pushes.
+        val at = projectParty(tracks, 0, 10_000, true, 1_000_000, 1_000_000, 5_000, 6_000)
+        assertEquals(0, at.index)
+        assertEquals(11_000, at.positionMs)
     }
 }

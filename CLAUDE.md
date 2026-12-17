@@ -22,7 +22,7 @@ heartbeat's track fields are sent empty on purpose (`PanelSync.sendHeartbeat`); 
 | GitHub | [`freshmens12/Spotineil`](https://github.com/freshmens12/Spotineil) — public, GPL-3.0 |
 | Default branch | `main` |
 | Owner / sole contributor | `freshmens12 <204819485+freshmens12@users.noreply.github.com>` |
-| Current version | **1.26.2** (versionCode 34) |
+| Current version | **1.27.0** (versionCode 35) |
 | Package | `com.spotineil.app` (debug: `com.spotineil.app.debug`) |
 | Languages | English, Spanish (`es`), Filipino/Tagalog (`fil`) |
 
@@ -732,12 +732,21 @@ Guests can **ask for a look** from the Requests tab; the host approves or declin
 request (the panel then applies the theme). When approval is off and the panel sends
 `can_control`, guests get the host's transport, seek slider, queue jumps and **Add to end** (no
 Play next), and their phones report room state like the host does (`PartySync` guest branch) —
-hidden entirely until the panel sends the flag. The app talks to `/api/v1/party`; the **v2 routes are not deployed yet** — against
-today's panel the room creates, joins and follows, while chat, requests and settings answer "The
-party service needs an update", and the public list, `is_public` and the 60-second sweep are
-waiting on the panel prompts (see §11). The newest round (Google picture, Google-only parties,
-new look keys, theme requests, guest open control) is built in the app and waits on
-`Desktop\Spotineil-party-account-panel-prompt.md`. Nothing here is needed for normal playback.
+hidden entirely until the panel sends the flag. The app talks REST to `/api/v1/party` through
+Vercel (which proxies to the standalone Render party service, `spotineil-party`) and, with
+`PARTY_WS_URL` set, a WebSocket **straight to that service** (`/api/v1/party/ws`, header
+`x-api-key`): every accepted room change arrives as a fresh snapshot within a round-trip,
+ordered by the panel's `revision` (snapshots older than the last applied are dropped,
+`isOlderPartyRevision` in `PartyProjection.kt`), with the 2 s REST poll as the automatic
+fallback while the socket is down (reconnect backoff 1, 2, 4, 8 s, then 15 s, in
+`PartyRepository`; the service's pings refresh this phone's presence, so no polls are needed
+for the member list or the empty-room sweep while connected). The host reports state
+immediately on every playback event (song change, play, pause) and at least every second
+while playing (`shouldPushPartyState` throttles re-pushes so the phone's own broadcasts
+cannot loop it), and opening the setup screen wakes the service once
+(`PartyRepository.wakeUp`, direct Render call with the Vercel path as fallback). Blank
+`PARTY_WS_URL`, or an older panel with no socket, leaves the app on polling only. Nothing
+here is needed for normal playback.
 Home's bell holds **panel messages** for this phone (by device id, signed in or not): the list
 scrolls, a **red dot** (Material error, same colour as the bell count) marks unread — tapping a
 message opens it and clears its dot, and **Mark all as read** clears the rest. Messages and their
@@ -788,7 +797,7 @@ no-ops) removes it. Unsend before collection needs no app code: the panel simply
 | Google account row (sign in, switch account, sign out) | `feature/settings/.../PanelAccountRow.kt` |
 | Panel client, account sync, sign in | `core/data/.../panel/{PanelClient,PanelRepository,PanelSignIn}.kt` |
 | Shared playlists (code, sync, join) | `core/data/.../repository/SharedPlaylistRepository.kt`, `feature/discover/.../UserPlaylists.kt`, `FreeLibrary.kt`, panel `src/lib/collab.ts` + `src/app/api/v1/collab/` |
-| Listen Party (full-screen room, chat, requests, themes, guest timeline) | `feature/discover/.../free/party/{PartyScreen,PartyViewModel}.kt`, `core/data/.../panel/{PartyRepository,PartyProjection,PanelClient}.kt`, `app/.../PartySync.kt`; v2 web routes pending (see §11) |
+| Listen Party (full-screen room, chat, requests, themes, guest timeline) | `feature/discover/.../free/party/{PartyScreen,PartyViewModel}.kt`, `core/data/.../panel/{PartyRepository,PartyProjection,PanelClient}.kt`, `app/.../PartySync.kt`; REST via the Vercel proxy plus a direct Render socket, revision-ordered (see §11) |
 | Party/account panel follow-up (not deployed) | `Desktop\Spotineil-party-account-panel-prompt.md` — picture field, Google-only parties, new look keys, theme requests, `can_control` + guest state pushes |
 | DLNA casting (discovery, file server, AVTransport) | `core/player/.../dlna/{DlnaDiscovery,DlnaCaster}.kt`, Devices sheet in `feature/player/.../PlayerSheets.kt` |
 | Access Suspended lock (server bans) | `core/common/.../BanGate.kt`, ban state in `PanelRepository`, stop-on-ban in `app/.../PanelSync.kt`, `app/.../ui/BannedScreen.kt` |
@@ -1018,6 +1027,17 @@ the browser path needs the panel to return `picture`). The same goes for the **f
 player modes** (Settings → Music Player Display): the overlap math is unit-tested
 (`FloatingLayoutTest`), but dragging feel, tap-vs-drag behaviour, the mic step-aside on a real
 phone, and the remembered spot across rotation/restarts have not been tried on a device yet.
+- **Listen Party real-time sync (1.27.0)** — the socket, revision ordering, wake call and
+  faster host reporting are built and unit-tested (`PartyProjectionTest`: revision drop rules
+  and the push cadence), and the server half (Render broadcasts, per-member snapshots,
+  revision bumps) passed local two-client socket tests against a throwaway database before
+  this build. On the emulator the 1.27.0 debug build was installed and walked to the party
+  setup screen (which fired the direct wake call, `200` in logcat) but stopped at the Google
+  sign-in card — the emulator has no Google account, so create/join/chat/requests and a
+  two-phone party have **not** been tried with this build, on a phone or against the live
+  Render service, and no drift comparison against the old polling build has been measured.
+  The socket also cannot be exercised until the server changes are deployed (web schema
+  first, then the Render service); until then the app falls back to polling by design.
 - **Immersive cover, the top bar, the seek fix and first-search reliability** — the owner tried
   the first Immersive build on their phone (2026-12-15) and asked for: no island pill (bar only),
   Up next hidden in Immersive, the music video in landscape, no lyric/audio videos shown as

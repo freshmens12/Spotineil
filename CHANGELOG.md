@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.27.0] - 2026-12-17
+
+### Added
+- **Listen Party real-time sync**: party changes (host play/pause/seek and song changes, chat, requests, settings, joins and leaves) now reach every phone in the room over a live connection within about a second instead of at the next poll, with snapshots ordered so a late answer can never rewind the room. When the connection is down the app polls as before, and older builds keep working with no update.
+
+### Changed
+- **Party hosts report faster**: the host phone now reports play, pause and song changes immediately and keeps the room's position fresh every second while music plays, so guests drift less. Opening the Listen Party setup also wakes the party service first, so creating or joining does not wait on it starting.
+
 ## [1.26.2] - 2026-12-16
 
 ### Added

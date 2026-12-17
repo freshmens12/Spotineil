@@ -8,14 +8,18 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -80,6 +84,8 @@ data class PartySeen(
     val requests: List<PartyRequestSeen>,
     /** True for a guest when the host turned approval off: this phone may drive the room. */
     val canControl: Boolean = false,
+    /** The panel revision this snapshot carried (0 when the panel sends none). */
+    val revision: Int = 0,
 ) {
     val current: PlayableMedia? get() = tracks.getOrNull(currentIndex)
 
@@ -181,6 +187,50 @@ class PartyRepository @Inject constructor(
         val was = _partyAudioActive.value
         _partyAudioActive.value = active
         if (active && !was) _partyAudioOn.tryEmit(Unit)
+    }
+
+    /**
+     * Snapshots that arrived over the room socket, already folded in (older revisions dropped).
+     * PartySync runs a sync round on each; when the socket is down this stays silent and the
+     * REST poll carries the room instead.
+     */
+    private val _socketSnapshots = MutableSharedFlow<PartySeen>(extraBufferCapacity = 4)
+    val socketSnapshots: SharedFlow<PartySeen> = _socketSnapshots.asSharedFlow()
+
+    /** Whether the room socket is connected right now (its reconnection runs in the background). */
+    private val _socketConnected = MutableStateFlow(false)
+    val socketConnected: StateFlow<Boolean> = _socketConnected.asStateFlow()
+
+    // The newest panel revision applied for the current room. Guarded by snapshotLock because
+    // socket callbacks arrive on OkHttp threads while polls fold in on IO threads.
+    private val snapshotLock = Any()
+    private var lastRevisionCode: String? = null
+    private var lastRevision = -1
+
+    private var socketJob: Job? = null
+
+    @Volatile
+    private var socketHandle: PartySocketHandle? = null
+
+    @Volatile
+    private var socketCode: String? = null
+
+    @Volatile
+    private var lastWakeAtMs = 0L
+
+    /**
+     * Starts waking the Render party service so it is up before anyone creates or joins.
+     * Fire-and-forget and throttled: opening the party screen asks once a minute at most,
+     * and the call itself never blocks or errors the screen.
+     */
+    fun wakeUp() {
+        if (!client.isConfigured) return
+        val now = System.currentTimeMillis()
+        if (now - lastWakeAtMs < WAKE_THROTTLE_MS) return
+        lastWakeAtMs = now
+        scope.launch {
+            withContext(Dispatchers.IO) { runCatching { client.wakeParty() } }
+        }
     }
 
     /**
@@ -324,11 +374,12 @@ class PartyRepository @Inject constructor(
         }
     }
 
-    /** The host's progress report. */
-    suspend fun pushState(currentIndex: Int, isPlaying: Boolean, positionMs: Long): Unit = withContext(Dispatchers.IO) {
-        val code = _room.value?.code ?: return@withContext
-        client.pushPartyState(panel.deviceId, code, currentIndex, isPlaying, positionMs)
-    }
+    /** The host's progress report. False when it did not land (offline, banned, no room). */
+    suspend fun pushState(currentIndex: Int, isPlaying: Boolean, positionMs: Long): Boolean =
+        withContext(Dispatchers.IO) {
+            val code = _room.value?.code ?: return@withContext false
+            client.pushPartyState(panel.deviceId, code, currentIndex, isPlaying, positionMs) != null
+        }
 
     /** Replaces the room's song list with the host's queue snapshot. False when it did not land. */
     suspend fun replaceTracks(tracks: List<PlayableMedia>): Boolean = withContext(Dispatchers.IO) {
@@ -432,22 +483,100 @@ class PartyRepository @Inject constructor(
         // assignment here silently skipped the adopt and left personal playback running).
         setPartyAudioActive(true)
         applySnapshot(snapshot)
+        // Live updates from here on; the REST poll stays as the fallback whenever the
+        // socket is down. Subscribing never joins — the join above already did.
+        subscribeSocket(snapshot.code)
     }
 
-    /** Folds one panel answer into the live state, the room state and the saved room. */
-    private fun applySnapshot(snapshot: PartySnapshot): PartySeen {
-        val seen = snapshot.toSeen()
-        _live.value = seen
-        _room.value = PartyRoomState(
-            code = snapshot.code,
-            isHost = snapshot.youAreHost,
-            name = snapshot.name,
-            members = seen.members,
-            memberCount = seen.memberCount,
-        )
-        // Only the host's shortcut is remembered across restarts; membership never is.
-        if (snapshot.youAreHost) saveShortcut(snapshot.code, snapshot.name)
-        return seen
+    /**
+     * Folds one panel answer into the live state, the room state and the saved room. A stale
+     * answer (older revision than the last one applied) leaves the fresher state alone and
+     * hands that back instead, so a poll overtaken by a socket broadcast still syncs with
+     * the newest room.
+     */
+    private fun applySnapshot(snapshot: PartySnapshot): PartySeen =
+        foldSnapshot(snapshot) ?: _live.value ?: snapshot.toSeen()
+
+    /** The fold itself; null when the snapshot was dropped as older than the last applied. */
+    private fun foldSnapshot(snapshot: PartySnapshot): PartySeen? {
+        synchronized(snapshotLock) {
+            if (
+                snapshot.code == lastRevisionCode && _live.value != null &&
+                isOlderPartyRevision(snapshot.revision, lastRevision)
+            ) {
+                return null
+            }
+            val seen = snapshot.toSeen()
+            _live.value = seen
+            _room.value = PartyRoomState(
+                code = snapshot.code,
+                isHost = snapshot.youAreHost,
+                name = snapshot.name,
+                members = seen.members,
+                memberCount = seen.memberCount,
+            )
+            // Only the host's shortcut is remembered across restarts; membership never is.
+            if (snapshot.youAreHost) saveShortcut(snapshot.code, snapshot.name)
+            if (snapshot.code != lastRevisionCode) {
+                lastRevisionCode = snapshot.code
+                lastRevision = -1
+            }
+            if (snapshot.revision > lastRevision) lastRevision = snapshot.revision
+            return seen
+        }
+    }
+
+    /**
+     * Keeps the room socket open with reconnect backoff (1, 2, 4, 8 s, then every 15 s) for
+     * as long as this phone is in the room. While it is down PartySync polls REST as before,
+     * and the service's pings refresh this phone's presence while it is up, so no polls are
+     * needed for the member list or the empty-room sweep. A blank socket URL (or an
+     * unconfigured panel) ends the loop at once: polling only.
+     */
+    private fun subscribeSocket(code: String) {
+        if (socketCode == code && socketJob?.isActive == true) return
+        stopSocket()
+        socketCode = code
+        val backoffMs = java.util.concurrent.atomic.AtomicLong(SOCKET_BACKOFF_START_MS)
+        socketJob = scope.launch {
+            while (isActive && _room.value?.code == code) {
+                val closed = CompletableDeferred<Unit>()
+                val handle = client.openPartySocket(
+                    panel.deviceId,
+                    code,
+                    onOpen = {
+                        _socketConnected.value = true
+                        backoffMs.set(SOCKET_BACKOFF_START_MS)
+                    },
+                    onSnapshot = { snap ->
+                        if (snap.code == code && _room.value?.code == code) {
+                            foldSnapshot(snap)?.let { _socketSnapshots.tryEmit(it) }
+                        }
+                    },
+                    onClosed = {
+                        _socketConnected.value = false
+                        closed.complete(Unit)
+                    },
+                ) ?: break
+                socketHandle = handle
+                closed.await()
+                socketHandle = null
+                _socketConnected.value = false
+                if (!isActive || _room.value?.code != code) break
+                delay(backoffMs.get())
+                backoffMs.updateAndGet { (it * 2).coerceAtMost(SOCKET_BACKOFF_MAX_MS) }
+            }
+            _socketConnected.value = false
+        }
+    }
+
+    private fun stopSocket() {
+        socketJob?.cancel()
+        socketJob = null
+        socketHandle?.close()
+        socketHandle = null
+        socketCode = null
+        _socketConnected.value = false
     }
 
     private fun saveShortcut(code: String, name: String) {
@@ -465,6 +594,11 @@ class PartyRepository @Inject constructor(
         _room.value = null
         _partyAudioActive.value = false
         sentMessages.clear()
+        stopSocket()
+        synchronized(snapshotLock) {
+            lastRevisionCode = null
+            lastRevision = -1
+        }
     }
 
     private fun PartySnapshot.toSeen(): PartySeen {
@@ -505,6 +639,7 @@ class PartyRepository @Inject constructor(
                 )
             },
             canControl = canControl,
+            revision = revision,
         )
     }
 
@@ -528,5 +663,8 @@ class PartyRepository @Inject constructor(
         const val KEY_HOST_NAME = "host_name"
         const val KEY_DISPLAY_NAME = "display_name"
         const val MAX_MESSAGE = 300
+        const val WAKE_THROTTLE_MS = 60_000L
+        const val SOCKET_BACKOFF_START_MS = 1_000L
+        const val SOCKET_BACKOFF_MAX_MS = 15_000L
     }
 }
