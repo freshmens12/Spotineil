@@ -2310,8 +2310,8 @@ private const val SUPPORT_URL = "https://vincentos.vercel.app/#/wallet"
 
 private const val SITE_URL = "https://spotineil.vercel.app/"
 
-/** Opens the developer's support page in the browser. */
-private fun openSupportPage(context: Context) {
+/** Opens the developer's support page in the browser. Shared with the Support the Developer popup. */
+fun openSupportPage(context: Context) {
     openUrl(context, SUPPORT_URL)
 }
 

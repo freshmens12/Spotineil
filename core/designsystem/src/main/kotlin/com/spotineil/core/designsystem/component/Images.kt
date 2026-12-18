@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,18 +64,30 @@ fun CoverImage(
         }
     }
     Box(modifier.clip(shape)) {
-        if (url == null) {
+        if (url.isNullOrBlank()) {
             placeholder()
         } else {
-            SubcomposeAsyncImage(
-                model = ImageRequest.Builder(LocalContext.current).data(url).crossfade(true).build(),
-                contentDescription = contentDescription,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-                loading = { Box(Modifier.fillMaxSize().shimmer()) },
-                error = { placeholder() },
-                success = { SubcomposeAsyncImageContent() },
-            )
+            val context = LocalContext.current
+            // One stable request per picture URL, keyed by it: a new song's artwork gets a fresh
+            // painter instead of the old one lingering, and position ticks don't reload the image.
+            val request = remember(context, url) {
+                ImageRequest.Builder(context)
+                    .data(url)
+                    .memoryCacheKey(url)
+                    .crossfade(true)
+                    .build()
+            }
+            key(url) {
+                SubcomposeAsyncImage(
+                    model = request,
+                    contentDescription = contentDescription,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    loading = { Box(Modifier.fillMaxSize().shimmer()) },
+                    error = { placeholder() },
+                    success = { SubcomposeAsyncImageContent() },
+                )
+            }
         }
     }
 }

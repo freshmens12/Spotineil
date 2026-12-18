@@ -113,4 +113,9 @@
     <string name="shortcut_wrapped_long">Open your Wrapped</string>
     <string name="shortcut_shuffle">Shuffle Liked</string>
     <string name="shortcut_shuffle_long">Play Liked Songs shuffled</string>
+    <string name="support_popup_title">Enjoying Spotineil?</string>
+    <string name="support_popup_message">You\'ve spent some time enjoying music with Spotineil. If you love the experience and want to help keep the project growing, consider supporting the developer. Every bit of support is greatly appreciated!</string>
+    <string name="support_popup_primary">Support the Developer</string>
+    <string name="support_popup_later">Maybe Later</string>
+    <string name="support_popup_close">Close</string>
 </resources>

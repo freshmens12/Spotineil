@@ -103,13 +103,19 @@ fun LivingCover(
     visualizer: Boolean = LocalVisualizerEnabled.current,
     /** What that visualizer draws. */
     visualizerStyle: VisualizerStyle = LocalVisualizerStyle.current,
+    /**
+     * Draw the visualizer in the Immersive style too. Immersive keeps it off in portrait, but
+     * the landscape full-screen lyrics show the chosen visualizer on the left-hand cover.
+     */
+    visualizerInImmersive: Boolean = false,
 ) {
     val reducedMotion = rememberReducedMotion()
     // Immersive fills the whole top of Now playing: the picture changes the layout there, so it
     // stays still and carries no visualizer (the choice is kept for the other styles).
     val stillCover = style == CoverStyle.Still || style == CoverStyle.Immersive || reducedMotion
     // The visualizer moves, so a Still cover draws it too; only "Remove animations" keeps it off.
-    val showVisualizer = visualizer && isPlaying && !reducedMotion && style != CoverStyle.Immersive
+    val showVisualizer = visualizer && isPlaying && !reducedMotion &&
+        (style != CoverStyle.Immersive || visualizerInImmersive)
     if (stillCover && !showVisualizer) {
         CoverArt(imageUrl, contentDescription, modifier, shape, motionUrl.takeUnless { reducedMotion }, isPlaying)
         return

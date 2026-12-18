@@ -4,6 +4,22 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.28.0] - 2026-12-18
+
+### Added
+- **Support the Developer popup**: after 100 minutes of actual music playback, Spotineil can show a friendly card asking whether the listener would like to support the developer. **Support the Developer** opens the existing support page from Settings, and **Maybe Later** or the close button dismisses it. Listening time is counted only while music is really playing, continues in the background, and is saved across sessions. The popup waits while the full player, Immersive, full-screen lyrics or video, Listen Party, PiP, offline screen, song menu or a launch dialog is open.
+- **Listen Party video mode**: the host can switch the room between **Song** and **Video** on the party card. Every phone in the party shows the current song's music video, with a full-screen button that turns the phone sideways. Guests without room control can watch full-screen but cannot change the room's playback. Turning the party to Song restores each phone's own Song/Video choice.
+- **Listen Party seek bar matches the stream**: the party card now uses the player's real song length, so the end of the bar is the end of the song.
+
+### Fixed
+- **Immersive cover follows the song**: the sharp artwork lookup now resets to the new song's own picture at once, so Immersive and the landscape full-screen lyrics no longer keep the previous song's cover after Next, Previous, auto-advance or picking another song.
+- **Dragging the party seek bar forward no longer skips to the next song**: a seek is reported to the room at once whether the song is playing or paused, and guests stay on the current song through its end while the update arrives.
+- **Listen Party music video now plays on every phone**: the party card composes the video view as soon as the video is ready, so the spinner no longer stays forever. A loading circle sits over the picture until it shows; when the song has no video or the video fails, the card says so and offers **Try again** instead of loading endlessly.
+- **Cover artwork follows the song at once**: the cover image is a fresh picture per artwork URL, so Next, Previous, auto-advance, picking from the queue or a party song change always shows the right artwork without reopening the player.
+
+### Changed
+- **Full-screen lyrics left side shows the cover style**: in Song mode the left square of the sideways full-screen view now shows the song's cover in the chosen cover style with the chosen visualizer, instead of only the title and artist. The music video keeps its own layout and full screen.
+
 ## [1.27.0] - 2026-12-17
 
 ### Added

@@ -159,6 +159,46 @@ class PartyProjectionTest {
     }
 
     @Test
+    fun `a paused seek pushes at once`() {
+        // Paused at 10 s, then dragged to 40 s: the room must hear it even though nothing plays.
+        assertTrue(shouldPushPartyState(1, false, 10_000L, 10_200L, 1, false, 40_000L, 10_000L))
+        // A small seek counts too: the room seeks rather than drifting from the old spot.
+        assertTrue(shouldPushPartyState(1, false, 10_000L, 10_200L, 1, false, 13_000L, 10_000L))
+        assertTrue(shouldPushPartyState(1, false, 10_000L, 10_200L, 1, false, 10_500L, 10_000L))
+        // A sub-quarter-second wobble is not a seek.
+        assertFalse(shouldPushPartyState(1, false, 10_000L, 10_200L, 1, false, 10_100L, 10_000L))
+    }
+
+    @Test
+    fun `a paused room's unchanged position does not re-push`() {
+        // The socket echoes this phone's own push back to it; an unchanged state must not loop.
+        assertFalse(shouldPushPartyState(1, false, 10_000L, 10_200L, 1, false, 10_000L, 10_000L))
+        assertFalse(shouldPushPartyState(1, false, 10_000L, 60_000L, 1, false, 10_000L, 10_000L))
+    }
+
+    @Test
+    fun `a playing position's natural advance is not a seek`() {
+        // Half a second after the last push the song has advanced 500 ms: that is the regular
+        // clock, not a seek, so the once-a-second report waits its turn.
+        assertFalse(shouldPushPartyState(0, true, 10_000L, 10_500L, 0, true, 10_500L, 10_000L))
+        // The same moment dragged forward ten seconds is a seek, pushed at once.
+        assertTrue(shouldPushPartyState(0, true, 10_000L, 10_500L, 0, true, 20_000L, 10_000L))
+    }
+
+    @Test
+    fun `a seek near the end does not walk the room into the next song`() {
+        // 178 s into a 180 s song, three seconds of latency: still the same song.
+        val long = listOf(song("long", 180_000), song("next", 120_000))
+        val at = projectParty(long, 0, 178_000, true, 1_000_000, 1_000_000, 5_000, 8_000)
+        assertEquals(0, at.index)
+        assertEquals(180_000, at.positionMs)
+        // Ten seconds past the end is a real advance, not latency.
+        val after = projectParty(long, 0, 190_000, true, 1_000_000, 1_000_000, 5_000, 5_000)
+        assertEquals(1, after.index)
+        assertEquals(10_000, after.positionMs)
+    }
+
+    @Test
     fun `a one second old snapshot projects one second ahead`() {
         // Host pushed 1 s ago at 10 s into song a; the guest projection is 11 s in, well
         // inside the drift band, so no seek is needed between socket pushes.

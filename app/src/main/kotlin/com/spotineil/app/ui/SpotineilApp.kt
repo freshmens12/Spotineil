@@ -167,10 +167,17 @@ fun SpotineilApp(isLoggedIn: Boolean, guestMode: Boolean, mainViewModel: MainVie
         BannedScreen(deviceId = mainViewModel.deviceId, email = accountEmail, supportUrl = ban?.supportUrl)
         return
     }
+    // Launch dialogs sit above the app; the Support the Developer popup waits while one is up.
+    val crashLogsOn = (mainViewModel.uiState.collectAsStateValue() as? MainUiState.Ready)?.settings?.crashLogsEnabled == true
+    val updateShowing = UpdateDialog()
+    val crashShowing = CrashReportDialog(enabled = crashLogsOn)
+    val oldAppShowing = OldAppDialog(enabled = !crashShowing)
+    val whatsNewShowing = WhatsNewDialog(enabled = !crashShowing && !oldAppShowing)
+    val launchDialogShowing = updateShowing || crashShowing || oldAppShowing || whatsNewShowing
     AnimatedContent(mode, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "auth") { m ->
         when (m) {
-            AppMode.Spotify -> MainShell(mainViewModel, free = false)
-            AppMode.Free -> MainShell(mainViewModel, free = true)
+            AppMode.Spotify -> MainShell(mainViewModel, free = false, launchDialogShowing = launchDialogShowing)
+            AppMode.Free -> MainShell(mainViewModel, free = true, launchDialogShowing = launchDialogShowing)
             AppMode.Welcome -> {
                 var connecting by rememberSaveable { mutableStateOf(false) }
                 val context = LocalContext.current
@@ -197,21 +204,17 @@ fun SpotineilApp(isLoggedIn: Boolean, guestMode: Boolean, mainViewModel: MainVie
             }
         }
     }
-    UpdateDialog()
-    // Crash logs are opt-in: the setting decides whether a report is kept, shown and shareable.
-    val crashLogsOn = (mainViewModel.uiState.collectAsStateValue() as? MainUiState.Ready)?.settings?.crashLogsEnabled == true
-    val crashShowing = CrashReportDialog(enabled = crashLogsOn)
-    val oldAppShowing = OldAppDialog(enabled = !crashShowing)
-    WhatsNewDialog(enabled = !crashShowing && !oldAppShowing)
 }
 
 @Composable
-private fun MainShell(mainViewModel: MainViewModel, free: Boolean) {
+private fun MainShell(mainViewModel: MainViewModel, free: Boolean, launchDialogShowing: Boolean = false) {
     val tabs = if (free) freeTabs else spotifyTabs
     val navController = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val inPip = LocalPipState.current.isInPip
+    val supportPrompt by mainViewModel.supportPrompt.collectAsStateWithLifecycle()
     val hasTrack by mainViewModel.hasTrack.collectAsStateWithLifecycle()
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
     // The lyric line on YouTube's Now playing was tapped: open the full player on its lyrics.
@@ -338,6 +341,21 @@ private fun MainShell(mainViewModel: MainViewModel, free: Boolean) {
         )
     }
 
+    // Support the Developer popup: show only on a calm screen, never over the full player
+    // (Immersive, full-screen lyrics, video), Listen Party, PiP, offline screen, song menu or
+    // launch dialogs. If the threshold is reached inside one of those, it waits until the person
+    // returns to a suitable screen.
+    val supportPromptEligible = supportPrompt.isEligible()
+    val supportPromptAllowed = !playerExpanded && !onFullPlayer && !onParty && !inPip &&
+        !offlineOpen && songMenu == null && !launchDialogShowing
+    var supportPromptVisible by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(supportPromptEligible, supportPromptAllowed) {
+        if (supportPromptAllowed && supportPromptEligible && !supportPromptVisible) {
+            supportPromptVisible = true
+            mainViewModel.markSupportPromptShown()
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = bottomPadding)) },
@@ -367,8 +385,21 @@ private fun MainShell(mainViewModel: MainViewModel, free: Boolean) {
                 onLyricsOpened = { lyricsRequested = false },
             )
         }
-        if (offlineOpen && !LocalPipState.current.isInPip) {
+        if (offlineOpen && !inPip) {
             OfflineScreen(onDismiss = { offlineOpen = false }, onRetry = { retryKey++ })
+        }
+        if (supportPromptVisible) {
+            SupportDeveloperDialog(
+                onSupport = {
+                    supportPromptVisible = false
+                    mainViewModel.markSupportOpened()
+                    com.spotineil.feature.settings.openSupportPage(context)
+                },
+                onDismiss = {
+                    supportPromptVisible = false
+                    mainViewModel.dismissSupportPrompt()
+                },
+            )
         }
     }
 }

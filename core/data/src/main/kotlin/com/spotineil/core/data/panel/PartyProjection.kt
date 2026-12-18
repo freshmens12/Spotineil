@@ -33,7 +33,7 @@ fun projectParty(
     }
     while (index < tracks.lastIndex) {
         val length = tracks[index].durationMs
-        if (length <= 0L || position < length) break
+        if (length <= 0L || position < length + PARTY_END_GRACE_MS) break
         position -= length
         index += 1
     }
@@ -80,11 +80,32 @@ fun isOlderPartyRevision(incomingRevision: Int, lastAppliedRevision: Int): Boole
 const val HOST_PUSH_MIN_INTERVAL_MS = 1_000L
 
 /**
+ * How far past a song's stored length the projection may go before it moves on. The host's
+ * position is sampled just before its report reaches the panel, so the anchor is already
+ * late by the uplink's latency; without this allowance a seek near the end would make guests
+ * switch songs before the host's own player has finished. A phone that really reached the
+ * end pushes the next index itself, and a guest's own player advances naturally.
+ */
+const val PARTY_END_GRACE_MS = 2_000L
+
+/** How far a pushed position may be from where the last push says it should be while playing, and still count as drift rather than a seek. */
+const val PARTY_SEEK_PUSH_MS = 1_500L
+
+/** While paused the position only moves when someone seeks, so a much smaller jump is a seek too. */
+const val PARTY_PAUSED_SEEK_PUSH_MS = 250L
+
+/**
  * Whether the host (or an open-control guest) should push state now: immediately when the
- * song or the play state changed (play, pause, seek onto another song), then at most once a
- * second while the same song keeps playing. A paused, unchanged state is never re-pushed —
- * with the socket broadcasting every accepted push back to the host's own phone, re-pushing
- * an unchanged state would loop.
+ * song, the play state or the position (a seek) changed, then at most once a second while
+ * the same song keeps playing. A paused, unchanged state is never re-pushed — with the
+ * socket broadcasting every accepted push back to the host's own phone, re-pushing an
+ * unchanged state would loop.
+ *
+ * [positionMs] and [lastPositionMs] are the positions at [nowMs] and at the last landed
+ * push. A playing position is expected to have moved on by the elapsed time, so only the
+ * part beyond that counts as a seek; a paused room's position only moves when someone
+ * seeks. Reporting the seek at once is what makes the room seek instead of walking on from
+ * the old spot (and, near the end, into the next song).
  */
 fun shouldPushPartyState(
     lastIndex: Int,
@@ -93,10 +114,26 @@ fun shouldPushPartyState(
     nowMs: Long,
     index: Int,
     isPlaying: Boolean,
+    positionMs: Long = -1L,
+    lastPositionMs: Long = -1L,
     minIntervalMs: Long = HOST_PUSH_MIN_INTERVAL_MS,
 ): Boolean = when {
     lastPushAtMs < 0L -> true
     index != lastIndex || isPlaying != lastIsPlaying -> true
+    isSeekSinceLastPush(lastIsPlaying, lastPushAtMs, nowMs, positionMs, lastPositionMs) -> true
     isPlaying && nowMs - lastPushAtMs >= minIntervalMs -> true
     else -> false
+}
+
+private fun isSeekSinceLastPush(
+    lastIsPlaying: Boolean,
+    lastPushAtMs: Long,
+    nowMs: Long,
+    positionMs: Long,
+    lastPositionMs: Long,
+): Boolean {
+    if (positionMs < 0L || lastPositionMs < 0L) return false
+    val expected = lastPositionMs + if (lastIsPlaying) (nowMs - lastPushAtMs).coerceAtLeast(0L) else 0L
+    val threshold = if (lastIsPlaying) PARTY_SEEK_PUSH_MS else PARTY_PAUSED_SEEK_PUSH_MS
+    return kotlin.math.abs(positionMs - expected) > threshold
 }

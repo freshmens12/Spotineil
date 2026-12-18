@@ -112,4 +112,9 @@
     <string name="shortcut_wrapped_long">Buksan ang Wrapped mo</string>
     <string name="shortcut_shuffle">I-shuffle ang mga gusto</string>
     <string name="shortcut_shuffle_long">I-play nang naka-shuffle ang Mga gustong kanta</string>
+    <string name="support_popup_title">Gusto mo ba ang Spotineil?</string>
+    <string name="support_popup_message">Ilang oras ka nang nag-e-enjoy sa musika kasama ang Spotineil. Kung gusto mo ang karanasan at nais mong tumulong para lumago pa ang proyekto, isaalang-alang ang pagsuporta sa developer. Malaking pasasalamat sa bawat suporta!</string>
+    <string name="support_popup_primary">Suportahan ang Developer</string>
+    <string name="support_popup_later">Baka mamaya na</string>
+    <string name="support_popup_close">Isara</string>
 </resources>

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,6 +40,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -53,6 +56,7 @@ import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
@@ -108,7 +112,9 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -128,6 +134,11 @@ import com.spotineil.core.designsystem.component.CoverImage
 import com.spotineil.core.designsystem.component.rememberDominantColor
 import com.spotineil.core.model.PlayableMedia
 import com.spotineil.core.model.YouTubeVideo
+import com.spotineil.core.player.video.MusicVideoState
+import com.spotineil.core.ui.PartyFullScreenVideo
+import com.spotineil.core.ui.PartyMusicVideo
+import com.spotineil.core.ui.PartyVideoPicture
+import com.spotineil.core.ui.rememberPartyMusicVideo
 import com.spotineil.feature.discover.R
 import com.spotineil.feature.discover.free.FreeNavigation
 import java.util.Locale
@@ -674,6 +685,9 @@ private fun PartyRoomScreen(live: PartySeen?, roomCode: String, viewModel: Party
         return
     }
     val seen = live
+    // The room's chosen Song/Video mode drives the video player on every phone while this
+    // party screen is open; leaving it restores the phone's own Song/Video preference.
+    val video = rememberPartyMusicVideo(seen.video)
     var tab by rememberSaveable { mutableStateOf(PartyTab.Queue) }
     var sheet by remember { mutableStateOf<PartySheet?>(null) }
     var confirmEnd by remember { mutableStateOf(false) }
@@ -711,6 +725,7 @@ private fun PartyRoomScreen(live: PartySeen?, roomCode: String, viewModel: Party
                 viewModel = viewModel,
                 now = now,
                 lyricsUi = lyricsUi,
+                video = video,
                 onLyricsClick = { sheet = PartySheet.Lyrics },
             )
             PartyTabs(
@@ -947,6 +962,7 @@ private fun NowPlayingCard(
     viewModel: PartyViewModel,
     now: Long,
     lyricsUi: PartyLyricsUi,
+    video: PartyMusicVideo?,
     onLyricsClick: () -> Unit,
 ) {
     val isHost = live.youAreHost
@@ -964,9 +980,22 @@ private fun NowPlayingCard(
     }
     val position = if (showControls) playback.estimatedPosition(now) else projection.positionMs
     val playing = if (showControls) playback.isPlaying else live.isPlaying
-    val duration = (track?.durationMs ?: 0L).coerceAtLeast(0L)
+    // The bar must match the length the player seeks within: the catalog's duration can be
+    // a little longer than the real stream, and dragging to the end of that longer bar would
+    // land in the stream's last moment and move on to the next song.
+    val duration = (if (showControls) {
+        (playback.track?.durationMs ?: 0L).takeIf { it > 0L } ?: (track?.durationMs ?: 0L)
+    } else {
+        track?.durationMs ?: 0L
+    }).coerceAtLeast(0L)
     val fraction = if (duration > 0L) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     var drag by remember(track?.mediaId) { mutableStateOf<Float?>(null) }
+    // The room's chosen Song/Video mode decides what every phone shows here; the host can
+    // switch it for the whole room (PartyVideoSwitch below). The picture is composed as soon
+    // as the video is ready: the player only reports it showing once a view draws it.
+    val videoReady = live.video && video?.ready != null
+    var fullScreen by remember { mutableStateOf(false) }
+    LaunchedEffect(live.video) { if (!live.video) fullScreen = false }
     LaunchedEffect(track?.mediaId) {
         track?.let { viewModel.loadLyrics(it) }
     }
@@ -975,22 +1004,70 @@ private fun NowPlayingCard(
     val lyricLine = loadedLyrics?.lyrics?.lines?.getOrNull(lyricIndex)?.text?.takeIf { it.isNotBlank() }
 
     GlassCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box {
-                CoverImage(
-                    url = track?.artworkUrl,
-                    contentDescription = null,
-                    modifier = Modifier.size(82.dp),
-                    shape = RoundedCornerShape(18.dp),
-                )
+        if (videoReady && video != null) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.Black)
+                    .clickable { fullScreen = true }
+                    .testTag("party_video"),
+            ) {
+                PartyVideoPicture(video, Modifier.matchParentSize())
+                if (!video.showing) {
+                    CircularProgressIndicator(
+                        color = theme.accent,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.align(Alignment.Center).size(34.dp).testTag("party_video_loading"),
+                    )
+                }
                 Box(
                     Modifier
-                        .size(82.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .border(1.dp, theme.accent.copy(alpha = 0.45f), RoundedCornerShape(18.dp)),
-                )
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.5f))
+                        .clickable { fullScreen = true }
+                        .testTag("party_video_full_screen"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Fullscreen,
+                        stringResource(com.spotineil.core.ui.R.string.ui_video_full_screen),
+                        tint = white,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.height(10.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!videoReady) {
+                Box {
+                    CoverImage(
+                        url = track?.artworkUrl,
+                        contentDescription = null,
+                        modifier = Modifier.size(82.dp),
+                        shape = RoundedCornerShape(18.dp),
+                    )
+                    if (live.video && video?.loading == true) {
+                        CircularProgressIndicator(
+                            color = theme.accent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.align(Alignment.Center).size(26.dp).testTag("party_video_loading"),
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .size(82.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .border(1.dp, theme.accent.copy(alpha = 0.45f), RoundedCornerShape(18.dp)),
+                    )
+                }
+                Spacer(Modifier.width(14.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     track?.title ?: stringResource(R.string.party_no_song),
@@ -1074,6 +1151,56 @@ private fun NowPlayingCard(
                 }
             }
         }
+        // Video is on but there is no video to show (or it failed): say so instead of
+        // spinning forever, and let anyone in the room try again.
+        if (live.video && video != null && video.wanted && !video.loading && video.ready == null) {
+            val message = when (video.state) {
+                MusicVideoState.NotFound -> com.spotineil.core.ui.R.string.ui_video_none
+                MusicVideoState.OutOfStep -> com.spotineil.core.ui.R.string.ui_video_out_of_step
+                MusicVideoState.Failed -> com.spotineil.core.ui.R.string.ui_video_failed
+                else -> null
+            }
+            if (message != null) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp).testTag("party_video_message"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(message),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = white70,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (video.state == MusicVideoState.Failed) {
+                        TextButton(
+                            onClick = video.retry,
+                            modifier = Modifier.testTag("party_video_retry"),
+                        ) {
+                            Text(stringResource(R.string.party_video_retry), color = theme.accent)
+                        }
+                    }
+                }
+            }
+        }
+        if (isHost && video != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.party_video_mode),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = white70,
+                )
+                PartyVideoSwitch(
+                    video = live.video,
+                    loading = live.video && video.loading,
+                    accent = theme.accent,
+                    onChoose = viewModel::setVideo,
+                )
+            }
+        }
         Spacer(Modifier.height(10.dp))
         if (track != null && duration > 0L) {
             if (showControls) {
@@ -1103,6 +1230,76 @@ private fun NowPlayingCard(
                 Text(timeText(duration), style = MaterialTheme.typography.labelSmall, color = white45)
             }
         }
+    }
+
+    if (fullScreen && video != null && video.ready != null) {
+        PartyFullScreenVideo(
+            video = video,
+            imageUrl = track?.artworkUrl,
+            playback = playback,
+            canControl = live.controlsRoom,
+            onPlayPause = viewModel::togglePlay,
+            onNext = viewModel::next,
+            onPrevious = viewModel::previous,
+            onSeek = viewModel::seek,
+            onClose = { fullScreen = false },
+        )
+    }
+}
+
+/** Host-only: the room's Song/Video choice, which every phone in the party follows. */
+@Composable
+private fun PartyVideoSwitch(video: Boolean, loading: Boolean, accent: Color, onChoose: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(white12)
+            .padding(3.dp)
+            .selectableGroup()
+            .testTag("party_video_switch"),
+    ) {
+        PartyVideoPart(
+            label = stringResource(com.spotineil.core.ui.R.string.ui_video_song),
+            on = !video,
+            loading = false,
+            accent = accent,
+            onClick = { onChoose(false) },
+        )
+        PartyVideoPart(
+            label = stringResource(com.spotineil.core.ui.R.string.ui_video_video),
+            on = video,
+            loading = loading,
+            accent = accent,
+            onClick = { onChoose(true) },
+        )
+    }
+}
+
+@Composable
+private fun PartyVideoPart(label: String, on: Boolean, loading: Boolean, accent: Color, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(if (on) accent else Color.Transparent)
+            .selectable(selected = on, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (loading) {
+            CircularProgressIndicator(
+                color = Color.Black,
+                strokeWidth = 2.dp,
+                modifier = Modifier.padding(end = 6.dp).size(14.dp).testTag("party_video_loading"),
+            )
+        }
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = if (on) Color.Black else white,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

@@ -12,7 +12,9 @@ import com.spotineil.core.data.panel.PanelSignIn
 import com.spotineil.core.data.panel.SignInResult
 import com.spotineil.core.data.repository.AuthRepository
 import com.spotineil.core.data.repository.LikedMediaRepository
+import com.spotineil.core.data.repository.ListeningTimeRepository
 import com.spotineil.core.data.repository.SettingsRepository
+import com.spotineil.core.model.SupportPromptState
 import com.spotineil.core.model.YouTubeVideo
 import com.spotineil.app.widget.WidgetLink
 import com.spotineil.core.model.UserSettings
@@ -50,6 +52,7 @@ class MainViewModel @Inject constructor(
     private val catalog: InnerTubeCatalogRepository,
     private val liked: LikedMediaRepository,
     private val panel: PanelRepository,
+    private val listeningTime: ListeningTimeRepository,
 ) : ViewModel() {
 
     /** The panel ban, if any: the root lock screen shows while this is non-null. */
@@ -74,6 +77,15 @@ class MainViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val playerEvents: SharedFlow<PlayerEvent> = player.events
+
+    /** Accumulated listening time and the Support the Developer popup state. */
+    val supportPrompt: StateFlow<SupportPromptState> = listeningTime.state
+
+    fun markSupportPromptShown() = listeningTime.markPromptShown()
+
+    fun dismissSupportPrompt() = listeningTime.dismissPrompt()
+
+    fun markSupportOpened() = listeningTime.markSupportOpened()
 
     fun isLoggedInNow(): Boolean = auth.isLoggedInNow()
 

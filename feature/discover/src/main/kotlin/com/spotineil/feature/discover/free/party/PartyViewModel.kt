@@ -362,6 +362,12 @@ class PartyViewModel @Inject constructor(
         if (!party.updateSettings(theme = key)) notify(R.string.party_panel_update)
     }
 
+    /** Host only: shows the current song's music video on every phone in the room, or the cover. */
+    fun setVideo(value: Boolean) = viewModelScope.launch {
+        if (party.live.value?.video == value) return@launch
+        if (!party.updateSettings(video = value)) notify(R.string.party_panel_update)
+    }
+
     /** Host only: renames the party. */
     fun setName(name: String) = viewModelScope.launch {
         val clean = name.trim()

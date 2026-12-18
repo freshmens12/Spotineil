@@ -189,6 +189,11 @@ data class PartySnapshot(
     val theme: String,
     /** Whether anyone can find this room in the public list (no code needed to join). */
     val isPublic: Boolean,
+    /**
+     * The host chose the room's music video instead of the song's cover. False when the panel
+     * does not send it (older panel): the room then stays on covers, exactly as before.
+     */
+    val video: Boolean = false,
     val messages: List<PartyMessage>,
     val requests: List<PartyRequest>,
     /**
@@ -573,7 +578,7 @@ class PanelClient @Inject constructor(
             put("approve", approve)
         }) != null
 
-    /** Host only: the approval rule, the room's look, its name and who can find it. */
+    /** Host only: the approval rule, the room's look, its name, who can find it, and video mode. */
     fun updatePartySettings(
         deviceId: String,
         code: String,
@@ -581,6 +586,7 @@ class PanelClient @Inject constructor(
         theme: String?,
         name: String? = null,
         isPublic: Boolean? = null,
+        video: Boolean? = null,
     ): Boolean =
         post("/api/v1/party/settings", buildJsonObject {
             put("device_id", deviceId)
@@ -589,6 +595,7 @@ class PanelClient @Inject constructor(
             theme?.let { put("theme", it) }
             name?.let { put("name", it) }
             isPublic?.let { put("is_public", it) }
+            video?.let { put("video", it) }
         }) != null
 
     /**
@@ -807,6 +814,7 @@ class PanelClient @Inject constructor(
             requireApproval = flag("require_approval", true),
             theme = text("theme") ?: "disco",
             isPublic = flag("is_public"),
+            video = flag("video"),
             messages = messages,
             requests = requests,
             canControl = flag("can_control"),

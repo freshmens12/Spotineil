@@ -32,7 +32,7 @@ import com.spotineil.app.update.UpdateViewModel
 
 /** "Update available" prompt shown when the app opens; nothing happens until the user agrees. */
 @Composable
-fun UpdateDialog(viewModel: UpdateViewModel = hiltViewModel()) {
+fun UpdateDialog(viewModel: UpdateViewModel = hiltViewModel()): Boolean {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
@@ -47,49 +47,61 @@ fun UpdateDialog(viewModel: UpdateViewModel = hiltViewModel()) {
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResumed() }
 
-    when (val s = state) {
-        UpdateUi.Hidden -> Unit
-        is UpdateUi.Available -> ReleaseNotesDialog(
-            icon = androidx.compose.material.icons.Icons.Rounded.SystemUpdate,
-            title = stringResource(R.string.update_title),
-            subtitle = stringResource(R.string.update_message, s.update.versionName, BuildConfig.VERSION_NAME.substringBefore('-')),
-            notes = s.update.notes.takeIf { it.isNotBlank() },
-            fallback = "",
-            primary = stringResource(R.string.update_now),
-            onPrimary = viewModel::accept,
-            secondary = stringResource(R.string.update_later),
-            onSecondary = viewModel::dismiss,
-            onDismiss = viewModel::dismiss,
-        )
-        is UpdateUi.NeedsPermission -> AlertDialog(containerColor = dialogContainer(), 
-            onDismissRequest = viewModel::dismiss,
-            title = { Text(stringResource(R.string.update_permission_title)) },
-            text = { Text(stringResource(R.string.update_permission_message)) },
-            confirmButton = { TextButton(onClick = viewModel::openInstallSettings) { Text(stringResource(R.string.update_open_settings)) } },
-            dismissButton = { TextButton(onClick = viewModel::dismiss) { Text(stringResource(R.string.update_later)) } },
-        )
-        is UpdateUi.Downloading -> AlertDialog(containerColor = dialogContainer(), 
-            onDismissRequest = {},
-            title = { Text(stringResource(R.string.update_downloading)) },
-            text = {
-                Column(Modifier.fillMaxWidth()) {
-                    if (s.progress >= 0f) {
-                        LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth())
-                        Text("${(s.progress * 100).toInt()}%", modifier = Modifier.padding(top = 8.dp))
-                    } else {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    return when (val s = state) {
+        UpdateUi.Hidden -> false
+        is UpdateUi.Available -> {
+            ReleaseNotesDialog(
+                icon = androidx.compose.material.icons.Icons.Rounded.SystemUpdate,
+                title = stringResource(R.string.update_title),
+                subtitle = stringResource(R.string.update_message, s.update.versionName, BuildConfig.VERSION_NAME.substringBefore('-')),
+                notes = s.update.notes.takeIf { it.isNotBlank() },
+                fallback = "",
+                primary = stringResource(R.string.update_now),
+                onPrimary = viewModel::accept,
+                secondary = stringResource(R.string.update_later),
+                onSecondary = viewModel::dismiss,
+                onDismiss = viewModel::dismiss,
+            )
+            true
+        }
+        is UpdateUi.NeedsPermission -> {
+            AlertDialog(containerColor = dialogContainer(), 
+                onDismissRequest = viewModel::dismiss,
+                title = { Text(stringResource(R.string.update_permission_title)) },
+                text = { Text(stringResource(R.string.update_permission_message)) },
+                confirmButton = { TextButton(onClick = viewModel::openInstallSettings) { Text(stringResource(R.string.update_open_settings)) } },
+                dismissButton = { TextButton(onClick = viewModel::dismiss) { Text(stringResource(R.string.update_later)) } },
+            )
+            true
+        }
+        is UpdateUi.Downloading -> {
+            AlertDialog(containerColor = dialogContainer(), 
+                onDismissRequest = {},
+                title = { Text(stringResource(R.string.update_downloading)) },
+                text = {
+                    Column(Modifier.fillMaxWidth()) {
+                        if (s.progress >= 0f) {
+                            LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth())
+                            Text("${(s.progress * 100).toInt()}%", modifier = Modifier.padding(top = 8.dp))
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
                     }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = viewModel::dismiss) { Text(stringResource(R.string.update_cancel)) } },
-        )
-        is UpdateUi.Failed -> AlertDialog(containerColor = dialogContainer(), 
-            onDismissRequest = viewModel::dismiss,
-            title = { Text(stringResource(R.string.update_failed_title)) },
-            text = { Text(stringResource(R.string.update_failed_message)) },
-            confirmButton = { TextButton(onClick = viewModel::accept) { Text(stringResource(R.string.update_retry)) } },
-            dismissButton = { TextButton(onClick = viewModel::dismiss) { Text(stringResource(R.string.update_later)) } },
-        )
+                },
+                confirmButton = {},
+                dismissButton = { TextButton(onClick = viewModel::dismiss) { Text(stringResource(R.string.update_cancel)) } },
+            )
+            true
+        }
+        is UpdateUi.Failed -> {
+            AlertDialog(containerColor = dialogContainer(), 
+                onDismissRequest = viewModel::dismiss,
+                title = { Text(stringResource(R.string.update_failed_title)) },
+                text = { Text(stringResource(R.string.update_failed_message)) },
+                confirmButton = { TextButton(onClick = viewModel::accept) { Text(stringResource(R.string.update_retry)) } },
+                dismissButton = { TextButton(onClick = viewModel::dismiss) { Text(stringResource(R.string.update_later)) } },
+            )
+            true
+        }
     }
 }

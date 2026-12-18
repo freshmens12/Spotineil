@@ -112,4 +112,9 @@
     <string name="shortcut_wrapped_long">Abrir tu resumen Wrapped</string>
     <string name="shortcut_shuffle">Mezclar favoritas</string>
     <string name="shortcut_shuffle_long">Reproducir las favoritas en aleatorio</string>
+    <string name="support_popup_title">¿Disfrutas de Spotineil?</string>
+    <string name="support_popup_message">Ya has pasado un tiempo disfrutando de la música con Spotineil. Si te encanta la experiencia y quieres ayudar a que el proyecto siga creciendo, considera apoyar al desarrollador. ¡Cada muestra de apoyo se agradece mucho!</string>
+    <string name="support_popup_primary">Apoyar al desarrollador</string>
+    <string name="support_popup_later">Quizás más tarde</string>
+    <string name="support_popup_close">Cerrar</string>
 </resources>

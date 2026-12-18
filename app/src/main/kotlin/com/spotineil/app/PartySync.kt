@@ -162,18 +162,27 @@ class PartySync @Inject constructor(
     private var lastPushIndex = -1
     private var lastPushIsPlaying = false
     private var lastPushAtMs = -1L
+    private var lastPushPositionMs = -1L
 
     private fun resetLastPush() {
         lastPushCode = null
         lastPushIndex = -1
         lastPushIsPlaying = false
         lastPushAtMs = -1L
+        lastPushPositionMs = -1L
     }
 
     private suspend fun pushStateThrottled(code: String, index: Int, isPlaying: Boolean, positionMs: Long) {
         if (lastPushCode != code) resetLastPush()
         val now = System.currentTimeMillis()
-        if (!shouldPushPartyState(lastPushIndex, lastPushIsPlaying, lastPushAtMs, now, index, isPlaying)) return
+        if (
+            !shouldPushPartyState(
+                lastPushIndex, lastPushIsPlaying, lastPushAtMs, now, index, isPlaying,
+                positionMs, lastPushPositionMs,
+            )
+        ) {
+            return
+        }
         // Only a landed push counts: a failed one is retried on the next round instead of
         // being remembered as sent.
         if (party.pushState(index, isPlaying, positionMs)) {
@@ -181,6 +190,7 @@ class PartySync @Inject constructor(
             lastPushIndex = index
             lastPushIsPlaying = isPlaying
             lastPushAtMs = now
+            lastPushPositionMs = positionMs
         }
     }
 

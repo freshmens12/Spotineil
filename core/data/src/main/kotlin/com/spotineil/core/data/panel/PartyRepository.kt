@@ -80,6 +80,8 @@ data class PartySeen(
     val requireApproval: Boolean,
     val theme: String,
     val isPublic: Boolean,
+    /** The host chose the room's music video over the song's cover; every phone follows it. */
+    val video: Boolean = false,
     val messages: List<PartyMessage>,
     val requests: List<PartyRequestSeen>,
     /** True for a guest when the host turned approval off: this phone may drive the room. */
@@ -396,16 +398,17 @@ class PartyRepository @Inject constructor(
         client.appendPartyTrack(panel.deviceId, code, encode(listOf(media)).firstOrNull().orEmpty())
     }
 
-    /** Host only: the approval rule, the room's look, its name and who can find it. */
+    /** Host only: the approval rule, the room's look, its name, who can find it and video mode. */
     suspend fun updateSettings(
         requireApproval: Boolean? = null,
         theme: String? = null,
         name: String? = null,
         isPublic: Boolean? = null,
+        video: Boolean? = null,
     ): Boolean =
         withContext(Dispatchers.IO) {
             val code = _room.value?.code ?: return@withContext false
-            val ok = client.updatePartySettings(panel.deviceId, code, requireApproval, theme, name, isPublic)
+            val ok = client.updatePartySettings(panel.deviceId, code, requireApproval, theme, name, isPublic, video)
             if (ok) poll()
             ok
         }
@@ -620,6 +623,7 @@ class PartyRepository @Inject constructor(
             requireApproval = requireApproval,
             theme = theme,
             isPublic = isPublic,
+            video = video,
             messages = messages.map { message ->
                 if (!message.mine && message.clientId != null && message.clientId in sentMessages) {
                     message.copy(mine = true)

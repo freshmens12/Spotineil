@@ -85,6 +85,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spotineil.core.designsystem.component.CoverImage
 import com.spotineil.core.designsystem.component.formatDuration
+import com.spotineil.core.model.PlaybackState
 import com.spotineil.core.player.video.SongClock
 import kotlinx.coroutines.delay
 
@@ -176,6 +177,37 @@ internal fun FullScreenVideo(
     onClose: () -> Unit,
     viewModel: MusicVideoViewModel = hiltViewModel(),
 ) {
+    val state by viewModel.playback.state.collectAsStateWithLifecycle()
+    FullScreenVideoFrame(
+        imageUrl = imageUrl,
+        hasVideo = hasVideo,
+        player = viewModel.player,
+        state = state,
+        onNext = onNext,
+        onPrevious = onPrevious,
+        onPlayPause = viewModel.playback::togglePlayPause,
+        onSeek = viewModel.playback::seekTo,
+        onClose = onClose,
+    )
+}
+
+/**
+ * The full-screen music video with the given transport. A null [onPlayPause] or [onSeek]
+ * shows that control disabled, so a Listen Party guest without control can watch along
+ * without driving the room.
+ */
+@Composable
+internal fun FullScreenVideoFrame(
+    imageUrl: String?,
+    hasVideo: Boolean,
+    player: MusicVideoPlayer,
+    state: PlaybackState,
+    onNext: (() -> Unit)?,
+    onPrevious: (() -> Unit)?,
+    onPlayPause: (() -> Unit)?,
+    onSeek: ((Long) -> Unit)?,
+    onClose: () -> Unit,
+) {
     val activity = LocalContext.current.findActivity()
     DisposableEffect(activity) {
         val before = activity?.requestedOrientation
@@ -195,9 +227,7 @@ internal fun FullScreenVideo(
     if (!sideways && !waited) return
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         WholeScreen()
-        val playback by viewModel.playback.state.collectAsStateWithLifecycle()
-        val player = viewModel.player
-        val controls = rememberControlsState(playback.isPlaying)
+        val controls = rememberControlsState(state.isPlaying)
         LaunchedEffect(Unit) { controls.show() }
         var fill by rememberSaveable { mutableStateOf(false) }
         val showLabel = stringResource(R.string.ui_video_controls)
@@ -239,14 +269,14 @@ internal fun FullScreenVideo(
                             ControlButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.ui_video_exit_full_screen), onClose)
                             Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                                 Text(
-                                    playback.track?.name.orEmpty(),
+                                    state.track?.name.orEmpty(),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    playback.track?.artists.orEmpty(),
+                                    state.track?.artists.orEmpty(),
                                     style = MaterialTheme.typography.bodySmall,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -270,7 +300,12 @@ internal fun FullScreenVideo(
                                 Icons.Rounded.SkipPrevious, stringResource(R.string.ui_video_previous),
                                 { onPrevious?.invoke(); controls.show() }, enabled = onPrevious != null, size = 56.dp,
                             )
-                            PlayPauseButton(playback.isPlaying, { viewModel.playback.togglePlayPause(); controls.show() }, 72.dp)
+                            PlayPauseButton(
+                                state.isPlaying,
+                                { onPlayPause?.invoke(); controls.show() },
+                                72.dp,
+                                enabled = onPlayPause != null,
+                            )
                             ControlButton(
                                 Icons.Rounded.SkipNext, stringResource(R.string.ui_video_next),
                                 { onNext?.invoke(); controls.show() }, enabled = onNext != null, size = 56.dp,
@@ -281,10 +316,10 @@ internal fun FullScreenVideo(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Timeline(
-                                songKey = playback.track?.uri,
-                                durationMs = playback.track?.durationMs ?: 0L,
+                                songKey = state.track?.uri,
+                                durationMs = state.track?.durationMs ?: 0L,
                                 onTouch = controls::show,
-                                onSeek = viewModel.playback::seekTo,
+                                onSeek = onSeek,
                                 modifier = Modifier.weight(1f),
                             )
                             ControlButton(
@@ -300,7 +335,7 @@ internal fun FullScreenVideo(
 }
 
 @Composable
-private fun Timeline(songKey: Any?, durationMs: Long, onTouch: () -> Unit, onSeek: (Long) -> Unit, modifier: Modifier) {
+private fun Timeline(songKey: Any?, durationMs: Long, onTouch: () -> Unit, onSeek: ((Long) -> Unit)?, modifier: Modifier) {
     var position by remember(songKey) { mutableLongStateOf(0L) }
     // Where the finger is, and then where the song is going, until it has got there.
     var dragged by remember(songKey) { mutableFloatStateOf(-1f) }
@@ -323,13 +358,21 @@ private fun Timeline(songKey: Any?, durationMs: Long, onTouch: () -> Unit, onSee
         Text(formatDuration(shown.toLong()), style = MaterialTheme.typography.labelMedium)
         Slider(
             value = shown,
-            onValueChange = { dragging = true; dragged = it; onTouch() },
+            onValueChange = {
+                if (onSeek != null) {
+                    dragging = true
+                    dragged = it
+                    onTouch()
+                }
+            },
             onValueChangeFinished = {
-                if (dragged >= 0f) onSeek(dragged.toLong())
-                dragging = false
+                if (onSeek != null) {
+                    if (dragged >= 0f) onSeek(dragged.toLong())
+                    dragging = false
+                }
                 onTouch()
             },
-            enabled = durationMs > 0,
+            enabled = onSeek != null && durationMs > 0,
             valueRange = 0f..length,
             colors = SliderDefaults.colors(
                 thumbColor = Color.White,
@@ -343,11 +386,18 @@ private fun Timeline(songKey: Any?, durationMs: Long, onTouch: () -> Unit, onSee
 }
 
 @Composable
-private fun PlayPauseButton(isPlaying: Boolean, onClick: () -> Unit, size: Dp, modifier: Modifier = Modifier) = ControlButton(
+private fun PlayPauseButton(
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) = ControlButton(
     if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
     stringResource(if (isPlaying) R.string.ui_video_pause else R.string.ui_video_play),
     onClick,
     modifier.testTag("video_play_pause"),
+    enabled = enabled,
     size = size,
 )
 

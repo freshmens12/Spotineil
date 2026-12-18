@@ -1,7 +1,11 @@
 package com.spotineil.core.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import coil.imageLoader
 import coil.request.ImageRequest
@@ -15,23 +19,28 @@ import com.spotineil.core.designsystem.theme.LocalDataSaver
  * videos. Each candidate is probed once per song (Coil caches the result); the given [imageUrl]
  * shows meanwhile, so there is no blank flash, and videos without a big image fall back to it.
  * With Data saver on, probing stops at `sddefault`.
+ *
+ * The result is keyed by [imageUrl], so a new song starts from its own artwork at once and an
+ * older probe can never overwrite it (the previous song's picture used to stay in Immersive).
  */
 @Composable
 fun rememberHiResArtwork(imageUrl: String?): String? {
     val dataSaver = LocalDataSaver.current
-    val candidates = hiResCandidates(imageUrl, dataSaver)
+    val candidates = remember(imageUrl, dataSaver) { hiResCandidates(imageUrl, dataSaver) }
     val context = LocalContext.current
-    return produceState(imageUrl, candidates) {
-        if (candidates.size <= 1) return@produceState
+    var resolved by remember(imageUrl, dataSaver) { mutableStateOf(imageUrl) }
+    LaunchedEffect(candidates) {
+        if (candidates.size <= 1) return@LaunchedEffect
         val loader = context.imageLoader
         for (candidate in candidates) {
             val request = ImageRequest.Builder(context).data(candidate).size(48).build()
             if (loader.execute(request) is SuccessResult) {
-                value = candidate
+                resolved = candidate
                 break
             }
         }
-    }.value
+    }
+    return resolved
 }
 
 /** The URLs to try for [imageUrl], sharpest first; just itself when it is not a YouTube thumbnail. */

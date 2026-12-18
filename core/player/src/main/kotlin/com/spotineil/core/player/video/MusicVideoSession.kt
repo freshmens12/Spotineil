@@ -72,14 +72,22 @@ class MusicVideoSession @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _wanted = MutableStateFlow(false)
+
+    /** A Listen Party room's chosen mode while this phone is in that party: true = video, false = cover, null = not in the party screen. */
+    private val _partyVideo = MutableStateFlow<Boolean?>(null)
     private val _asked = MutableStateFlow(false)
     private val attempt = MutableStateFlow(0)
 
     /** The video is ready but its first picture isn't on screen yet. */
     private val waitingForPicture = MutableStateFlow(false)
 
-    /** "Video" is chosen (whether or not this song has one). */
-    val wanted: StateFlow<Boolean> = _wanted
+    /**
+     * "Video" is chosen (whether or not this song has one) — by this phone, or by the Listen
+     * Party room's host while the party screen is open ([setPartyVideo]).
+     */
+    val wanted: StateFlow<Boolean> = combine(_wanted, _partyVideo) { local, party -> party ?: local }
+        .distinctUntilChanged()
+        .stateIn(scope, SharingStarted.Eagerly, false)
 
     /** "Video" was just chosen by hand: if it can't be shown, say why (see [answered]). */
     val asked: StateFlow<Boolean> = _asked
@@ -96,7 +104,7 @@ class MusicVideoSession @Inject constructor(
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), MusicVideoState.None)
 
     /** "Video" is chosen and its picture is on the way (for the loading circle in its button). */
-    val loading: StateFlow<Boolean> = combine(_wanted, state, waitingForPicture) { wanted, state, waiting ->
+    val loading: StateFlow<Boolean> = combine(wanted, state, waitingForPicture) { wanted, state, waiting ->
         wanted && when (state) {
             MusicVideoState.Searching, is MusicVideoState.Preparing -> true
             is MusicVideoState.Ready -> waiting
@@ -116,7 +124,9 @@ class MusicVideoSession @Inject constructor(
             delay(GET_READY_AFTER_MS)
             if (videos.mayGetReady()) attempt { exact.get() }
         }
-        _wanted.collectLatest { wanted -> if (wanted) show(media, found.video, exact) else send(found) }
+        // "Video" chosen locally or by the party's host: either way show it; turning both off
+        // brings the cover back without forgetting anything that was lined up.
+        wanted.collectLatest { want -> if (want) show(media, found.video, exact) else send(found) }
     }
 
     /**
@@ -240,6 +250,20 @@ class MusicVideoSession @Inject constructor(
         if (video && state.value == MusicVideoState.Failed) attempt.value++
         _asked.value = video
         _wanted.value = video
+    }
+
+    /**
+     * The Listen Party screen sets its room's mode here: true when the host chose Video (every
+     * phone in the room shows the current song's video), false when the room is on Song (the
+     * cover, whatever this phone's own preference is), null once the party screen closes —
+     * the phone's own Song/Video choice then comes back untouched.
+     */
+    fun setPartyVideo(video: Boolean?) {
+        val before = _partyVideo.value
+        if (before == video) return
+        _partyVideo.value = video
+        // Turning the room to Video tries again after a failure, as show(true) does.
+        if (video == true && before != true && state.value == MusicVideoState.Failed) attempt.value++
     }
 
     /** The video is showing, or the person was told why it isn't. */

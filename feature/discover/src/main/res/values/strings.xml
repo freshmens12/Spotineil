@@ -411,6 +411,8 @@ Wrapped</string>
     <string name="party_lyrics_loading">Loading lyrics…</string>
     <string name="party_lyrics_not_available">Lyrics not available</string>
     <string name="party_save_name">Save name</string>
+    <string name="party_video_mode">Music video</string>
+    <string name="party_video_retry">Try again</string>
     <string name="party_visibility">Who can join</string>
     <string name="party_you">You</string>
     <string name="playlist_join_failed">No playlist has that code.</string>

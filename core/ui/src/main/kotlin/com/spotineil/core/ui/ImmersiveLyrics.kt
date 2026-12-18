@@ -199,8 +199,9 @@ fun ImmersiveFullScreenLyrics(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // Left ~40%: the music video plays here (no cover image in full screen), with the
-                // title and artist centred underneath; the message when there is no music video.
+                // Left ~40%: the music video plays here when Video is on, else the song's cover in
+                // the person's chosen cover style and visualizer, with the title and artist centred
+                // underneath; the message when Video is on but there is no music video.
                 Column(
                     Modifier.weight(0.4f).fillMaxHeight(),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -259,7 +260,18 @@ fun ImmersiveFullScreenLyrics(
                                 )
                             }
                         }
-                        else -> Unit
+                        // The normal full-screen view: the song's cover as the selected cover
+                        // style and visualizer (same LivingCover as every player screen).
+                        else -> {
+                            LivingCover(
+                                imageUrl = imageUrl,
+                                contentDescription = title,
+                                isPlaying = isPlaying,
+                                modifier = Modifier.size(videoSide).testTag("immersive_cover"),
+                                shape = RoundedCornerShape(12.dp),
+                                visualizerInImmersive = true,
+                            )
+                        }
                     }
                     Text(
                         title.orEmpty(),

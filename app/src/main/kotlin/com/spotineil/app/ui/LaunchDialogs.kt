@@ -96,7 +96,7 @@ fun CrashReportDialog(enabled: Boolean = true): Boolean {
 
 /** After an update: what changed in this version (its release notes from GitHub). */
 @Composable
-fun WhatsNewDialog(enabled: Boolean) {
+fun WhatsNewDialog(enabled: Boolean): Boolean {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("whats_new", Context.MODE_PRIVATE) }
     var show by remember { mutableStateOf(false) }
@@ -113,7 +113,7 @@ fun WhatsNewDialog(enabled: Boolean) {
             }
         }
     }
-    if (!show || !enabled) return
+    if (!show || !enabled) return false
     val dismiss = {
         prefs.edit().putInt(KEY_SEEN, BuildConfig.VERSION_CODE).apply()
         show = false
@@ -133,6 +133,7 @@ fun WhatsNewDialog(enabled: Boolean) {
         },
         onDismiss = dismiss,
     )
+    return true
 }
 
 private const val KEY_SEEN = "seen_version_code"

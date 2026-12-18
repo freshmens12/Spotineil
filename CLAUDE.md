@@ -22,7 +22,7 @@ heartbeat's track fields are sent empty on purpose (`PanelSync.sendHeartbeat`); 
 | GitHub | [`freshmens12/Spotineil`](https://github.com/freshmens12/Spotineil) — public, GPL-3.0 |
 | Default branch | `main` |
 | Owner / sole contributor | `freshmens12 <204819485+freshmens12@users.noreply.github.com>` |
-| Current version | **1.27.0** (versionCode 35) |
+| Current version | **1.28.0** (versionCode 36) |
 | Package | `com.spotineil.app` (debug: `com.spotineil.app.debug`) |
 | Languages | English, Spanish (`es`), Filipino/Tagalog (`fil`) |
 
@@ -280,7 +280,22 @@ baseline date, the log itself is kept).
 beside the car/party/sleep/⋮ buttons it had ~75 dp and "Video" wrapped one letter per line); the song never stops while the video follows
 it, lined up by comparing both soundtracks on the phone; tap for play/pause and full screen
 (forced landscape, own controls, fill/fit); black-bar cropping; 1080p Wi-Fi / 720p mobile /
-480p Data saver with automatic step-down.
+480p Data saver with automatic step-down. In **Listen Party** the host picks **Song** or
+**Video** for the whole room on the party card (`PartyVideoSwitch` in `PartyScreen.kt`):
+`core/ui/.../PartyVideo.kt` feeds the room's `video` flag into
+`MusicVideoSession.setPartyVideo` only while the party screen is open (overriding each
+phone's own choice without changing it), shows the current song's video above the party
+controls from the moment it is ready (the card composes `PartyVideoPicture` as soon as
+`PartyMusicVideo.ready` is set — the player only reports `showing` once a view draws it, so
+waiting for `showing` before composing the view left it spinning forever; a spinner sits
+over the box until the first picture, and when the video is missing or failed the card
+shows the reason and a Try again button calling `PartyMusicVideo.retry`), and opens
+`PartyFullScreenVideo` (the shared landscape frame, room transport disabled for guests
+without control) from its full-screen button for every member.
+
+`CoverImage` builds one `ImageRequest` per URL (`memoryCacheKey(url)`) and wraps the
+image in `key(url)`, so artwork changes with the song at once instead of keeping the
+previous painter's picture until the player is reopened.
 
 **Downloads** — songs as sent (.opus/.m4a), MP3 or M4A with tags; music videos in 720p/1080p/2K/4K
 as MKV (no conversion) or MP4/MOV/AVI (converted on device); whole albums and playlists into
@@ -312,7 +327,10 @@ on the YouTube screen is kept for now only as a one-frame fallback behind that r
 it once the unified player is confirmed on a phone. Start radio / Play similar / Up next belong to
 the non-Immersive YouTube screen, so they do not show in Immersive. The artwork (probed at
 full size, `rememberHiResArtwork` in `core/ui/.../HiResArtwork.kt`: maxres → sd → original
-thumbnail, Data saver caps at sd, because the small song thumbnail looks soft stretched wide) or
+thumbnail, Data saver caps at sd, because the small song thumbnail looks soft stretched wide; the
+result is keyed by the song's artwork URL and starts from that URL, so a new song never keeps the
+previous song's picture while the sharper one is probed — the old `produceState` kept the first
+song's URL when the next song had no YouTube candidates or the probe failed) or
 the tapped music video sits behind everything covering the whole portrait screen edge to edge
 (`fill = true`, centre-cropped; the owner asked for this full-screen look again on 2026-12-16),
 and the header, title/artist,
@@ -384,9 +402,12 @@ views: they steal each other's frames and one turns into a slideshow; the dimmed
 background otherwise; the background used to be the smallest-size mirror, which made the
 full-screen video look soft, so the two were swapped), and on the left ~40% the music video
 itself on the mirror, fitted whole into a
-smaller square (at most 30% of width / 52% of height — there is no cover image in full screen),
-with the title/artist centred underneath, or the "No music video found" message in its place when
-"Video" is chosen and there is none, or just the title/artist when "Song" is chosen; the synced
+smaller square (at most 30% of width / 52% of height), with the title/artist centred underneath,
+or the "No music video found" message in its place when "Video" is chosen and there is none; in
+"Song" mode the same square shows the song's cover through `LivingCover` with the chosen cover
+style and visualizer (`visualizerInImmersive = true`, since Immersive keeps the visualizer off
+in portrait; tag `immersive_cover`), so the left side is the enhanced cover experience while
+the music video keeps its own player and full screen; the synced
 lyrics on the right ~60% (extra top/bottom list padding so lines clear the status area and the
 transport pill, which sits on its own dark pill backing) — current line large and bright,
 auto-scrolling, tap to
@@ -614,7 +635,16 @@ reorder list keeps a local copy while dragging and saves the whole order
 when there is one (the in-app picker supplies it at once; after a browser sign-in it comes from the
 panel's `picture` field once deployed), with the account-circle icon as fallback. An outlined
 **Visit the Spotineil site** button above Support the developer opens `https://spotineil.vercel.app/`;
-**Share Spotineil** sits below the Support the developer button in the same footer.
+**Share Spotineil** sits below the Support the developer button in the same footer. The same
+`openSupportPage` (now public in `SettingsScreen.kt`) is used by the **Support the Developer**
+popup: after 100 accumulated minutes of actual playback (`SupportPromptState` in
+`core/model/.../SupportPrompt.kt`, `ListeningTimeRepository` in `core/data`), `MainShell` in
+`SpotineilApp.kt` shows `SupportDeveloperDialog` on a calm screen. `DefaultPlaybackController`
+counts only `track != null && isPlaying && !isBuffering && !isLoading` in its app-scope loop and
+saves the total in the `listening_support` SharedPreferences file; the popup waits while the full
+player/Immersive/landscape lyrics/video, Listen Party, PiP, offline screen, song menu or a launch
+dialog is open, and after **Maybe Later** or close it waits for another 100 minutes. Opening the
+support page stops future prompts. No payment code is in the app.
 
 The **Home top row is fixed**: the profile (Settings) button on the left — it shows the Google
 profile picture when there is one (`ProfileButton` in `FreeUi.kt`, fed by `panel.account` in
@@ -705,8 +735,20 @@ the current one animated, progress bar, host play/pause) following the room's po
 advanced past the projection accept their local song instead of being yanked back
 (`partyFollowDecision` in `PartyProjection.kt`), so the party keeps moving while the host is
 away and on songs whose lengths are unknown.
-The host owns **Party settings**: a party-only look (Disco, Neon, Sunset, Retro, Chill, Mono — it
-never changes the rest of the app), **Approve songs first**, the party name and who can join.
+The host owns **Party settings**: a party-only look (Disco, Neon, Sunset, Retro, Chill, Mono —
+it never changes the rest of the app), **Approve songs first**, the party name and who can join.
+The host's **Music video** switch on the Now Playing card sets the room's `video` mode (saved
+on the panel, sent as `video` in snapshot and `POST /api/v1/party/settings`): when on, every
+phone in the party shows the current song's music video above the card controls (the cover
+stays while it loads or when the song has no video), and anyone can tap the full-screen
+button to watch it sideways; guests without control can watch full-screen with the room
+transport disabled. A seek (playing **or** paused) is pushed to the room at once
+(`shouldPushPartyState` compares the position with the last landed push using
+`PARTY_SEEK_PUSH_MS` / `PARTY_PAUSED_SEEK_PUSH_MS`), the party bar uses the local player's
+real duration, and `projectParty` keeps guests on the current song for `PARTY_END_GRACE_MS`
+(2 s) past its length so a forward seek near the end never jumps to the next song before the
+host's next push arrives. Leaving the party screen clears the room override and returns the
+phone's own Song/Video choice.
 **Backing out is leaving**: the back arrow, system Back, the Android Home button and closing
 the app all leave the party — the phone drops out of the member list at once (`PartySync` leaves
 on the process-lifecycle stop; a killed app is covered by the panel's membership window, since a

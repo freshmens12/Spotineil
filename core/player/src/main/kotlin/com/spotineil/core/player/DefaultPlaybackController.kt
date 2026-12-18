@@ -3,6 +3,7 @@ package com.spotineil.core.player
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.NonCancellable
 import android.content.Context
+import android.os.SystemClock
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -10,6 +11,7 @@ import com.spotify.android.appremote.api.error.CouldNotFindSpotifyApp
 import com.spotify.android.appremote.api.error.NotLoggedInException
 import com.spotineil.core.common.ApplicationScope
 import com.spotineil.core.data.repository.ConnectRepository
+import com.spotineil.core.data.repository.ListeningTimeRepository
 import com.spotineil.core.data.repository.QueuePersistenceRepository
 import com.spotineil.core.data.repository.SettingsRepository
 import com.spotineil.core.data.repository.SkipSegmentsRepository
@@ -62,6 +64,7 @@ class DefaultPlaybackController @Inject constructor(
     private val clock: Clock,
     private val settingsRepo: SettingsRepository,
     private val skipSegmentsRepo: SkipSegmentsRepository,
+    private val listeningTime: ListeningTimeRepository,
 ) : PlaybackController {
 
     /** Latest settings, for the custom fade transitions (see the fade helpers below). */
@@ -110,6 +113,34 @@ class DefaultPlaybackController @Inject constructor(
 
     init {
         com.spotineil.core.player.local.KaraokeAudio.loadModel = { voiceModels.load() }
+    }
+
+    init {
+        // Count actual music playback only (not paused, buffering or loading), across sessions and
+        // while the app is in the background. The app scope keeps this running while the process
+        // lives; the foreground playback service keeps the process alive while music plays.
+        scope.launch {
+            var lastTick = SystemClock.elapsedRealtime()
+            var pendingMs = 0L
+            while (isActive) {
+                delay(1_000L)
+                val now = SystemClock.elapsedRealtime()
+                val delta = (now - lastTick).coerceAtLeast(0L)
+                lastTick = now
+                val s = state.value
+                val active = s.track != null && s.isPlaying && !s.isBuffering && !s.isLoading
+                if (active) {
+                    pendingMs += delta
+                    if (pendingMs >= 5_000L) {
+                        listeningTime.addListeningMs(pendingMs)
+                        pendingMs = 0L
+                    }
+                } else if (pendingMs > 0L) {
+                    listeningTime.addListeningMs(pendingMs)
+                    pendingMs = 0L
+                }
+            }
+        }
     }
 
     override val voiceRemoval: StateFlow<VoiceRemoval> = com.spotineil.core.player.local.KaraokeAudio.state
