@@ -6,6 +6,7 @@
     <string name="player_auto_playlists">Tus playlists</string>
     <string name="player_auto_recent">Escuchado recientemente</string>
     <string name="player_auto_local">En este dispositivo</string>
+    <string name="player_auto_downloads">Descargas</string>
     <string name="yt_download_started">Descargando «%1$s»…</string>
     <string name="yt_download_done">Guardada en %2$s: %1$s</string>
     <string name="yt_download_channel">Descargas</string>
@@ -36,4 +37,14 @@
     <string name="voice_not_found">No encontré esa canción</string>
     <string name="voice_nothing_playing">No hay nada sonando</string>
     <string name="voice_not_understood">No entendí eso. Prueba “reproduce Summer Crush”, “pausa”, “siguiente”, “avanza 10 segundos” o “velocidad 2x”.</string>
+    <string name="voice_shuffling">Mezclando %1$d canciones que te gustan</string>
+    <string name="voice_no_liked">Aún no tienes canciones que te gusten</string>
+    <string name="voice_playlist_playing">Reproduciendo la playlist “%1$s”</string>
+    <string name="voice_playlist_not_found">No encontré una playlist llamada “%1$s”</string>
+    <string name="voice_playlist_empty">“%1$s” aún no tiene canciones</string>
+    <string name="voice_liked">“%1$s” añadida a Canciones que te gustan</string>
+    <string name="voice_already_liked">“%1$s” ya está en Canciones que te gustan</string>
+    <string name="voice_unliked">“%1$s” quitada de Canciones que te gustan</string>
+    <string name="voice_already_unliked">“%1$s” no está en Canciones que te gustan</string>
+    <string name="voice_cannot_like">Esta canción no se puede marcar como me gusta</string>
 </resources>

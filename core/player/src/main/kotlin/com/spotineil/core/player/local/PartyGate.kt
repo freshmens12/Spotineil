@@ -22,4 +22,16 @@ object PartyGate {
     fun setLocked(value: Boolean) {
         _locked.value = value
     }
+
+    /** True when a Quick Settings tile asked the player to start party mode (one-shot). */
+    private val _startRequested = MutableStateFlow(false)
+    val startRequested: StateFlow<Boolean> = _startRequested.asStateFlow()
+
+    fun requestStart() {
+        _startRequested.value = true
+    }
+
+    fun consumeStartRequest() {
+        _startRequested.value = false
+    }
 }

@@ -16,15 +16,27 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import com.spotineil.core.data.innertube.InnerTubeCatalogRepository
 import com.spotineil.core.data.innertube.ResolvedYouTubeStream
+import com.spotineil.core.data.repository.SettingsRepository
+import com.spotineil.core.model.AudioStreamQuality
 
 @Singleton
 class YouTubeStreamDataSourceFactory @Inject constructor(
     private val catalog: InnerTubeCatalogRepository,
+    settings: SettingsRepository,
 ) : DataSource.Factory {
-    override fun createDataSource(): DataSource = YouTubeStreamDataSource(catalog)
+    private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** The listener's chosen stream quality, for streaming only (downloads stay High). */
+    private val quality = settings.settings.map { it.audio.streamQuality }
+        .stateIn(prefetchScope, SharingStarted.Eagerly, AudioStreamQuality.High)
+
+    override fun createDataSource(): DataSource = YouTubeStreamDataSource(catalog, quality = quality.value)
 
     /**
      * For saving a song: uses YouTube's direct audio link when there is one (it downloads at full
@@ -32,7 +44,6 @@ class YouTubeStreamDataSourceFactory @Inject constructor(
      */
     internal fun createDownloadSource(): YouTubeStreamDataSource = YouTubeStreamDataSource(catalog, preferDirect = true)
 
-    private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefetching = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     /**
@@ -42,10 +53,11 @@ class YouTubeStreamDataSourceFactory @Inject constructor(
     fun prefetch(uri: Uri?) {
         if (uri?.scheme != "ytmusic") return
         val videoId = uri.pathSegments.lastOrNull() ?: return
-        if (ResolvedStreamCache.get(videoId) != null || !prefetching.add(videoId)) return
+        val chosen = quality.value
+        if (ResolvedStreamCache.get(videoId, quality = chosen) != null || !prefetching.add(videoId)) return
         prefetchScope.launch {
             try {
-                catalog.resolveStream(videoId).onSuccess { ResolvedStreamCache.put(it) }
+                catalog.resolveStream(videoId, chosen).onSuccess { ResolvedStreamCache.put(it, quality = chosen) }
             } finally {
                 prefetching.remove(videoId)
             }
@@ -67,19 +79,30 @@ internal object ResolvedStreamCache {
 
     private val entries = java.util.concurrent.ConcurrentHashMap<String, Entry>()
 
-    fun get(videoId: String, now: Long = System.currentTimeMillis()): ResolvedYouTubeStream? {
-        val entry = entries[videoId] ?: return null
+    private fun key(videoId: String, quality: AudioStreamQuality): String = "${quality.name}:$videoId"
+
+    fun get(
+        videoId: String,
+        now: Long = System.currentTimeMillis(),
+        quality: AudioStreamQuality = AudioStreamQuality.High,
+    ): ResolvedYouTubeStream? {
+        val key = key(videoId, quality)
+        val entry = entries[key] ?: return null
         val expires = entry.stream.expiresAtEpochMillis
         if (now - entry.at > MAX_AGE_MS || (expires != null && expires - now < EXPIRY_MARGIN_MS)) {
-            entries.remove(videoId, entry)
+            entries.remove(key, entry)
             return null
         }
         return entry.stream
     }
 
-    fun put(stream: ResolvedYouTubeStream, now: Long = System.currentTimeMillis()) {
+    fun put(
+        stream: ResolvedYouTubeStream,
+        now: Long = System.currentTimeMillis(),
+        quality: AudioStreamQuality = AudioStreamQuality.High,
+    ) {
         if (entries.size >= MAX_ENTRIES) entries.clear()
-        entries[stream.videoId] = Entry(stream, now)
+        entries[key(stream.videoId, quality)] = Entry(stream, now)
     }
 
     fun clear() = entries.clear()
@@ -88,6 +111,7 @@ internal object ResolvedStreamCache {
 internal class YouTubeStreamDataSource(
     private val catalog: InnerTubeCatalogRepository,
     private val preferDirect: Boolean = false,
+    private val quality: AudioStreamQuality = AudioStreamQuality.High,
 ) : BaseDataSource(/* isNetwork = */ true) {
     private var streamPosition = 0L
     private var remaining = C.LENGTH_UNSET.toLong()
@@ -113,7 +137,7 @@ internal class YouTubeStreamDataSource(
             ?: throw IOException("Missing YouTube video id")
         // A download opens the stream piece by piece: look it up once.
         val resolved = lastResolved?.takeIf { preferDirect && it.videoId == videoId }
-            ?: ResolvedStreamCache.get(videoId)
+            ?: ResolvedStreamCache.get(videoId, quality = quality)
             ?: resolve(videoId)
         streamPosition = dataSpec.position
         retried = false
@@ -153,10 +177,10 @@ internal class YouTubeStreamDataSource(
     /** Looks the stream up on YouTube (always fresh: also used when a link stopped working). */
     private fun resolve(videoId: String): ResolvedYouTubeStream =
         kotlinx.coroutines.runBlocking {
-            catalog.resolveStream(videoId).getOrElse { throw IOException("Stream resolution failed", it) }
+            catalog.resolveStream(videoId, quality).getOrElse { throw IOException("Stream resolution failed", it) }
         }.also {
             lastResolved = it
-            ResolvedStreamCache.put(it)
+            ResolvedStreamCache.put(it, quality = quality)
         }
 
     private var lastResolved: ResolvedYouTubeStream? = null

@@ -34,11 +34,21 @@ sealed interface PlayerEvent {
 sealed interface SleepTimerOption {
     data class Minutes(val minutes: Int) : SleepTimerOption
     data object EndOfTrack : SleepTimerOption
+    data object EndOfAlbum : SleepTimerOption
+    data class AfterSongs(val count: Int) : SleepTimerOption
 }
 
-data class SleepTimerState(val endsAtMs: Long? = null, val endOfTrack: Boolean = false) {
-    val isActive: Boolean get() = endsAtMs != null || endOfTrack
+data class SleepTimerState(
+    val endsAtMs: Long? = null,
+    val endOfTrack: Boolean = false,
+    val endOfAlbum: Boolean = false,
+    val songsLeft: Int? = null,
+) {
+    val isActive: Boolean get() = endsAtMs != null || endOfTrack || endOfAlbum || songsLeft != null
 }
+
+/** Shared no-op A–B repeat state for controllers (test fakes) that do not implement it. */
+private val NoAbRepeat = kotlinx.coroutines.flow.MutableStateFlow(AbRepeatState())
 
 /**
  * Single entry point for playback. Routes commands to:
@@ -123,7 +133,23 @@ interface PlaybackController {
 
     /** Output level of on-device playback, 0..1 (used to fade between personal and party music). */
     suspend fun setVolume(volume: Float)
+
+    /** Loud-listening reminder is showing (Settings → Playback → Hearing warning). */
+    val hearingWarning: StateFlow<Boolean> get() = NoHearingWarning
+    fun dismissHearingWarning() {}
+
+    /** A–B repeat points of the current song (karaoke practice). */
+    val abRepeat: StateFlow<AbRepeatState> get() = NoAbRepeat
+
+    /** Marks A, then B, then clears (see [nextAbRepeatOnTap]). */
+    fun cycleAbRepeat() {}
+    fun clearAbRepeat() {}
+
+    /** Jumps back to a song that already played in this queue; [index] is within `history`. */
+    suspend fun playHistoryItem(index: Int): Boolean = false
 }
+
+private val NoHearingWarning = kotlinx.coroutines.flow.MutableStateFlow(false)
 
 /** Karaoke "vocals off" state. */
 sealed interface VoiceRemoval {

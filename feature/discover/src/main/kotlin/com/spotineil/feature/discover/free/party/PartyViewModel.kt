@@ -11,6 +11,7 @@ import com.spotineil.core.data.innertube.InnerTubeCatalogRepository
 import com.spotineil.core.data.panel.PanelRepository
 import com.spotineil.core.data.panel.PanelSignIn
 import com.spotineil.core.data.panel.PartyJoinResult
+import com.spotineil.core.data.panel.PartyMessage
 import com.spotineil.core.data.panel.PartyPublicSeen
 import com.spotineil.core.data.panel.PartyRepository
 import com.spotineil.core.data.panel.SignInResult
@@ -64,6 +65,9 @@ class PartyViewModel @Inject constructor(
     val live = party.live
     val hosted = party.hosted
     val playback = player.state
+
+    /** The recap of the party that just ended (null until one is fetched). */
+    val recap = party.recap
 
     /** The signed-in Google account. Listen Party needs one; null means show the sign-in card. */
     val account = panel.account
@@ -147,6 +151,18 @@ class PartyViewModel @Inject constructor(
 
     private val _message = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val message: SharedFlow<String> = _message.asSharedFlow()
+
+    /** The chat message this phone is replying to, shown above the input; null when not replying. */
+    private val _replyTo = MutableStateFlow<PartyMessage?>(null)
+    val replyTo: StateFlow<PartyMessage?> = _replyTo.asStateFlow()
+
+    /** Starts (or cancels) a reply to [message]. */
+    fun setReply(message: PartyMessage?) {
+        _replyTo.value = message
+    }
+
+    /** Hides the recap screen. */
+    fun dismissRecap() = party.clearRecap()
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
@@ -347,11 +363,17 @@ class PartyViewModel @Inject constructor(
     }
 
     /** Leaves the room; it keeps playing for everyone else. */
-    fun leave() = party.leave()
+    fun leave() {
+        _replyTo.value = null
+        party.leave()
+    }
 
     /** Host only: ends the room and deletes its chat and requests. */
-    fun end() = viewModelScope.launch {
-        if (!party.end()) notify(R.string.party_connection)
+    fun end() {
+        _replyTo.value = null
+        viewModelScope.launch {
+            if (!party.end()) notify(R.string.party_connection)
+        }
     }
 
     fun setApproval(value: Boolean) = viewModelScope.launch {
@@ -381,7 +403,17 @@ class PartyViewModel @Inject constructor(
 
     fun send(text: String) = viewModelScope.launch {
         if (text.isBlank()) return@launch
-        if (!party.sendMessage(text)) notify(R.string.party_panel_update)
+        val replyTo = _replyTo.value?.id
+        if (party.sendMessage(text, replyTo)) {
+            if (_replyTo.value?.id == replyTo) _replyTo.value = null
+        } else {
+            notify(R.string.party_panel_update)
+        }
+    }
+
+    /** "Want this next": votes for an upcoming song (or takes the vote back). */
+    fun toggleVote(mediaId: String) = viewModelScope.launch {
+        if (!party.toggleVote(mediaId)) notify(R.string.party_panel_update)
     }
 
     /** A guest asks for a song. With approval off the panel adds it straight away. */

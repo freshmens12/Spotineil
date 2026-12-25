@@ -21,6 +21,19 @@ import kotlinx.serialization.Serializable
 /** The full-screen Listen Party room. */
 @Serializable data object PartyRoute
 
+/** Smart playlists: built-in and the person's own rule-based lists. */
+@Serializable data object FreeSmartPlaylistsRoute
+@Serializable data class FreeSmartPlaylistRoute(val id: String)
+
+/** Find a saved song by words in its lyrics. */
+@Serializable data object LyricsSearchRoute
+
+/** Followed artists and their new albums or singles. */
+@Serializable data object FollowedArtistsRoute
+
+/** Songs played on this date last year and last month. */
+@Serializable data object OnThisDayRoute
+
 /** YouTube's official player; the queue lives in [FreePlayer]. */
 @Serializable data object YouTubePlayerRoute
 
@@ -56,5 +69,10 @@ fun NavGraphBuilder.freeScreens(nav: FreeNavigation) {
     composable<YouTubePlayerRoute> { YouTubePlayerScreen(nav) }
     spotifyScreens(nav)
     composable<UserPlaylistRoute> { UserPlaylistScreen(nav) }
+    composable<FreeSmartPlaylistsRoute> { SmartPlaylistsScreen(nav) }
+    composable<FreeSmartPlaylistRoute> { SmartPlaylistDetailScreen(nav) }
+    composable<LyricsSearchRoute> { LyricsSearchScreen(nav) }
+    composable<FollowedArtistsRoute> { FollowedArtistsScreen(nav) }
+    composable<OnThisDayRoute> { OnThisDayScreen(nav) }
     discoveryScreens(nav)
 }

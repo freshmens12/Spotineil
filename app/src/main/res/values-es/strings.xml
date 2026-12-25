@@ -117,4 +117,19 @@
     <string name="support_popup_primary">Apoyar al desarrollador</string>
     <string name="support_popup_later">Quizás más tarde</string>
     <string name="support_popup_close">Cerrar</string>
+    <!-- Quick Settings tiles: Shuffle Liked, Sleep timer, Party mode. -->
+    <string name="qs_shuffle_liked">Mezclar favoritas</string>
+    <string name="qs_shuffle_tap">Toca para mezclar</string>
+    <string name="qs_shuffle_playing">Reproduciendo</string>
+    <string name="qs_sleep_timer">Temporizador de sueño</string>
+    <string name="qs_party_mode">Modo fiesta</string>
+    <string name="qs_sleep_off">Desactivado</string>
+    <string name="qs_sleep_min_left">Quedan %1$d min</string>
+    <string name="qs_sleep_end_of_track">Al final de la canción</string>
+    <string name="qs_party_locked">Bloqueado</string>
+    <string name="qs_party_start">Toca para iniciar</string>
+    <string name="new_release_title">Novedad</string>
+    <string name="new_release_body">%1$d novedades de artistas que sigues</string>
+    <string name="new_release_body_one">%1$s tiene una novedad: %2$s</string>
+    <string name="new_releases_channel">Novedades</string>
 </resources>

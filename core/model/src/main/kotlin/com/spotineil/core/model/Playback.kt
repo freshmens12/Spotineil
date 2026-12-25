@@ -83,6 +83,8 @@ data class PlaybackQueue(
     val upcoming: List<QueueItem>,
     /** Only local (Media3) queues can be reordered; Spotify's Web API queue is read-only. */
     val isReorderable: Boolean,
+    /** Songs that already played in this queue, newest first (on-device queues only). */
+    val history: List<QueueItem> = emptyList(),
 )
 
 enum class RemoteConnectionState { Disconnected, Connecting, Connected, SpotifyNotInstalled, Failed }

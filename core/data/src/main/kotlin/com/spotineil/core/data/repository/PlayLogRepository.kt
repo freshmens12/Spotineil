@@ -28,6 +28,9 @@ data class DayMinutes(val date: java.time.LocalDate, val minutes: Long)
 /** One logged listen with its song decoded, for the daily timeline. */
 data class TimelineEntry(val media: PlayableMedia, val playedAt: Long, val listenedMs: Long)
 
+/** The songs played inside one "On this day" window. */
+data class OnThisDaySongs(val window: com.spotineil.core.model.OnThisDayWindow, val songs: List<SongStat>)
+
 /** One year of listening, for the year-by-year comparison. */
 data class YearListening(
     val year: Int,
@@ -108,6 +111,24 @@ class PlayLogRepository @Inject constructor(
     /** Songs you played a lot but not in the last [quietDays] days. */
     suspend fun forgotten(quietDays: Int, limit: Int): List<SongStat> =
         dao.forgotten(System.currentTimeMillis() - quietDays * DAY_MS, minPlays = 2, limit = limit).mapNotNull { it.toStat() }
+
+    /**
+     * Songs played on this date last year and last month (same windows as onThisDayWindows),
+     * grouped by song, most played first. Empty windows stay in the list. Podcasts are left out.
+     */
+    suspend fun onThisDay(today: java.time.LocalDate = java.time.LocalDate.now()): List<OnThisDaySongs> =
+        com.spotineil.core.model.onThisDayWindows(today).map { window ->
+            val rows = entriesBetween(window.startMs, window.endMs).filterNot { it.media.isEpisode }
+            val songs = rows.groupBy { it.media.mediaId }
+                .map { (_, plays) ->
+                    val last = plays.maxOf { it.playedAt }
+                    SongStat(plays.first().media, plays.size, plays.sumOf { it.listenedMs }) to last
+                }
+                .sortedWith(compareByDescending<Pair<SongStat, Long>> { it.first.plays }.thenByDescending { it.second })
+                .take(30)
+                .map { it.first }
+            OnThisDaySongs(window, songs)
+        }
 
     /** Every logged listen between [startMs] and [endMs] (exclusive), oldest first, songs decoded. */
     suspend fun entriesBetween(startMs: Long, endMs: Long): List<TimelineEntry> =

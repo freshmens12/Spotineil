@@ -60,7 +60,8 @@ class MotionArtworkViewModel @Inject constructor(private val repository: MotionA
  */
 @Composable
 fun rememberMotionArtwork(title: String?, artist: String?, album: String?): String? {
-    if (!LocalAnimatedArtwork.current || title.isNullOrBlank() || artist.isNullOrBlank()) return null
+    val reducedMotion = rememberReducedMotion()
+    if (!LocalAnimatedArtwork.current || reducedMotion || title.isNullOrBlank() || artist.isNullOrBlank()) return null
     val viewModel: MotionArtworkViewModel = hiltViewModel()
     val url by produceState<String?>(null, title, artist, album) {
         value = null

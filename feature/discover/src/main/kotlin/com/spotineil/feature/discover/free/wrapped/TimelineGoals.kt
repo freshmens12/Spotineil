@@ -56,6 +56,7 @@ import com.spotineil.core.designsystem.component.CoverImage
 import com.spotineil.core.designsystem.component.MessageState
 import com.spotineil.core.designsystem.component.formatDuration
 import com.spotineil.core.designsystem.theme.LocalBottomContentPadding
+import com.spotineil.core.designsystem.theme.LocalReduceMotion
 import com.spotineil.core.model.goalStreaks
 import com.spotineil.core.player.PlaybackController
 import com.spotineil.feature.discover.R
@@ -214,7 +215,7 @@ fun GoalsCard(state: GoalsUiState, modifier: Modifier = Modifier) {
     }
     val reached = state.todayMinutes >= state.dailyGoal && state.dailyGoal > 0
     val reachedScale by animateFloatAsState(
-        if (reached) 1f else 0.85f,
+        if (reached || LocalReduceMotion.current) 1f else 0.85f,
         spring(dampingRatio = 0.6f, stiffness = 300f),
         label = "goalReached",
     )

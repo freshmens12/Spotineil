@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,6 +29,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -76,6 +79,8 @@ import com.spotineil.core.data.repository.ArtistStat
 import com.spotineil.core.data.repository.ListeningSummary
 import com.spotineil.core.data.repository.SongStat
 import com.spotineil.core.designsystem.component.CoverImage
+import com.spotineil.core.designsystem.theme.LocalReduceMotion
+import com.spotineil.core.designsystem.theme.scaledSp
 import com.spotineil.feature.discover.R
 import kotlin.math.absoluteValue
 import kotlinx.coroutines.CoroutineScope
@@ -251,7 +256,11 @@ fun WrappedStory(
         // The outro's share button lives above the tap zones: inside the card the zones would take
         // the tap and turn the page instead of opening the share sheet.
         val onOutro = cards.getOrNull(pager.currentPage) == StoryCardKind.Outro
-        val shareShown by animateFloatAsState(if (onOutro) 1f else 0f, tween(280), label = "shareShown")
+        val shareShown by animateFloatAsState(
+            if (onOutro) 1f else 0f,
+            if (LocalReduceMotion.current) snap() else tween(280),
+            label = "shareShown",
+        )
         if (shareShown > 0.01f) {
             Button(
                 onClick = onShare,
@@ -298,13 +307,18 @@ private fun StoryProgress(count: Int, current: Int, progress: Float) {
 /** One card's background: the base colour plus two slowly drifting blobs of light. */
 @Composable
 private fun StoryBackdrop(theme: StoryTheme, modifier: Modifier = Modifier) {
-    val drift = rememberInfiniteTransition(label = "blobs")
-    val t by drift.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(9_000, easing = LinearEasing), RepeatMode.Reverse),
-        label = "drift",
-    )
+    val reduce = LocalReduceMotion.current
+    var t = 0.5f
+    if (!reduce) {
+        val drift = rememberInfiniteTransition(label = "blobs")
+        val animated by drift.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(9_000, easing = LinearEasing), RepeatMode.Reverse),
+            label = "drift",
+        )
+        t = animated
+    }
     Box(modifier.background(theme.base)) {
         Box(
             Modifier.fillMaxSize().background(
@@ -340,18 +354,21 @@ private fun StoryCard(
     visible: Boolean,
     away: Float,
 ) {
+    val reduce = LocalReduceMotion.current
     Box(Modifier.fillMaxSize()) {
         StoryBackdrop(theme, Modifier.fillMaxSize())
         Column(
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding()
                 .padding(start = 28.dp, end = 28.dp, top = 72.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.Center,
         ) {
             // Parallax: the content slides a little slower than the page itself, and fades out.
             Box(
                 Modifier.fillMaxWidth().graphicsLayer {
-                    translationX = -away * 90f
-                    alpha = (1f - away.absoluteValue * 0.6f).coerceIn(0f, 1f)
+                    if (!reduce) {
+                        translationX = -away * 90f
+                        alpha = (1f - away.absoluteValue * 0.6f).coerceIn(0f, 1f)
+                    }
                 },
             ) {
                 when (kind) {
@@ -375,7 +392,7 @@ private fun StoryCard(
 
 @Composable
 private fun IntroCard(periodLabel: String, visible: Boolean) {
-    val scale by animateFloatAsState(if (visible) 1f else 0.82f, tween(700, easing = FastOutSlowInEasing), label = "introScale")
+    val scale by animateFloatAsState(if (visible || LocalReduceMotion.current) 1f else 0.82f, tween(700, easing = FastOutSlowInEasing), label = "introScale")
     Column {
         Box(
             Modifier.size(64.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)),
@@ -395,7 +412,7 @@ private fun IntroCard(periodLabel: String, visible: Boolean) {
 @Composable
 private fun MinutesCard(minutes: Long, visible: Boolean) {
     val shown by animateIntAsState(
-        targetValue = if (visible) minutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt() else 0,
+        targetValue = if (visible || LocalReduceMotion.current) minutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt() else 0,
         animationSpec = tween(1_500, easing = FastOutSlowInEasing),
         label = "minutes",
     )
@@ -411,7 +428,7 @@ private fun MinutesCard(minutes: Long, visible: Boolean) {
 @Composable
 private fun SongsCard(songCount: Int, visible: Boolean) {
     val shown by animateIntAsState(
-        targetValue = if (visible) songCount else 0,
+        targetValue = if (visible || LocalReduceMotion.current) songCount else 0,
         animationSpec = tween(1_300, easing = FastOutSlowInEasing),
         label = "songs",
     )
@@ -426,7 +443,7 @@ private fun SongsCard(songCount: Int, visible: Boolean) {
 
 @Composable
 private fun TopSongCard(top: SongStat, visible: Boolean) {
-    val scale by animateFloatAsState(if (visible) 1f else 0.78f, tween(800, easing = FastOutSlowInEasing), label = "coverScale")
+    val scale by animateFloatAsState(if (visible || LocalReduceMotion.current) 1f else 0.78f, tween(800, easing = FastOutSlowInEasing), label = "coverScale")
     Column {
         Label(stringResource(R.string.wrapped_story_top_song))
         Spacer(Modifier.height(20.dp))
@@ -468,7 +485,7 @@ private fun TopFiveSongsCard(songs: List<SongStat>, visible: Boolean) {
 
 @Composable
 private fun TopArtistCard(artist: ArtistStat, visible: Boolean) {
-    val scale by animateFloatAsState(if (visible) 1f else 0.7f, tween(850, easing = FastOutSlowInEasing), label = "artistScale")
+    val scale by animateFloatAsState(if (visible || LocalReduceMotion.current) 1f else 0.7f, tween(850, easing = FastOutSlowInEasing), label = "artistScale")
     Column {
         Label(stringResource(R.string.wrapped_story_top_artist))
         Spacer(Modifier.height(20.dp))
@@ -508,7 +525,7 @@ private fun TopFiveArtistsCard(artists: List<ArtistStat>, visible: Boolean) {
 
 @Composable
 private fun OutroCard(summary: ListeningSummary, visible: Boolean) {
-    val scale by animateFloatAsState(if (visible) 1f else 0.85f, tween(700, easing = FastOutSlowInEasing), label = "outroScale")
+    val scale by animateFloatAsState(if (visible || LocalReduceMotion.current) 1f else 0.85f, tween(700, easing = FastOutSlowInEasing), label = "outroScale")
     Column {
         Huge(stringResource(R.string.wrapped_story_outro_title), scale)
         Spacer(Modifier.height(14.dp))
@@ -527,7 +544,8 @@ private fun OutroStat(value: String, label: String) {
         Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.16f))
             .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
-        Text(value, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        // over artwork, always light
+        Text(value, color = Color.White, fontSize = scaledSp(30.sp), fontWeight = FontWeight.Black, maxLines = 1)
         Text(label, color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelMedium, maxLines = 1)
     }
 }
@@ -542,7 +560,7 @@ private fun StoryRankRow(rank: Int, image: String?, title: String, subtitle: Str
         Text(
             "$rank",
             color = Color.White.copy(alpha = 0.55f),
-            fontSize = 28.sp,
+            fontSize = scaledSp(28.sp),
             fontWeight = FontWeight.Black,
             modifier = Modifier.width(40.dp),
         )
@@ -572,17 +590,20 @@ private fun StoryRankRow(rank: Int, image: String?, title: String, subtitle: Str
 /** Fades and lifts [content] in, one step later for each [index]. */
 @Composable
 private fun Reveal(visible: Boolean, index: Int, content: @Composable () -> Unit) {
+    val reduce = LocalReduceMotion.current
     var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(visible) {
+    LaunchedEffect(visible, reduce) {
         if (!visible) {
             shown = false
+        } else if (reduce) {
+            shown = true
         } else {
             delay(120L * index)
             shown = true
         }
     }
-    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(420), label = "revealAlpha")
-    val lift by animateFloatAsState(if (shown) 0f else 34f, tween(480, easing = FastOutSlowInEasing), label = "revealLift")
+    val alpha by animateFloatAsState(if (shown || reduce) 1f else 0f, tween(420), label = "revealAlpha")
+    val lift by animateFloatAsState(if (shown || reduce) 0f else 34f, tween(480, easing = FastOutSlowInEasing), label = "revealLift")
     Box(
         Modifier.graphicsLayer {
             this.alpha = alpha
@@ -598,8 +619,8 @@ private fun Huge(text: String, scale: Float) {
     Text(
         text,
         color = Color.White,
-        fontSize = 44.sp,
-        lineHeight = 50.sp,
+        fontSize = scaledSp(44.sp),
+        lineHeight = scaledSp(50.sp),
         fontWeight = FontWeight.Black,
         modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale },
     )
@@ -607,12 +628,12 @@ private fun Huge(text: String, scale: Float) {
 
 @Composable
 private fun Big(text: String) {
-    Text(text, color = Color.White, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Black, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    Text(text, color = Color.White, fontSize = scaledSp(32.sp), lineHeight = scaledSp(38.sp), fontWeight = FontWeight.Black, maxLines = 3, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
 private fun Counter(text: String) {
-    Text(text, color = Color.White, fontSize = 72.sp, lineHeight = 78.sp, fontWeight = FontWeight.Black, maxLines = 1)
+    Text(text, color = Color.White, fontSize = scaledSp(72.sp), lineHeight = scaledSp(78.sp), fontWeight = FontWeight.Black, maxLines = 1)
 }
 
 @Composable
@@ -691,7 +712,7 @@ private fun HeroCard(summary: ListeningSummary, periodLabel: String, onPlayStory
                 )
             }
             Spacer(Modifier.height(16.dp))
-            Text("%,d".format(summary.minutes), color = Color.White, fontSize = 64.sp, lineHeight = 68.sp, fontWeight = FontWeight.Black, maxLines = 1)
+            Text("%,d".format(summary.minutes), color = Color.White, fontSize = scaledSp(64.sp), lineHeight = scaledSp(68.sp), fontWeight = FontWeight.Black, maxLines = 1)
             Text(stringResource(R.string.wrapped_minutes_label), color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.titleMedium)
             summary.topArtists.firstOrNull()?.let {
                 Spacer(Modifier.height(10.dp))

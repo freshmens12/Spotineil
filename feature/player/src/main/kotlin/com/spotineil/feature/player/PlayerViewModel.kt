@@ -221,6 +221,22 @@ class PlayerViewModel @Inject constructor(
     fun cycleRepeat() = player.cycleRepeat()
     fun setSleepTimer(option: SleepTimerOption?) = player.setSleepTimer(option)
 
+    /** Loud-listening reminder is showing. */
+    val hearingWarning: StateFlow<Boolean> = player.hearingWarning
+    fun dismissHearingWarning() = player.dismissHearingWarning()
+
+    /** "Lower the volume" on the hearing reminder: half of the current cap. */
+    fun lowerVolumeHalf() {
+        viewModelScope.launch {
+            player.setVolume((com.spotineil.core.player.HearingProtection.capFraction * 0.5f).coerceIn(0f, 1f))
+        }
+    }
+
+    /** A–B repeat points of the current song (karaoke practice). */
+    val abRepeat: StateFlow<com.spotineil.core.player.AbRepeatState> = player.abRepeat
+    fun cycleAbRepeat() = player.cycleAbRepeat()
+    fun clearAbRepeat() = player.clearAbRepeat()
+
     /** Karaoke: lead vocal removed from the song playing. */
     val voiceRemoval: kotlinx.coroutines.flow.StateFlow<com.spotineil.core.player.VoiceRemoval> = player.voiceRemoval
 
@@ -271,6 +287,40 @@ class PlayerViewModel @Inject constructor(
         if (!q.isReorderable || index !in q.upcoming.indices) return
         _queue.value = q.copy(upcoming = q.upcoming.toMutableList().apply { removeAt(index) })
         player.removeQueueItem(index)
+    }
+
+    /** Jumps back to a song that already played; [index] is within `queue.history`. */
+    fun playQueueItemHistory(index: Int) {
+        viewModelScope.launch {
+            player.playHistoryItem(index)
+            loadQueue()
+        }
+    }
+
+    /** Moves the selected upcoming songs to the top (or end) of the queue. */
+    fun moveQueueSelectionToTop(selected: Set<Int>) = moveQueueSelection(selected, toEnd = false)
+    fun moveQueueSelectionToEnd(selected: Set<Int>) = moveQueueSelection(selected, toEnd = true)
+
+    private fun moveQueueSelection(selected: Set<Int>, toEnd: Boolean) {
+        val q = _queue.value ?: return
+        if (!q.isReorderable) return
+        val valid = selected.filter { it in q.upcoming.indices }.toSet()
+        if (valid.isEmpty()) return
+        val steps = com.spotineil.core.model.selectedMoveSteps(q.upcoming.size, valid, toEnd)
+        val moved = if (toEnd) com.spotineil.core.model.moveSelectedToEnd(q.upcoming, valid)
+            else com.spotineil.core.model.moveSelectedToTop(q.upcoming, valid)
+        if (moved != q.upcoming) _queue.value = q.copy(upcoming = moved)
+        steps.forEach { (from, to) -> player.moveQueueItem(from, to) }
+    }
+
+    /** Removes the selected upcoming songs (highest index first so the lower ones stay valid). */
+    fun removeQueueSelection(selected: Set<Int>) {
+        val q = _queue.value ?: return
+        if (!q.isReorderable) return
+        val valid = selected.filter { it in q.upcoming.indices }.toSet()
+        if (valid.isEmpty()) return
+        _queue.value = q.copy(upcoming = com.spotineil.core.model.removeSelected(q.upcoming, valid))
+        valid.sortedDescending().forEach { player.removeQueueItem(it) }
     }
 
     /** Saves the current song and everything after it as a new playlist. */

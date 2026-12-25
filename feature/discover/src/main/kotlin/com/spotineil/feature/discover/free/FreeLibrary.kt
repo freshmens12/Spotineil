@@ -12,6 +12,22 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Group
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
+import androidx.compose.runtime.key
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,6 +45,8 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -115,6 +133,13 @@ class FreeLibraryViewModel @Inject constructor(
     fun playStation(station: RadioStation) = freePlayer.playStation(station)
 
     val playlists = userPlaylists.playlists.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val folders = userPlaylists.folders.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList<com.spotineil.core.data.repository.PlaylistFolder>())
+
+    /** Makes a folder and hands its id to [then] (used by "Move to folder…" → "New folder"). */
+    fun createFolder(name: String, then: (String) -> Unit = {}) = viewModelScope.launch { then(userPlaylists.createFolder(name)) }
+    fun renameFolder(id: String, name: String) = viewModelScope.launch { userPlaylists.renameFolder(id, name) }
+    fun deleteFolder(id: String) = viewModelScope.launch { userPlaylists.deleteFolder(id) }
+    fun moveToFolder(playlistId: String, folderId: String?) = viewModelScope.launch { userPlaylists.moveToFolder(playlistId, folderId) }
 
     /** Makes an empty playlist and hands its id to [opened]. */
     fun createPlaylist(name: String, opened: (String) -> Unit) = viewModelScope.launch { opened(userPlaylists.create(name)) }
@@ -130,11 +155,16 @@ class FreeLibraryViewModel @Inject constructor(
         if (id == null) _message.tryEmit(context.getString(R.string.playlist_join_failed)) else opened(id)
     }
 
-    /** Reads a playlist file (.json or .m3u) into a new playlist and opens it. */
+    /** Reads a playlist file (.json, .m3u or a Title - Artist text list) into a new playlist and opens it. */
     fun importPlaylist(uri: android.net.Uri, opened: (String) -> Unit) = viewModelScope.launch {
         runCatching { transfer.import(uri) }.fold(
             { result ->
-                _message.tryEmit(context.getString(R.string.playlist_import_done, result.added, result.name))
+                val text = if (result.missing > 0) {
+                    context.getString(R.string.playlist_import_text_done, result.added, result.missing)
+                } else {
+                    context.getString(R.string.playlist_import_done, result.added, result.name)
+                }
+                _message.tryEmit(text)
                 opened(result.playlistId)
             },
             { _message.tryEmit(context.getString(R.string.playlist_import_failed)) },
@@ -146,7 +176,14 @@ class FreeLibraryViewModel @Inject constructor(
 fun FreeLibraryRoute(nav: FreeNavigation, viewModel: FreeLibraryViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val folders by viewModel.folders.collectAsStateWithLifecycle()
     var naming by rememberSaveable { mutableStateOf(false) }
+    // Playlist folders: "New folder" dialog, rename/delete targets, move target, and which folders are open.
+    var newFolder by rememberSaveable { mutableStateOf(false) }
+    var renameFolderId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteFolderId by rememberSaveable { mutableStateOf<String?>(null) }
+    var movePlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
+    var expandedFolders by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     if (naming) {
         com.spotineil.core.ui.PlaylistNameDialog(
             title = stringResource(R.string.free_create_playlist),
@@ -181,12 +218,26 @@ fun FreeLibraryRoute(nav: FreeNavigation, viewModel: FreeLibraryViewModel = hilt
         }
         if (filter == LibraryFilter.All) {
             item(key = "liked") {
-                LibraryRow(stringResource(R.string.free_liked_songs), androidx.compose.ui.res.pluralStringResource(R.plurals.free_liked_count, state.likedCount, state.likedCount), { if (twoPane) pane = LibraryPane.Liked else nav.onLikedSongs() }) { m ->
+                LibraryRow(stringResource(R.string.free_liked_songs), pluralStringResource(R.plurals.free_liked_count, state.likedCount, state.likedCount), { if (twoPane) pane = LibraryPane.Liked else nav.onLikedSongs() }) { m ->
                     LikedArt(m)
                 }
             }
             item(key = "history") {
                 LibraryRow(stringResource(R.string.free_history), stringResource(R.string.free_history_desc), { if (twoPane) pane = LibraryPane.History else nav.onHistory() }) { m -> HistoryArt(m) }
+            }
+            item(key = "onThisDay") {
+                LibraryRow(stringResource(R.string.on_this_day_title), stringResource(R.string.on_this_day_desc), nav.onOnThisDay) { m ->
+                    Box(m.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.History, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                    }
+                }
+            }
+            item(key = "lyricsSearch") {
+                LibraryRow(stringResource(R.string.lyrics_search_title), stringResource(R.string.lyrics_search_desc), nav.onLyricsSearch) { m ->
+                    Box(m.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                    }
+                }
             }
             item(key = "downloads") {
                 LibraryRow(stringResource(R.string.free_downloads), stringResource(R.string.free_downloads_desc), nav.onDownloads) { m ->
@@ -234,6 +285,20 @@ fun FreeLibraryRoute(nav: FreeNavigation, viewModel: FreeLibraryViewModel = hilt
                     }
                 }
             }
+            item(key = "smartPlaylists") {
+                LibraryRow(stringResource(R.string.smart_playlists_title), stringResource(R.string.smart_playlists_desc), nav.onSmartPlaylists) { m ->
+                    Box(m.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                    }
+                }
+            }
+            item(key = "followedArtists") {
+                LibraryRow(stringResource(R.string.followed_artists_title), stringResource(R.string.followed_artists_row_desc), nav.onFollowedArtists) { m ->
+                    Box(m.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Person, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                    }
+                }
+            }
             item(key = "playlistsH") {
                 Text(
                     stringResource(R.string.free_your_playlists),
@@ -246,6 +311,13 @@ fun FreeLibraryRoute(nav: FreeNavigation, viewModel: FreeLibraryViewModel = hilt
                 LibraryRow(stringResource(R.string.free_create_playlist), stringResource(R.string.free_create_playlist_desc), { naming = true }) { m ->
                     Box(m.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(28.dp))
+                    }
+                }
+            }
+            item(key = "newFolder") {
+                LibraryRow(stringResource(R.string.folder_new), stringResource(R.string.folder_new_desc), { newFolder = true }) { m ->
+                    Box(m.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.CreateNewFolder, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(28.dp))
                     }
                 }
             }
@@ -271,10 +343,43 @@ fun FreeLibraryRoute(nav: FreeNavigation, viewModel: FreeLibraryViewModel = hilt
                     }
                 }
             }
-            items(playlists, key = { "up:" + it.id }) { p ->
-                LibraryRow(p.name, androidx.compose.ui.res.pluralStringResource(R.plurals.playlist_song_count, p.songCount, p.songCount), { nav.onUserPlaylist(p.id) }) { m ->
-                    CoverImage(p.coverUrl, null, m, placeholderIcon = Icons.AutoMirrored.Rounded.QueueMusic)
+            // Folders first: each folder row opens or closes its playlists inline.
+            items(folders, key = { "folder:" + it.id }) { folder ->
+                val inside = playlists.filter { it.folderId == folder.id }
+                val open = folder.id in expandedFolders
+                Column {
+                    FolderRow(
+                        name = folder.name,
+                        count = inside.size,
+                        expanded = open,
+                        onToggle = {
+                            expandedFolders = ArrayList(expandedFolders).also { set ->
+                                if (open) set.remove(folder.id) else set.add(folder.id)
+                            }
+                        },
+                        onRename = { renameFolderId = folder.id },
+                        onDelete = { deleteFolderId = folder.id },
+                    )
+                    if (open) {
+                        inside.forEach { p ->
+                            key(p.id) {
+                                FreePlaylistRow(
+                                    playlist = p,
+                                    onOpen = { nav.onUserPlaylist(p.id) },
+                                    onMove = { movePlaylistId = p.id },
+                                )
+                            }
+                        }
+                    }
                 }
+            }
+            // Playlists with no folder stay in the main list as before.
+            items(playlists.filter { it.folderId == null }, key = { "up:" + it.id }) { p ->
+                FreePlaylistRow(
+                    playlist = p,
+                    onOpen = { nav.onUserPlaylist(p.id) },
+                    onMove = { movePlaylistId = p.id },
+                )
             }
         }
         if (show(LibraryFilter.Podcasts)) {
@@ -304,6 +409,56 @@ fun FreeLibraryRoute(nav: FreeNavigation, viewModel: FreeLibraryViewModel = hilt
             item(key = "empty") { MessageState(Icons.Rounded.LibraryMusic, stringResource(R.string.free_library_empty), null) }
         }
     }
+    }
+
+    if (newFolder) {
+        com.spotineil.core.ui.PlaylistNameDialog(
+            title = stringResource(R.string.folder_new),
+            initial = "",
+            onDismiss = { newFolder = false },
+            onConfirm = { name -> newFolder = false; viewModel.createFolder(name) },
+        )
+    }
+    renameFolderId?.let { id ->
+        val folder = folders.firstOrNull { it.id == id }
+        if (folder != null) {
+            com.spotineil.core.ui.PlaylistNameDialog(
+                title = stringResource(R.string.folder_rename),
+                initial = folder.name,
+                onDismiss = { renameFolderId = null },
+                onConfirm = { name -> renameFolderId = null; viewModel.renameFolder(id, name) },
+            )
+        }
+    }
+    deleteFolderId?.let { id ->
+        val folder = folders.firstOrNull { it.id == id }
+        if (folder != null) {
+            AlertDialog(
+                containerColor = com.spotineil.core.designsystem.theme.dialogContainer(),
+                onDismissRequest = { deleteFolderId = null },
+                title = { Text(stringResource(R.string.folder_delete_title)) },
+                text = { Text(stringResource(R.string.folder_delete_body, folder.name)) },
+                confirmButton = {
+                    TextButton(onClick = { deleteFolderId = null; viewModel.deleteFolder(id) }) {
+                        Text(stringResource(R.string.folder_delete), color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = { TextButton(onClick = { deleteFolderId = null }) { Text(stringResource(R.string.cancel)) } },
+            )
+        }
+    }
+    movePlaylistId?.let { id ->
+        MoveToFolderDialog(
+            folders = folders,
+            onDismiss = { movePlaylistId = null },
+            onSelect = { folderId -> movePlaylistId = null; viewModel.moveToFolder(id, folderId) },
+            onNewFolder = { name ->
+                viewModel.createFolder(name) { newId ->
+                    viewModel.moveToFolder(id, newId)
+                    movePlaylistId = null
+                }
+            },
+        )
     }
 
     if (twoPane) {
@@ -354,6 +509,121 @@ private fun JoinSharedDialog(onDismiss: () -> Unit, onJoin: (String) -> Unit) {
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.playlist_cancel)) } },
+    )
+}
+
+/** One folder row: tap to open or close it inline, ⋮ to rename or delete it. */
+@Composable
+private fun FolderRow(name: String, count: Int, expanded: Boolean, onToggle: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(64.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(4.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                if (expanded) Icons.Rounded.FolderOpen else Icons.Rounded.Folder,
+                null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(32.dp),
+            )
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(pluralStringResource(R.plurals.folder_playlist_count, count, count), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Box {
+            IconButton(onClick = { menu = true }) {
+                Icon(Icons.Rounded.MoreVert, stringResource(R.string.folder_options))
+            }
+            DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = com.spotineil.core.designsystem.theme.menuContainer()) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.folder_rename)) }, onClick = { menu = false; onRename() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.folder_delete)) }, onClick = { menu = false; onDelete() })
+            }
+        }
+    }
+}
+
+/** One playlist row in Your Library: cover (own picture, else first song's art), name, songs, ⋮ move. */
+@Composable
+private fun FreePlaylistRow(playlist: com.spotineil.core.data.repository.UserPlaylist, onOpen: () -> Unit, onMove: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CoverImage(
+            com.spotineil.core.data.repository.playlistCoverModel(playlist),
+            null,
+            Modifier.size(64.dp),
+            shape = RoundedCornerShape(4.dp),
+            placeholderIcon = Icons.AutoMirrored.Rounded.QueueMusic,
+        )
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(playlist.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                pluralStringResource(R.plurals.playlist_song_count, playlist.songCount, playlist.songCount),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Box {
+            IconButton(onClick = { menu = true }) {
+                Icon(Icons.Rounded.MoreVert, stringResource(R.string.playlist_options))
+            }
+            DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = com.spotineil.core.designsystem.theme.menuContainer()) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.folder_move)) }, onClick = { menu = false; onMove() })
+            }
+        }
+    }
+}
+
+/** "Move to folder…": No folder, every folder, and a New folder field. */
+@Composable
+private fun MoveToFolderDialog(
+    folders: List<com.spotineil.core.data.repository.PlaylistFolder>,
+    onDismiss: () -> Unit,
+    onSelect: (String?) -> Unit,
+    onNewFolder: (String) -> Unit,
+) {
+    var makingNew by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        containerColor = com.spotineil.core.designsystem.theme.dialogContainer(),
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.folder_move)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                MoveRow(stringResource(R.string.folder_none)) { onSelect(null) }
+                folders.forEach { folder -> MoveRow(folder.name) { onSelect(folder.id) } }
+                if (makingNew) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text(stringResource(R.string.folder_new)) },
+                        singleLine = true,
+                    )
+                    TextButton(onClick = { onNewFolder(name) }, enabled = name.isNotBlank()) {
+                        Text(stringResource(R.string.save))
+                    }
+                } else {
+                    MoveRow(stringResource(R.string.folder_new)) { makingNew = true }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun MoveRow(label: String, onClick: () -> Unit) {
+    Text(
+        label,
+        style = MaterialTheme.typography.bodyLarge,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
     )
 }
 

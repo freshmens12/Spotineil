@@ -1,5 +1,6 @@
 package com.spotineil.feature.settings
 
+import com.spotineil.core.designsystem.component.MessageState
 import com.spotineil.core.designsystem.theme.dialogContainer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,7 +26,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -83,6 +86,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
@@ -126,7 +130,31 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 @Serializable data object DiagnosticsRoute
 @Serializable data object EqualizerRoute
 
-fun NavController.navigateToSettings() = navigate(SettingsRoute)
+/**
+ * True while a screen transition is still playing, or the current screen is not settled yet.
+ * Navigation during a transition is what leaves the NavHost empty (only the bottom bar
+ * drawn) until a tab is tapped; `visibleEntries` holds both screens until it ends.
+ */
+private val NavController.isTransitioning: Boolean
+    get() = visibleEntries.value.size > 1 ||
+        currentBackStackEntry?.lifecycle?.currentState != Lifecycle.State.RESUMED
+
+fun NavController.navigateToSettings() {
+    // A tap that lands while a screen is still fading in or out (for example right after
+    // Back) must not navigate: Navigation Compose can leave the NavHost blank.
+    if (isTransitioning) return
+    navigate(SettingsRoute) { launchSingleTop = true }
+}
+
+/** Goes back only from a settled screen, for the same reason as [navigateToSettings]. */
+private fun NavController.popBackWhenSettled() {
+    if (!isTransitioning) popBackStack()
+}
+
+/** Opens a screen only from a settled screen, for the same reason as [navigateToSettings]. */
+private fun <T : Any> NavController.navigateWhenSettled(route: T) {
+    if (!isTransitioning) navigate(route) { launchSingleTop = true }
+}
 
 fun NavGraphBuilder.settingsScreens(
     navController: NavController,
@@ -136,19 +164,19 @@ fun NavGraphBuilder.settingsScreens(
     onOpenTimeline: () -> Unit = {},
 ) {
     composable<SettingsRoute> {
-        SettingsRoute(onBack = { navController.popBackStack() }, onAbout = { navController.navigate(AboutRoute) }, onEqualizer = { navController.navigate(EqualizerRoute) }, onStorage = { navController.navigate(DownloadsStorageRoute) }, onSpotifyConnect = onSpotifyConnect, onSpotifyLibrary = onSpotifyLibrary, onMessage = onMessage, onOpenTimeline = onOpenTimeline)
+        SettingsRoute(onBack = { navController.popBackWhenSettled() }, onAbout = { navController.navigateWhenSettled(AboutRoute) }, onEqualizer = { navController.navigateWhenSettled(EqualizerRoute) }, onStorage = { navController.navigateWhenSettled(DownloadsStorageRoute) }, onSpotifyConnect = onSpotifyConnect, onSpotifyLibrary = onSpotifyLibrary, onMessage = onMessage, onOpenTimeline = onOpenTimeline)
     }
-    composable<LicensesRoute> { LicensesScreen(onBack = { navController.popBackStack() }) }
+    composable<LicensesRoute> { LicensesScreen(onBack = { navController.popBackWhenSettled() }) }
     composable<AboutRoute> {
         AboutScreen(
-            onBack = { navController.popBackStack() },
-            onLicenses = { navController.navigate(LicensesRoute) },
-            onDiagnostics = { navController.navigate(DiagnosticsRoute) },
+            onBack = { navController.popBackWhenSettled() },
+            onLicenses = { navController.navigateWhenSettled(LicensesRoute) },
+            onDiagnostics = { navController.navigateWhenSettled(DiagnosticsRoute) },
         )
     }
-    composable<DiagnosticsRoute> { DiagnosticsScreen(onBack = { navController.popBackStack() }) }
-    composable<EqualizerRoute> { EqualizerScreen(onBack = { navController.popBackStack() }) }
-    composable<DownloadsStorageRoute> { DownloadsStorageScreen(onBack = { navController.popBackStack() }) }
+    composable<DiagnosticsRoute> { DiagnosticsScreen(onBack = { navController.popBackWhenSettled() }) }
+    composable<EqualizerRoute> { EqualizerScreen(onBack = { navController.popBackWhenSettled() }) }
+    composable<DownloadsStorageRoute> { DownloadsStorageScreen(onBack = { navController.popBackWhenSettled() }) }
 }
 
 /**
@@ -186,6 +214,8 @@ fun SettingsRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.state.collectAsStateWithLifecycle()
+    val loaded by viewModel.loaded.collectAsStateWithLifecycle()
+    val loadFailed by viewModel.loadFailed.collectAsStateWithLifecycle()
     val loggedIn by viewModel.isLoggedIn.collectAsStateWithLifecycle()
     val spotifyConnected by viewModel.spotifyConnected.collectAsStateWithLifecycle()
     val spotifyName by viewModel.spotifyName.collectAsStateWithLifecycle()
@@ -246,6 +276,10 @@ fun SettingsRoute(
     val restoreLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri -> uri?.let(viewModel::restoreBackup) }
+    // Settings → Data → Automatic backup: pick the file the scheduled backup writes to.
+    val autoBackupLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri -> uri?.let(viewModel::setAutoBackupFile) }
     // Settings → Appearance → Background: Android's picture and video pickers.
     val backgroundPictureLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
@@ -314,6 +348,34 @@ fun SettingsRoute(
             Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
             contentPadding = PaddingValues(bottom = LocalBottomContentPadding.current + 24.dp),
         ) {
+            // Never draw an empty page: a loading state shows until the saved settings are read,
+            // and an error with a retry shows if the read failed. The top bar keeps Back working.
+            if (loadFailed) {
+                item(key = "settings_load_failed") {
+                    MessageState(
+                        icon = Icons.Rounded.ErrorOutline,
+                        title = stringResource(R.string.settings_load_failed),
+                        body = null,
+                        actionLabel = stringResource(R.string.settings_retry),
+                        onAction = viewModel::retryLoad,
+                    )
+                }
+            } else if (!loaded) {
+                item(key = "settings_loading") {
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 96.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CircularProgressIndicator(Modifier.size(36.dp), strokeWidth = 3.dp)
+                        Text(
+                            stringResource(R.string.settings_loading),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else {
             shown = 0
             // Root page: the account card, then one row per category. Tapping a row opens its page.
             if (page == SettingsPage.Root && !searching) {
@@ -408,6 +470,14 @@ fun SettingsRoute(
                     leadingContent = { Icon(Icons.Rounded.Wallpaper, null) },
                     trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
                     modifier = Modifier.clickable { dialog = "background" }.testTag("settings_background"),
+                )
+            }
+            settingItem(R.string.settings_reduce_motion, R.string.settings_reduce_motion_desc) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_reduce_motion)) },
+                    supportingContent = { Text(stringResource(R.string.settings_reduce_motion_desc)) },
+                    trailingContent = { Switch(settings.reduceMotion, viewModel::setReduceMotion) },
+                    modifier = Modifier.clickable { viewModel.setReduceMotion(!settings.reduceMotion) }.testTag("settings_reduce_motion"),
                 )
             }
             settingItem(R.string.settings_accent, R.string.settings_theme) {
@@ -635,6 +705,28 @@ fun SettingsRoute(
                     modifier = Modifier.clickable { viewModel.setShowCoverAtTopOnScroll(!settings.showCoverAtTopOnScroll) }.testTag("settings_show_cover_at_top"),
                 )
             }
+            settingItem(R.string.settings_hearing_cap, R.string.settings_hearing_cap_desc) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_hearing_cap)) },
+                    supportingContent = { Text(stringResource(R.string.settings_hearing_cap_desc)) },
+                    trailingContent = {
+                        Text(
+                            if (settings.hearingCapPercent >= 100) stringResource(R.string.settings_hearing_cap_off)
+                            else stringResource(R.string.settings_hearing_cap_percent, settings.hearingCapPercent),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    modifier = Modifier.clickable { dialog = "hearingcap" }.testTag("settings_hearing_cap"),
+                )
+            }
+            settingItem(R.string.settings_hearing_warning, R.string.settings_hearing_warning_desc) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_hearing_warning)) },
+                    supportingContent = { Text(stringResource(R.string.settings_hearing_warning_desc)) },
+                    trailingContent = { Switch(settings.hearingWarningEnabled, viewModel::setHearingWarningEnabled) },
+                    modifier = Modifier.clickable { viewModel.setHearingWarningEnabled(!settings.hearingWarningEnabled) }.testTag("settings_hearing_warning"),
+                )
+            }
             settingItem(R.string.settings_equalizer) {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.settings_equalizer)) },
@@ -645,6 +737,22 @@ fun SettingsRoute(
                         )
                     },
                     modifier = Modifier.clickable(onClick = onEqualizer),
+                )
+            }
+            settingItem(R.string.settings_audio_quality, R.string.settings_audio_quality_desc) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_audio_quality)) },
+                    supportingContent = { Text(stringResource(R.string.settings_audio_quality_desc)) },
+                    trailingContent = { Text(stringResource(settings.audio.streamQuality.label()), color = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable { dialog = "audioquality" }.testTag("settings_audio_quality"),
+                )
+            }
+            settingItem(R.string.settings_mono_audio, R.string.settings_mono_audio_desc) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_mono_audio)) },
+                    supportingContent = { Text(stringResource(R.string.settings_mono_audio_desc)) },
+                    trailingContent = { Switch(settings.audio.monoAudio, viewModel::setMonoAudio) },
+                    modifier = Modifier.clickable { viewModel.setMonoAudio(!settings.audio.monoAudio) }.testTag("settings_mono_audio"),
                 )
             }
             settingItem(R.string.settings_leveling, R.string.settings_leveling_desc) {
@@ -1167,6 +1275,13 @@ fun SettingsRoute(
                         modifier = Modifier.clickable { viewModel.setCleanupAutoApply(!settings.playlistCleanup.autoApplyDuplicates) }.testTag("settings_cleanup_auto_apply"),
                     )
                 }
+                settingItem(R.string.autoplay_blocked_title) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.autoplay_blocked_title)) },
+                        trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                        modifier = Modifier.clickable { dialog = "autoplayBlocks" }.testTag("settings_autoplay_blocks"),
+                    )
+                }
             }
             settingsSection(SettingsPage.Data, R.string.settings_data) {
             settingItem(R.string.settings_data_saver, R.string.settings_data_saver_desc) {
@@ -1200,6 +1315,66 @@ fun SettingsRoute(
                     supportingContent = { Text(stringResource(R.string.settings_restore_desc)) },
                     modifier = Modifier.clickable { restoreLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) },
                 )
+            }
+            settingItem(R.string.settings_auto_backup, R.string.settings_auto_backup_desc) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_auto_backup)) },
+                    supportingContent = { Text(stringResource(R.string.settings_auto_backup_desc)) },
+                    trailingContent = { Switch(settings.autoBackupEnabled, viewModel::setAutoBackupEnabled) },
+                    modifier = Modifier.clickable { viewModel.setAutoBackupEnabled(!settings.autoBackupEnabled) }.testTag("settings_auto_backup"),
+                )
+            }
+            if (settings.autoBackupEnabled) {
+                settingItem(R.string.settings_auto_backup_file, R.string.settings_auto_backup_file_desc) {
+                    val fileName = settings.autoBackupUri?.let { uri ->
+                        runCatching { Uri.decode(Uri.parse(uri).lastPathSegment) }.getOrNull()?.takeIf { it.isNotBlank() }
+                    }
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_auto_backup_file)) },
+                        supportingContent = { Text(fileName ?: stringResource(R.string.settings_auto_backup_choose)) },
+                        trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                        modifier = Modifier.clickable { autoBackupLauncher.launch("Spotineil-backup-auto.json") }.testTag("settings_auto_backup_file"),
+                    )
+                }
+                settingItem(R.string.settings_auto_backup_frequency) {
+                    val intervalLabel = stringResource(
+                        when (settings.autoBackupIntervalDays) {
+                            1 -> R.string.settings_auto_backup_daily
+                            30 -> R.string.settings_auto_backup_monthly
+                            else -> R.string.settings_auto_backup_weekly
+                        },
+                    )
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_auto_backup_frequency)) },
+                        supportingContent = { Text(intervalLabel) },
+                        modifier = Modifier.clickable { dialog = "autoBackupInterval" }.testTag("settings_auto_backup_frequency"),
+                    )
+                }
+                settingItem(R.string.settings_auto_backup_last) {
+                    val lastText = if (settings.autoBackupLastAt <= 0L) {
+                        stringResource(R.string.settings_auto_backup_never)
+                    } else {
+                        java.text.DateFormat.getDateTimeInstance().format(java.util.Date(settings.autoBackupLastAt))
+                    }
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_auto_backup_last)) },
+                        supportingContent = { Text(lastText) },
+                        trailingContent = {
+                            TextButton(onClick = { viewModel.backupNow() }) {
+                                Text(stringResource(R.string.settings_auto_backup_now))
+                            }
+                        },
+                        modifier = Modifier.testTag("settings_auto_backup_last"),
+                    )
+                }
+            }
+            if (loggedIn) {
+                settingItem(R.string.settings_auto_backup_google) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_auto_backup_google), style = MaterialTheme.typography.bodyMedium) },
+                        modifier = Modifier.testTag("settings_auto_backup_google"),
+                    )
+                }
             }
 
             }
@@ -1277,6 +1452,7 @@ fun SettingsRoute(
                     )
                 }
             }
+            }
         }
     }
 
@@ -1345,6 +1521,22 @@ fun SettingsRoute(
             selected = settings.language,
             label = { stringResource(it.label()) },
             onSelect = { viewModel.setLanguage(it); dialog = null },
+            onDismiss = { dialog = null },
+        )
+        "autoBackupInterval" -> ChoiceDialog(
+            title = stringResource(R.string.settings_auto_backup_frequency),
+            options = com.spotineil.core.model.AutoBackupPlan.INTERVAL_CHOICES_DAYS,
+            selected = settings.autoBackupIntervalDays,
+            label = {
+                stringResource(
+                    when (it) {
+                        1 -> R.string.settings_auto_backup_daily
+                        30 -> R.string.settings_auto_backup_monthly
+                        else -> R.string.settings_auto_backup_weekly
+                    },
+                )
+            },
+            onSelect = { viewModel.setAutoBackupInterval(it); dialog = null },
             onDismiss = { dialog = null },
         )
         "spotify" -> AlertDialog(
@@ -1435,6 +1627,25 @@ fun SettingsRoute(
             selected = settings.miniPlayerDisplay,
             label = { stringResource(it.label()) },
             onSelect = { viewModel.setMiniPlayerDisplay(it); dialog = null },
+            onDismiss = { dialog = null },
+        )
+        "hearingcap" -> ChoiceDialog(
+            title = stringResource(R.string.settings_hearing_cap),
+            options = listOf(100, 90, 80, 70, 60, 50),
+            selected = settings.hearingCapPercent,
+            label = {
+                if (it >= 100) stringResource(R.string.settings_hearing_cap_off)
+                else stringResource(R.string.settings_hearing_cap_percent, it)
+            },
+            onSelect = { viewModel.setHearingCapPercent(it); dialog = null },
+            onDismiss = { dialog = null },
+        )
+        "audioquality" -> ChoiceDialog(
+            title = stringResource(R.string.settings_audio_quality),
+            options = com.spotineil.core.model.AudioStreamQuality.entries.toList(),
+            selected = settings.audio.streamQuality,
+            label = { stringResource(it.label()) },
+            onSelect = { viewModel.setAudioQuality(it); dialog = null },
             onDismiss = { dialog = null },
         )
         "fadein" -> ChoiceDialog(
@@ -1685,6 +1896,44 @@ fun SettingsRoute(
             },
             onDismiss = { dialog = null },
         )
+        "autoplayBlocks" -> {
+            val blocked by viewModel.autoplayBlocks.collectAsStateWithLifecycle()
+            AlertDialog(
+                containerColor = dialogContainer(),
+                onDismissRequest = { dialog = null },
+                title = { Text(stringResource(R.string.autoplay_blocked_title)) },
+                text = {
+                    if (blocked.isEmpty()) {
+                        Text(stringResource(R.string.autoplay_blocked_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            blocked.forEach { block ->
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        if (block.mediaId.isNotBlank()) "${block.title} \u2014 ${block.artist}" else block.artist,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(onClick = { viewModel.unblockAutoplay(block) }) {
+                                        Text(stringResource(R.string.autoplay_blocked_unblock))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    if (blocked.isNotEmpty()) {
+                        TextButton(onClick = { viewModel.clearAutoplayBlocks() }) {
+                            Text(stringResource(R.string.autoplay_blocked_clear), color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                },
+                dismissButton = { TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.settings_cancel)) } },
+            )
+        }
         "goaldaily" -> GoalMinutesDialog(
             title = stringResource(R.string.settings_goal_daily),
             initial = settings.dailyGoalMinutes,
@@ -1792,6 +2041,7 @@ private fun ThemeMode.label() = when (this) {
     ThemeMode.SoftGlass -> R.string.settings_theme_soft_glass
     ThemeMode.Midnight -> R.string.settings_theme_midnight
     ThemeMode.Sepia -> R.string.settings_theme_sepia
+    ThemeMode.HighContrast -> R.string.settings_theme_high_contrast
 }
 
 /** The background a theme paints: shown beside its name, so the choice is visible. */
@@ -1804,13 +2054,14 @@ private fun ThemeMode.previewBackground(): Brush = when (this) {
     ThemeMode.SoftGlass -> Brush.linearGradient(listOf(Color(0xFF23232B), Color(0xFF0B0B0F), Color(0xFF17171D)))
     ThemeMode.Midnight -> SolidColor(Color(0xFF0E1630))
     ThemeMode.Sepia -> SolidColor(Color(0xFFF4ECD8))
+    ThemeMode.HighContrast -> SolidColor(Color.Black)
 }
 
 /** The colour of the text a theme draws. */
 private fun ThemeMode.previewText(): Color = when (this) {
     ThemeMode.System -> Color(0xFF8A8A8A)
     ThemeMode.Light, ThemeMode.Sepia -> Color(0xFF121212)
-    ThemeMode.Dark, ThemeMode.Amoled, ThemeMode.Glass, ThemeMode.SoftGlass, ThemeMode.Midnight -> Color.White
+    ThemeMode.Dark, ThemeMode.Amoled, ThemeMode.Glass, ThemeMode.SoftGlass, ThemeMode.Midnight, ThemeMode.HighContrast -> Color.White
 }
 
 /** A round chip of the theme's background, with a dot of its text colour in the middle. */
@@ -1851,11 +2102,19 @@ private fun TextColorSwatch(color: com.spotineil.core.model.TextColor) {
     )
 }
 
+private fun com.spotineil.core.model.AudioStreamQuality.label() = when (this) {
+    com.spotineil.core.model.AudioStreamQuality.Low -> R.string.settings_audio_quality_low
+    com.spotineil.core.model.AudioStreamQuality.Normal -> R.string.settings_audio_quality_normal
+    com.spotineil.core.model.AudioStreamQuality.High -> R.string.settings_audio_quality_high
+}
+
 private fun com.spotineil.core.model.TextSize.label() = when (this) {
     com.spotineil.core.model.TextSize.Small -> R.string.settings_text_small
     com.spotineil.core.model.TextSize.Normal -> R.string.settings_text_normal
     com.spotineil.core.model.TextSize.Large -> R.string.settings_text_large
     com.spotineil.core.model.TextSize.Larger -> R.string.settings_text_larger
+    com.spotineil.core.model.TextSize.XLarge -> R.string.settings_text_xlarge
+    com.spotineil.core.model.TextSize.Huge -> R.string.settings_text_huge
 }
 
 private fun com.spotineil.core.model.AppFont.label() = when (this) {
@@ -1884,6 +2143,7 @@ private fun AppLanguage.label() = when (this) {
     AppLanguage.English -> R.string.settings_language_en
     AppLanguage.Spanish -> R.string.settings_language_es
     AppLanguage.Tagalog -> R.string.settings_language_fil
+    AppLanguage.Portuguese -> R.string.settings_language_pt
 }
 
 private fun TransitionMode.label() = when (this) {

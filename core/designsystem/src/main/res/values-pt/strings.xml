@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ds_error_offline">Você está offline. Verifique sua conexão.</string>
+    <string name="ds_error_rate_limited">O Spotify está ocupado. Tente novamente em %1$d s.</string>
+    <string name="ds_error_premium">Isto precisa do Spotify Premium.</string>
+    <string name="ds_error_unavailable">Isto não está disponível para este app.</string>
+    <string name="ds_error_not_found">Não encontrado.</string>
+    <string name="ds_error_session">A conexão foi recusada. Se você está em um Wi-Fi que pede login (escola, hotel, público), abra o navegador, entre no Wi-Fi e tente de novo.</string>
+    <string name="ds_error_server">O serviço de música está com problemas. Tente de novo mais tarde.</string>
+    <string name="ds_error_youtube_quota">As buscas do YouTube acabaram por hoje. Mostrando música grátis em vez disso — tente o YouTube de novo amanhã.</string>
+    <string name="ds_error_generic">Algo deu errado.</string>
+    <string name="ds_retry">Tentar de novo</string>
+    <string name="ds_play">Tocar</string>
+    <string name="ds_shuffle_play">Tocar aleatoriamente</string>
+    <string name="ds_back">Voltar</string>
+</resources>

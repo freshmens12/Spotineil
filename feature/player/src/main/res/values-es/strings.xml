@@ -88,4 +88,24 @@
     <string name="player_party_cancel">Cancelar</string>
     <string name="player_party_lock">Bloquear saltos y pausa</string>
     <string name="player_party_unlock">Desbloquear saltos y pausa</string>
+    <string name="player_hearing_title">Baja el volumen</string>
+    <string name="player_hearing_message">Has escuchado a volumen alto durante una hora. Da un descanso a tus oídos.</string>
+    <string name="player_hearing_lower">Bajar el volumen</string>
+    <string name="player_hearing_ok">Aceptar</string>
+    <string name="player_ab_set_a">Repetición A–B</string>
+    <string name="player_ab_set_b">Marcar punto B</string>
+    <string name="player_ab_on">Repetición A–B activada</string>
+    <string name="player_ab_range">A %1$s · B %2$s</string>
+    <string name="player_sleep_end_of_album">Fin del álbum</string>
+    <string name="player_sleep_end_of_album_active">Se detendrá al final de este álbum</string>
+    <string name="player_sleep_after_songs">Después de %1$d canciones</string>
+    <string name="player_sleep_after_songs_active">Se detendrá después de %1$d canciones más</string>
+    <string name="player_queue_history">Reproducidas</string>
+    <string name="player_queue_select">Seleccionar</string>
+    <string name="player_queue_done">Listo</string>
+    <string name="player_queue_select_all">Seleccionar todo</string>
+    <string name="player_queue_selected_count">%1$d seleccionadas</string>
+    <string name="player_queue_move_top">Mover al inicio</string>
+    <string name="player_queue_move_end">Mover al final</string>
+    <string name="player_queue_remove_selected">Quitar</string>
 </resources>

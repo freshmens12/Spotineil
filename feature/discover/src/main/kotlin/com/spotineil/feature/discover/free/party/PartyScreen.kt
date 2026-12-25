@@ -14,6 +14,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,6 +69,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -130,8 +132,11 @@ import com.spotineil.core.data.panel.PartyMessage
 import com.spotineil.core.data.panel.PartyPublicSeen
 import com.spotineil.core.data.panel.PartyRequestSeen
 import com.spotineil.core.data.panel.PartySeen
+import com.spotineil.core.data.panel.PartyVote
 import com.spotineil.core.designsystem.component.CoverImage
 import com.spotineil.core.designsystem.component.rememberDominantColor
+import com.spotineil.core.designsystem.theme.LocalReduceMotion
+import com.spotineil.core.designsystem.theme.scaledSp
 import com.spotineil.core.model.PlayableMedia
 import com.spotineil.core.model.YouTubeVideo
 import com.spotineil.core.player.video.MusicVideoState
@@ -261,6 +266,8 @@ private fun themeFor(key: String): PartyTheme =
 /** The host drives the room; so does a guest when approval is off (the panel's can_control). */
 private val PartySeen.controlsRoom: Boolean get() = youAreHost || canControl
 
+// over artwork, always light
+// over artwork, always light
 private val white = Color.White
 private val white70 = Color.White.copy(alpha = 0.70f)
 private val white45 = Color.White.copy(alpha = 0.45f)
@@ -283,7 +290,17 @@ fun PartyScreen(nav: FreeNavigation, viewModel: PartyViewModel = hiltViewModel()
     val account by viewModel.account.collectAsStateWithLifecycle()
     val signInBusy by viewModel.signInBusy.collectAsStateWithLifecycle()
     val displayName by viewModel.displayName.collectAsStateWithLifecycle()
+    val recap by viewModel.recap.collectAsStateWithLifecycle()
     val joined = room
+    val ended = recap
+    if (ended != null) {
+        PartyRecapScreen(
+            recap = ended,
+            onDismiss = viewModel::dismissRecap,
+            onShare = { sharePartyRecap(context, ended) },
+        )
+        return
+    }
     if (joined == null) {
         PartySetupScreen(
             busy = busy,
@@ -1406,6 +1423,10 @@ private fun QueueTab(live: PartySeen, theme: PartyTheme, viewModel: PartyViewMod
                 canPlay = live.controlsRoom,
                 theme = theme,
                 onClick = { viewModel.playNow(index) },
+                vote = live.votes[media.mediaId],
+                canVote = live.hasVotes && index > currentIndex,
+                isHost = live.youAreHost,
+                onToggleVote = { viewModel.toggleVote(media.mediaId) },
             )
         }
     }
@@ -1419,43 +1440,98 @@ private fun QueueRow(
     canPlay: Boolean,
     theme: PartyTheme,
     onClick: () -> Unit,
+    vote: PartyVote? = null,
+    canVote: Boolean = false,
+    isHost: Boolean = false,
+    onToggleVote: () -> Unit = {},
 ) {
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(if (isCurrent) theme.accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f))
-            .then(if (canPlay) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(9.dp),
+            .background(if (isCurrent) theme.accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f)),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .then(if (canPlay) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+                if (isCurrent) {
+                    Icon(Icons.Rounded.MusicNote, null, tint = theme.accent, modifier = Modifier.size(18.dp))
+                } else {
+                    Text((index + 1).toString(), style = MaterialTheme.typography.labelMedium, color = white45)
+                }
+            }
+            CoverImage(media.artworkUrl, null, Modifier.size(42.dp), shape = RoundedCornerShape(10.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    media.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isCurrent) theme.accent else white,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    media.artist,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = white70,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (canVote) {
+                VotePill(count = vote?.count ?: 0, mine = vote?.mine == true, theme = theme, onClick = onToggleVote)
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(timeText(media.durationMs), style = MaterialTheme.typography.labelSmall, color = white45)
+        }
+        val votes = vote?.count ?: 0
+        if (isHost && canVote && votes > 0) {
+            // The host sees who wants this song next; the order never changes on its own.
+            val names = vote?.voters.orEmpty()
+            val extra = names.size - 3
+            val who = names.take(3).joinToString(", ") + if (extra > 0) " +$extra" else ""
+            Text(
+                stringResource(R.string.party_want_next_voters, who),
+                style = MaterialTheme.typography.labelSmall,
+                color = white70,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+            )
+        }
+    }
+}
+
+/** "Want this next" pill on an upcoming queue row: filled when this phone voted. */
+@Composable
+private fun VotePill(count: Int, mine: Boolean, theme: PartyTheme, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (mine) theme.accent else Color.Transparent)
+            .border(1.dp, if (mine) theme.accent else white45, RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
-            if (isCurrent) {
-                Icon(Icons.Rounded.MusicNote, null, tint = theme.accent, modifier = Modifier.size(18.dp))
-            } else {
-                Text((index + 1).toString(), style = MaterialTheme.typography.labelMedium, color = white45)
-            }
-        }
-        CoverImage(media.artworkUrl, null, Modifier.size(42.dp), shape = RoundedCornerShape(10.dp))
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                media.title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                color = if (isCurrent) theme.accent else white,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                media.artist,
-                style = MaterialTheme.typography.bodySmall,
-                color = white70,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Text(timeText(media.durationMs), style = MaterialTheme.typography.labelSmall, color = white45)
+        Icon(
+            Icons.Rounded.ThumbUp,
+            stringResource(R.string.party_want_next_desc),
+            tint = if (mine) Color.Black else white70,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            if (count > 0) count.toString() else stringResource(R.string.party_want_next),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = if (mine) Color.Black else white,
+            maxLines = 1,
+        )
     }
 }
 
@@ -1607,6 +1683,7 @@ private val partyEmoji = listOf("❤️", "🔥", "😂", "👏", "🎉", "🕺"
 @Composable
 private fun ChatTab(live: PartySeen, theme: PartyTheme, viewModel: PartyViewModel) {
     var input by rememberSaveable { mutableStateOf("") }
+    val replyTo by viewModel.replyTo.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     LaunchedEffect(live.messages.size) {
         if (live.messages.isNotEmpty()) listState.animateScrollToItem(live.messages.lastIndex)
@@ -1622,7 +1699,46 @@ private fun ChatTab(live: PartySeen, theme: PartyTheme, viewModel: PartyViewMode
                 item { EmptyPartyText(stringResource(R.string.party_chat_empty)) }
             }
             items(live.messages, key = { it.id }) { message ->
-                MessageBubble(message = message, theme = theme)
+                if (message.kind == "system") {
+                    SystemNotice(message.text)
+                } else {
+                    MessageBubble(message = message, theme = theme, onReply = { viewModel.setReply(message) })
+                }
+            }
+        }
+        replyTo?.let { target ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .padding(top = 4.dp)
+                    .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                    .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(
+                            R.string.party_chat_replying_to,
+                            target.name.ifBlank {
+                                stringResource(if (target.mine) R.string.party_you else R.string.party_guest_name)
+                            },
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = theme.accent,
+                    )
+                    Text(
+                        target.text,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = white70,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(onClick = { viewModel.setReply(null) }) {
+                    Icon(Icons.Rounded.Close, stringResource(R.string.party_chat_cancel_reply), tint = white70)
+                }
             }
         }
         Row(
@@ -1638,7 +1754,7 @@ private fun ChatTab(live: PartySeen, theme: PartyTheme, viewModel: PartyViewMode
                         .clickable { input = (input + emoji).take(MESSAGE_LIMIT) }
                         .padding(7.dp),
                 ) {
-                    Text(emoji, fontSize = 21.sp)
+                    Text(emoji, fontSize = scaledSp(21.sp))
                 }
             }
         }
@@ -1679,10 +1795,28 @@ private fun ChatTab(live: PartySeen, theme: PartyTheme, viewModel: PartyViewMode
     }
 }
 
+/** A join/leave notice: centered, small and dim, with no bubble and no actions. */
 @Composable
-private fun MessageBubble(message: PartyMessage, theme: PartyTheme) {
+private fun SystemNotice(text: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelSmall,
+            color = white45,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun MessageBubble(message: PartyMessage, theme: PartyTheme, onReply: () -> Unit = {}) {
     val mine = message.mine
     val emojiOnly = message.text.length <= 8 && message.text.none { it.isLetterOrDigit() }
+    var menuOpen by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
@@ -1701,24 +1835,67 @@ private fun MessageBubble(message: PartyMessage, theme: PartyTheme) {
                 color = theme.accent,
             )
             Spacer(Modifier.height(2.dp))
-            Box(
-                Modifier
-                    .clip(
-                        RoundedCornerShape(
-                            topStart = 16.dp,
-                            topEnd = 16.dp,
-                            bottomStart = if (mine) 16.dp else 4.dp,
-                            bottomEnd = if (mine) 4.dp else 16.dp,
-                        ),
+            Box {
+                Box(
+                    Modifier
+                        .clip(
+                            RoundedCornerShape(
+                                topStart = 16.dp,
+                                topEnd = 16.dp,
+                                bottomStart = if (mine) 16.dp else 4.dp,
+                                bottomEnd = if (mine) 4.dp else 16.dp,
+                            ),
+                        )
+                        .background(if (mine) theme.accent.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.10f))
+                        .combinedClickable(onClick = {}, onLongClick = { menuOpen = true })
+                        .padding(horizontal = 13.dp, vertical = 8.dp),
+                ) {
+                    Column {
+                        val replyText = message.replyText
+                        if (replyText != null) {
+                            Column(
+                                Modifier
+                                    .padding(bottom = 6.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        if (mine) Color.Black.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.08f),
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                            ) {
+                                Text(
+                                    message.replyName?.takeIf { it.isNotBlank() }
+                                        ?: stringResource(R.string.party_guest_name),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (mine) Color.Black.copy(alpha = 0.75f) else theme.accent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    replyText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (mine) Color.Black.copy(alpha = 0.75f) else white70,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Text(
+                            message.text,
+                            color = if (mine) Color.Black else white,
+                            fontSize = if (emojiOnly) scaledSp(26.sp) else scaledSp(15.sp),
+                        )
+                    }
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.party_chat_reply)) },
+                        onClick = {
+                            menuOpen = false
+                            onReply()
+                        },
                     )
-                    .background(if (mine) theme.accent.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.10f))
-                    .padding(horizontal = 13.dp, vertical = 8.dp),
-            ) {
-                Text(
-                    message.text,
-                    color = if (mine) Color.Black else white,
-                    fontSize = if (emojiOnly) 26.sp else 15.sp,
-                )
+                }
             }
         }
     }
@@ -1804,7 +1981,7 @@ private fun PartyLyricsScreen(
                         Text(
                             stringResource(R.string.party_lyrics_not_available),
                             color = white.copy(alpha = 0.6f),
-                            fontSize = 22.sp,
+                            fontSize = scaledSp(22.sp),
                             textAlign = TextAlign.Center,
                         )
                     }
@@ -1832,8 +2009,8 @@ private fun PartyLyricsScreen(
                             Text(
                                 line.text,
                                 color = white.copy(alpha = 0.8f),
-                                fontSize = 17.sp,
-                                lineHeight = 24.sp,
+                                fontSize = scaledSp(17.sp),
+                                lineHeight = scaledSp(24.sp),
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             )
                         }
@@ -1849,9 +2026,9 @@ private fun PartyLyricsScreen(
                             Text(
                                 previous.text,
                                 color = white.copy(alpha = 0.35f),
-                                fontSize = 22.sp,
+                                fontSize = scaledSp(22.sp),
                                 textAlign = TextAlign.Center,
-                                lineHeight = 28.sp,
+                                lineHeight = scaledSp(28.sp),
                                 modifier = Modifier.then(
                                     if (canControl) Modifier.clickable { viewModel.seek(previous.timeMs) } else Modifier,
                                 ),
@@ -1869,10 +2046,10 @@ private fun PartyLyricsScreen(
                             Text(
                                 text,
                                 color = white,
-                                fontSize = 36.sp,
+                                fontSize = scaledSp(36.sp),
                                 fontWeight = FontWeight.ExtraBold,
                                 textAlign = TextAlign.Center,
-                                lineHeight = 44.sp,
+                                lineHeight = scaledSp(44.sp),
                             )
                         }
                         lines.getOrNull(current + 1)?.let { next ->
@@ -1880,9 +2057,9 @@ private fun PartyLyricsScreen(
                             Text(
                                 next.text,
                                 color = white.copy(alpha = 0.55f),
-                                fontSize = 24.sp,
+                                fontSize = scaledSp(24.sp),
                                 textAlign = TextAlign.Center,
-                                lineHeight = 30.sp,
+                                lineHeight = scaledSp(30.sp),
                                 modifier = Modifier.then(
                                     if (canControl) Modifier.clickable { viewModel.seek(next.timeMs) } else Modifier,
                                 ),
@@ -2409,31 +2586,39 @@ private fun darkFieldColors(accent: Color) = OutlinedTextFieldDefaults.colors(
 /** A disco backdrop: a slow rotating set of light beams, a glow and twinkling dots. */
 @Composable
 private fun PartyBackdrop(theme: PartyTheme, playing: Boolean) {
-    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "party")
-    val spin by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = androidx.compose.animation.core.tween(
-                durationMillis = 36_000,
-                easing = androidx.compose.animation.core.LinearEasing,
+    // Reduce motion keeps the room's look but stops the beams turning and the glow pulsing.
+    val reduce = LocalReduceMotion.current
+    var spin = 0f
+    var pulse = if (playing) 0.85f else 0.35f
+    if (!reduce) {
+        val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "party")
+        val animatedSpin by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(
+                    durationMillis = 36_000,
+                    easing = androidx.compose.animation.core.LinearEasing,
+                ),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
             ),
-            repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
-        ),
-        label = "spin",
-    )
-    val pulse by transition.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = androidx.compose.animation.core.tween(
-                durationMillis = 1_800,
-                easing = androidx.compose.animation.core.FastOutSlowInEasing,
+            label = "spin",
+        )
+        val animatedPulse by transition.animateFloat(
+            initialValue = 0.55f,
+            targetValue = 1f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(
+                    durationMillis = 1_800,
+                    easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                ),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
             ),
-            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
-        ),
-        label = "pulse",
-    )
+            label = "pulse",
+        )
+        spin = animatedSpin
+        pulse = animatedPulse
+    }
     val stars = remember { List(44) { Offset(Random.nextFloat(), Random.nextFloat()) } }
     Canvas(Modifier.fillMaxSize()) {
         drawRect(Brush.verticalGradient(theme.background))

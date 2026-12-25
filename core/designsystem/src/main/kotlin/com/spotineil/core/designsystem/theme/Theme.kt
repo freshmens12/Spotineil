@@ -28,18 +28,72 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.spotineil.core.model.AccentColor
 import com.spotineil.core.model.AppFont
 import com.spotineil.core.model.TextColor
 import com.spotineil.core.model.TextSize
 import com.spotineil.core.model.ThemeMode
+import kotlin.math.pow
 
 /** When true, components request smaller images (Settings → Data saver). */
 val LocalDataSaver = staticCompositionLocalOf { false }
 
 /** Extra bottom padding scrolling content needs so it isn't hidden by the mini player / nav bar. */
 val LocalBottomContentPadding = staticCompositionLocalOf<Dp> { 0.dp }
+
+/** True when decorative movement is off: Settings → Appearance → Reduce motion, or the phone's
+ * "Remove animations". Screens render the static end state and keep every feature. */
+val LocalReduceMotion = staticCompositionLocalOf { false }
+
+/** The Text size setting (Settings → Appearance → Text size). Used by [scaledSp] for explicit sp sizes. */
+val LocalTextScale = staticCompositionLocalOf { 1f }
+
+/** Multiplies an sp size by [scale]; dp/em sizes and Unspecified are left alone. */
+fun scaleSp(base: TextUnit, scale: Float): TextUnit =
+    if (base.type == TextUnitType.Sp) (base.value * scale).sp else base
+
+/** An explicit sp size that follows the Text size setting (MaterialTheme typography is already scaled). */
+@Composable
+fun scaledSp(base: TextUnit): TextUnit = scaleSp(base, LocalTextScale.current)
+
+/** Relative luminance of an sRGB colour (WCAG 2.x), 0..1. Pure Kotlin, so unit tests need no Android. */
+private fun wcagLuminance(c: Color): Float {
+    fun channel(v: Float): Float = if (v <= 0.04045f) v / 12.92f else ((v + 0.055f) / 1.055f).pow(2.4f)
+    return 0.2126f * channel(c.red) + 0.7152f * channel(c.green) + 0.0722f * channel(c.blue)
+}
+
+/** WCAG contrast ratio between two opaque colours (1..21). */
+fun contrastRatio(a: Color, b: Color): Float {
+    val la = wcagLuminance(a)
+    val lb = wcagLuminance(b)
+    val lighter = maxOf(la, lb)
+    val darker = minOf(la, lb)
+    return (lighter + 0.05f) / (darker + 0.05f)
+}
+
+/** Lightens [color] towards white until it reaches [minContrast] against [background]. */
+internal fun lightenUntilContrast(color: Color, background: Color, minContrast: Float): Color {
+    var c = color
+    var step = 0
+    while (contrastRatio(c, background) < minContrast && step < 32) {
+        c = Color(
+            red = c.red + (1f - c.red) * 0.08f,
+            green = c.green + (1f - c.green) * 0.08f,
+            blue = c.blue + (1f - c.blue) * 0.08f,
+            alpha = 1f,
+        )
+        step++
+    }
+    return c
+}
+
+/** Black or white, whichever reads better on [background]. */
+internal fun readableOn(background: Color): Color =
+    if (contrastRatio(Color.Black, background) >= contrastRatio(Color.White, background)) Color.Black else Color.White
 
 val SpotineilShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
@@ -230,6 +284,46 @@ private fun midnightScheme(accent: Color): ColorScheme {
 }
 
 // ---------------------------------------------------------------------------------------------
+// High contrast: pure black and pure white, bright borders, and an accent lightened until it
+// reads clearly on black. Flat: no backdrop, no wallpaper, no text colour override.
+// ---------------------------------------------------------------------------------------------
+
+private const val HIGH_CONTRAST_ACCENT_RATIO = 7f
+
+internal fun highContrastScheme(accent: Color): ColorScheme {
+    val primary = lightenUntilContrast(accent, Color.Black, HIGH_CONTRAST_ACCENT_RATIO)
+    return darkColorScheme(
+        primary = primary,
+        onPrimary = readableOn(primary),
+        primaryContainer = Color.Black,
+        onPrimaryContainer = Color.White,
+        secondary = Color.White,
+        onSecondary = Color.Black,
+        secondaryContainer = Color.Black,
+        onSecondaryContainer = Color.White,
+        tertiary = primary,
+        onTertiary = readableOn(primary),
+        background = Color.Black,
+        onBackground = Color.White,
+        surface = Color.Black,
+        onSurface = Color.White,
+        surfaceVariant = Color.Black,
+        onSurfaceVariant = Color.White,
+        surfaceContainerLowest = Color.Black,
+        surfaceContainerLow = Color.Black,
+        surfaceContainer = Color.Black,
+        surfaceContainerHigh = Color.Black,
+        surfaceContainerHighest = Color.Black,
+        inverseSurface = Color.White,
+        inverseOnSurface = Color.Black,
+        outline = Color.White,
+        outlineVariant = Color(0xFFB0B0B0),
+        error = Color(0xFFFF8A95),
+        onError = Color.Black,
+    )
+}
+
+// ---------------------------------------------------------------------------------------------
 // Sepia: a light theme on warm paper, easy on the eyes at night.
 // ---------------------------------------------------------------------------------------------
 
@@ -389,6 +483,7 @@ fun isAppInDarkTheme(mode: ThemeMode): Boolean = when (mode) {
     ThemeMode.System -> isSystemInDarkTheme()
     ThemeMode.Light -> false
     ThemeMode.Dark, ThemeMode.Amoled, ThemeMode.Glass, ThemeMode.SoftGlass, ThemeMode.Midnight -> true
+    ThemeMode.HighContrast -> true
     ThemeMode.Sepia -> false
 }
 
@@ -403,9 +498,13 @@ fun SpotineilTheme(
     textColor: TextColor = TextColor.Default,
     /** A picture or video is set behind the app, so the theme must not paint over it. */
     customBackground: Boolean = false,
+    /** Stops decorative movement (Settings → Appearance → Reduce motion, or the phone's
+     * "Remove animations"). Kept at the end of the parameter list. */
+    reduceMotion: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val accentColor = Color(accent.argb)
+    val highContrast = themeMode == ThemeMode.HighContrast
     val glass = themeMode == ThemeMode.Glass
     val softGlass = themeMode == ThemeMode.SoftGlass
     val seeThrough = glass || softGlass
@@ -423,6 +522,7 @@ fun SpotineilTheme(
         // Both glass themes are see-through: the picture, video or gradient behind shows through.
         glass -> glassScheme(accentColor)
         softGlass -> softGlassScheme(accentColor)
+        themeMode == ThemeMode.HighContrast -> highContrastScheme(accentColor)
         themeMode == ThemeMode.Midnight -> midnightScheme(accentColor)
         themeMode == ThemeMode.Sepia -> sepiaScheme(accentColor)
         dynamic && dark -> dynamicDarkColorScheme(context)
@@ -435,7 +535,8 @@ fun SpotineilTheme(
     // A colour too close to the background (White on Light, Black on Dark) is ignored, so text
     // never turns invisible when the theme or the phone's dark mode changes.
     val background = scheme.background.luminance()
-    val chosenText = textColor.argb?.let { Color(it) }?.takeIf {
+    // High contrast always keeps the scheme's own pure white text: no colour override.
+    val chosenText = if (highContrast) null else textColor.argb?.let { Color(it) }?.takeIf {
         val l = it.luminance()
         (maxOf(l, background) + 0.05f) / (minOf(l, background) + 0.05f) >= 3f
     }
@@ -446,7 +547,8 @@ fun SpotineilTheme(
     )
     // With the person's own background, the theme's flat background must get out of the way —
     // otherwise Dark or Light would hide the picture behind an opaque colour.
-    val textScheme = if (customBackground && !seeThrough) {
+    // High contrast ignores the person's background picture or video (flat black instead).
+    val textScheme = if (customBackground && !seeThrough && !highContrast) {
         painted.copy(background = Color.Transparent, surface = Color.Transparent)
     } else {
         painted
@@ -456,6 +558,8 @@ fun SpotineilTheme(
         LocalDataSaver provides dataSaver,
         LocalGlass provides seeThrough,
         LocalSoftGlass provides softGlass,
+        LocalReduceMotion provides reduceMotion,
+        LocalTextScale provides textSize.scale,
     ) {
         MaterialTheme(
             colorScheme = textScheme,

@@ -11,6 +11,8 @@ enum class ThemeMode {
     SoftGlass,
     Midnight,
     Sepia,
+    /** Flat pure black with pure white text, a lightened accent and bright borders. */
+    HighContrast,
 }
 
 /** Preset accent colors (ARGB). The first one is the default Spotineil green. */
@@ -27,6 +29,9 @@ enum class AccentColor(val argb: Long) {
 
 /** How one song hands over to the next. */
 enum class TransitionMode { Off, Crossfade, AutoMix }
+
+/** Stream quality asked from YouTube Music for on-device streaming (Settings → Playback → Audio quality). */
+enum class AudioStreamQuality { Low, Normal, High }
 
 /** How the cover moves on the Now playing screen (Settings → Appearance → Cover style). */
 enum class CoverStyle {
@@ -158,6 +163,10 @@ data class AudioSettings(
     val fadeOnResume: Boolean = false,
     /** Fade out and back in around next/previous skips. */
     val fadeOnSkip: Boolean = false,
+    /** Plays left and right channels together, so both are heard in one earphone. */
+    val monoAudio: Boolean = false,
+    /** Stream quality for on-device streaming (default High). */
+    val streamQuality: AudioStreamQuality = AudioStreamQuality.High,
 ) {
     /** The gains in use. */
     val gains: List<Int> get() = if (eqPreset == EqPreset.Custom) eqCustom else eqPreset.gains
@@ -169,6 +178,8 @@ enum class TextSize(val scale: Float) {
     Normal(1.0f),
     Large(1.12f),
     Larger(1.25f),
+    XLarge(1.4f),
+    Huge(1.6f),
 }
 
 /** The typeface every screen uses (Settings → Appearance → Font). */
@@ -209,6 +220,7 @@ enum class AppLanguage(val tag: String) {
     English("en"),
     Spanish("es"),
     Tagalog("fil"),
+    Portuguese("pt"),
 }
 
 /**
@@ -432,6 +444,20 @@ data class UserSettings(
     val playlistCleanup: PlaylistCleanupSettings = PlaylistCleanupSettings(),
     /** When a playlist cleanup scan last ran (epoch ms, 0 = never), for the reminder badge. */
     val cleanupLastScanAt: Long = 0,
+    /** Stops decorative movement (covers, skeletons, background video and the like). */
+    val reduceMotion: Boolean = false,
+    /** Maximum playback volume in percent (50..100, 100 = off). Settings → Playback → Volume cap. */
+    val hearingCapPercent: Int = 100,
+    /** Shows a reminder after an hour of loud listening. */
+    val hearingWarningEnabled: Boolean = true,
+    /** Automatic backup to a local file the person picked (Settings → Data). Phone-only setting. */
+    val autoBackupEnabled: Boolean = false,
+    /** SAF document URI of the automatic backup file; null until chosen. */
+    val autoBackupUri: String? = null,
+    /** Days between automatic backups: 1, 7 or 30. */
+    val autoBackupIntervalDays: Int = 7,
+    /** When the last automatic (or "Back up now") backup succeeded, epoch ms; 0 = never. */
+    val autoBackupLastAt: Long = 0L,
 )
 
 /**

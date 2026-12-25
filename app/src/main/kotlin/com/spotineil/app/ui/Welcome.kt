@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -92,7 +93,7 @@ fun WelcomeScreen(
 
             Button(
                 onClick = onGetStarted,
-                modifier = Modifier.fillMaxWidth().height(56.dp).testTag("welcome_get_started"),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("welcome_get_started"),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
             ) {
                 Text(stringResource(R.string.welcome_get_started), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -101,7 +102,7 @@ fun WelcomeScreen(
                 androidx.compose.material3.OutlinedButton(
                     onClick = onSignInGoogle,
                     enabled = !googleSigningIn,
-                    modifier = Modifier.fillMaxWidth().height(48.dp).padding(top = 8.dp).testTag("welcome_sign_in_google"),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp).testTag("welcome_sign_in_google"),
                 ) {
                     if (googleSigningIn) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -112,7 +113,7 @@ fun WelcomeScreen(
             }
             androidx.compose.material3.OutlinedButton(
                 onClick = onConnectSpotify,
-                modifier = Modifier.fillMaxWidth().height(48.dp).padding(top = 8.dp).testTag("welcome_connect_spotify"),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp).testTag("welcome_connect_spotify"),
             ) {
                 Text(stringResource(R.string.welcome_connect_spotify), style = MaterialTheme.typography.titleSmall)
             }

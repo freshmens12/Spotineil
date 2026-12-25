@@ -43,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -327,7 +328,7 @@ private fun LyricsList(
     fun lineStyle(active: Boolean): androidx.compose.ui.text.TextStyle = baseStyle.copy(
         fontFamily = appearance.font?.let { com.spotineil.core.designsystem.theme.appFontFamily(it) }
             ?: baseStyle.fontFamily,
-        fontSize = baseStyle.fontSize * appearance.fontScale * layoutScale,
+        fontSize = (baseStyle.fontSize.value * appearance.fontScale * layoutScale).coerceIn(12f, 72f).sp,
         fontWeight = lineWeight(active),
         textAlign = if (centered) TextAlign.Center else TextAlign.Start,
         shadow = if (active && appearance.highlight == com.spotineil.core.model.LyricsHighlight.Glow) {
@@ -440,7 +441,7 @@ private fun LyricsList(
                 Text(
                     t,
                     style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = MaterialTheme.typography.titleMedium.fontSize * appearance.fontScale,
+                        fontSize = (MaterialTheme.typography.titleMedium.fontSize.value * appearance.fontScale).coerceIn(10f, 48f).sp,
                     ),
                     color = color.copy(alpha = color.alpha * 0.75f),
                     textAlign = if (centered) TextAlign.Center else TextAlign.Start,

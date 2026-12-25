@@ -2,6 +2,7 @@
 
 package com.spotineil.feature.discover.free
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,16 +11,22 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -31,7 +38,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -119,6 +128,12 @@ class UserPlaylistViewModel @Inject constructor(
     fun play(list: List<PlayableMedia>, index: Int): Boolean = freePlayer.playMixed(list, index)
     fun rename(name: String) = viewModelScope.launch { repository.rename(id, name) }
     fun delete() = viewModelScope.launch { repository.delete(id) }
+
+    /** Copies the picked picture into app files as this playlist's cover; a failed read says so. */
+    fun setCover(uri: android.net.Uri) = viewModelScope.launch {
+        if (!repository.setCover(id, uri)) _message.tryEmit(context.getString(R.string.playlist_cover_failed))
+    }
+    fun clearCover() = viewModelScope.launch { repository.clearCover(id) }
     fun remove(media: PlayableMedia) = viewModelScope.launch { repository.remove(id, media.mediaId) }
     fun move(from: Int, to: Int) = viewModelScope.launch { repository.move(id, from, to) }
     suspend fun radio(list: List<PlayableMedia>): Boolean = freePlayer.playRadioFrom(list)
@@ -136,6 +151,26 @@ class UserPlaylistViewModel @Inject constructor(
     private val _sharedMembers = kotlinx.coroutines.flow.MutableStateFlow(sharedPlaylists.membersOf(id))
     val sharedMembers: StateFlow<List<String>> = _sharedMembers
 
+    /** How many people are editing this shared playlist right now (last 20 s). */
+    private val _sharedActiveCount = kotlinx.coroutines.flow.MutableStateFlow(sharedPlaylists.activeCountOf(id))
+    val sharedActiveCount: StateFlow<Int> = _sharedActiveCount
+
+    /** The names of the people editing right now. */
+    private val _sharedActiveMembers = kotlinx.coroutines.flow.MutableStateFlow(sharedPlaylists.activeMembersOf(id))
+    val sharedActiveMembers: StateFlow<List<String>> = _sharedActiveMembers
+
+    /** The song whose comments sheet is open, or null. */
+    private val _selectedCommentSong = kotlinx.coroutines.flow.MutableStateFlow<PlayableMedia?>(null)
+    val selectedCommentSong: StateFlow<PlayableMedia?> = _selectedCommentSong
+
+    /** The comments on the open song, oldest first. Null while loading. */
+    private val _comments = kotlinx.coroutines.flow.MutableStateFlow<List<com.spotineil.core.data.panel.SharedComment>?>(null)
+    val comments: StateFlow<List<com.spotineil.core.data.panel.SharedComment>?> = _comments
+
+    /** True when the panel has no comments route yet or cannot be reached. */
+    private val _commentsUnavailable = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val commentsUnavailable: StateFlow<Boolean> = _commentsUnavailable
+
     /** Makes this playlist shared and shows its code. */
     fun share() = viewModelScope.launch {
         val code = sharedPlaylists.share(id)
@@ -144,6 +179,8 @@ class UserPlaylistViewModel @Inject constructor(
         } else {
             _sharedCode.value = code
             _sharedMembers.value = sharedPlaylists.membersOf(id)
+            _sharedActiveCount.value = sharedPlaylists.activeCountOf(id)
+            _sharedActiveMembers.value = sharedPlaylists.activeMembersOf(id)
             _message.tryEmit(context.getString(R.string.playlist_shared_done, code))
         }
     }
@@ -151,7 +188,11 @@ class UserPlaylistViewModel @Inject constructor(
     /** Brings this phone's list and the shared one back together (called while the screen is open). */
     suspend fun refreshShared() {
         if (_sharedCode.value == null) return
-        if (sharedPlaylists.refresh(id)) _sharedMembers.value = sharedPlaylists.membersOf(id)
+        // Always refresh people and presence too, not only when the songs changed.
+        sharedPlaylists.refresh(id)
+        _sharedMembers.value = sharedPlaylists.membersOf(id)
+        _sharedActiveCount.value = sharedPlaylists.activeCountOf(id)
+        _sharedActiveMembers.value = sharedPlaylists.activeMembersOf(id)
     }
 
     /** Leaves the shared playlist on this phone; the songs stay. */
@@ -159,6 +200,65 @@ class UserPlaylistViewModel @Inject constructor(
         sharedPlaylists.stopSharing(id)
         _sharedCode.value = null
         _sharedMembers.value = emptyList()
+        _sharedActiveCount.value = 0
+        _sharedActiveMembers.value = emptyList()
+        closeComments()
+    }
+
+    /** Opens the comments sheet for [media] and loads its comments. */
+    fun openComments(media: PlayableMedia) {
+        _selectedCommentSong.value = media
+        _comments.value = null
+        _commentsUnavailable.value = false
+        loadComments()
+    }
+
+    /** Closes the comments sheet. */
+    fun closeComments() {
+        _selectedCommentSong.value = null
+        _comments.value = null
+        _commentsUnavailable.value = false
+    }
+
+    /** Loads the open song's comments (also polled every 4 s while the sheet is open). */
+    fun loadComments() {
+        val media = _selectedCommentSong.value ?: return
+        viewModelScope.launch {
+            val list = sharedPlaylists.comments(id, media.mediaId)
+            if (_selectedCommentSong.value?.mediaId != media.mediaId) return@launch
+            if (list == null) {
+                _commentsUnavailable.value = true
+            } else {
+                _commentsUnavailable.value = false
+                _comments.value = list
+            }
+        }
+    }
+
+    /** Sends a comment on the open song (at most 200 characters). */
+    fun addComment(text: String) {
+        val media = _selectedCommentSong.value ?: return
+        val clean = text.trim().take(200)
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            val added = sharedPlaylists.addComment(id, media.mediaId, clean)
+            if (added == null) {
+                _message.tryEmit(context.getString(R.string.playlist_comment_failed))
+            } else {
+                loadComments()
+            }
+        }
+    }
+
+    /** Deletes one of this phone's own comments. */
+    fun deleteComment(commentId: String) {
+        viewModelScope.launch {
+            if (!sharedPlaylists.deleteComment(id, commentId)) {
+                _message.tryEmit(context.getString(R.string.playlist_comment_failed))
+            } else {
+                loadComments()
+            }
+        }
     }
 
     fun exportJson(target: android.net.Uri) = export(target, m3u = false)
@@ -184,6 +284,7 @@ fun UserPlaylistScreen(nav: FreeNavigation, viewModel: UserPlaylistViewModel = h
     val songs by viewModel.songs.collectAsStateWithLifecycle()
     val sharedCode by viewModel.sharedCode.collectAsStateWithLifecycle()
     val sharedMembers by viewModel.sharedMembers.collectAsStateWithLifecycle()
+    val sharedActiveCount by viewModel.sharedActiveCount.collectAsStateWithLifecycle()
     val cleanupStale by viewModel.cleanupStale.collectAsStateWithLifecycle()
     // While the playlist is open, keep it in step with the people who share it.
     androidx.compose.runtime.LaunchedEffect(sharedCode) {
@@ -202,6 +303,9 @@ fun UserPlaylistScreen(nav: FreeNavigation, viewModel: UserPlaylistViewModel = h
     val m3uLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("audio/x-mpegurl"),
     ) { uri -> uri?.let(viewModel::exportM3u) }
+    val coverLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> uri?.let(viewModel::setCover) }
     androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.message.collect { nav.onMessage(it) } }
     // Local copy while dragging, so rows move smoothly before the database catches up.
     var order by remember(songs) { mutableStateOf(songs.orEmpty()) }
@@ -209,9 +313,30 @@ fun UserPlaylistScreen(nav: FreeNavigation, viewModel: UserPlaylistViewModel = h
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = nav.onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.free_back)) }
-            Column(Modifier.weight(1f)) {
+            // The playlist's own cover picture when chosen, else the first song's artwork.
+            val coverModel = playlist?.coverPath?.let { java.io.File(it).toURI().toString() }
+                ?: order.firstOrNull()?.artworkUrl
+            CoverImage(
+                coverModel,
+                null,
+                Modifier.padding(start = 4.dp).size(56.dp),
+                shape = RoundedCornerShape(8.dp),
+                placeholderIcon = Icons.AutoMirrored.Rounded.QueueMusic,
+            )
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(playlist?.name.orEmpty(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(pluralStringResource(R.plurals.playlist_song_count, order.size, order.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (sharedCode != null && sharedActiveCount >= 2) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).background(Color(0xFF1ED760), CircleShape))
+                        Text(
+                            stringResource(R.string.playlist_editing_now, sharedActiveCount),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 5.dp),
+                        )
+                    }
+                }
             }
             if (order.isNotEmpty()) com.spotineil.core.ui.DownloadCollectionButton(playlist?.name.orEmpty(), order)
             if (order.isNotEmpty()) com.spotineil.core.ui.KeepDownloadedButton(
@@ -227,6 +352,16 @@ fun UserPlaylistScreen(nav: FreeNavigation, viewModel: UserPlaylistViewModel = h
                         onClick = { menuOpen = false; dialog = "share" },
                     )
                     DropdownMenuItem(text = { Text(stringResource(R.string.playlist_rename)) }, onClick = { menuOpen = false; dialog = "rename" })
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.playlist_cover_choose)) },
+                        onClick = { menuOpen = false; coverLauncher.launch(arrayOf("image/*")) },
+                    )
+                    if (!playlist?.coverPath.isNullOrBlank()) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.playlist_cover_remove)) },
+                            onClick = { menuOpen = false; viewModel.clearCover() },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.playlist_cleanup) + if (cleanupStale) " •" else "") },
                         onClick = { menuOpen = false; dialog = "cleanup" },
@@ -290,6 +425,11 @@ fun UserPlaylistScreen(nav: FreeNavigation, viewModel: UserPlaylistViewModel = h
                                         maxLines = 1,
                                     )
                                 }
+                                if (sharedCode != null) {
+                                    IconButton(onClick = { viewModel.openComments(m) }) {
+                                        Icon(Icons.Rounded.ChatBubble, stringResource(R.string.playlist_comments))
+                                    }
+                                }
                                 com.spotineil.core.ui.SongMenuButton { songMenu = m }
                                 IconButton(onClick = {}, modifier = Modifier.draggableHandle()) {
                                     Icon(Icons.Rounded.DragHandle, stringResource(R.string.playlist_drag))
@@ -305,10 +445,30 @@ fun UserPlaylistScreen(nav: FreeNavigation, viewModel: UserPlaylistViewModel = h
     songMenu?.let { m ->
         SongActionsSheet(m, onDismiss = { songMenu = null }, onMessage = nav.onMessage, onRemoveFromPlaylist = { viewModel.remove(m) })
     }
+    val commentSong by viewModel.selectedCommentSong.collectAsStateWithLifecycle()
+    val comments by viewModel.comments.collectAsStateWithLifecycle()
+    val commentsUnavailable by viewModel.commentsUnavailable.collectAsStateWithLifecycle()
+    commentSong?.let { media ->
+        androidx.compose.runtime.LaunchedEffect(media.mediaId) {
+            while (true) {
+                viewModel.loadComments()
+                kotlinx.coroutines.delay(4_000)
+            }
+        }
+        PlaylistCommentsSheet(
+            media = media,
+            comments = comments,
+            unavailable = commentsUnavailable,
+            onSend = viewModel::addComment,
+            onDelete = viewModel::deleteComment,
+            onDismiss = viewModel::closeComments,
+        )
+    }
     when (dialog) {
         "share" -> SharedPlaylistDialog(
             code = sharedCode,
             members = sharedMembers,
+            activeCount = sharedActiveCount,
             onShare = viewModel::share,
             onStop = { viewModel.stopSharing(); dialog = null },
             onDismiss = { dialog = null },
@@ -340,6 +500,7 @@ fun UserPlaylistScreen(nav: FreeNavigation, viewModel: UserPlaylistViewModel = h
 private fun SharedPlaylistDialog(
     code: String?,
     members: List<String>,
+    activeCount: Int,
     onShare: () -> Unit,
     onStop: () -> Unit,
     onDismiss: () -> Unit,
@@ -362,6 +523,17 @@ private fun SharedPlaylistDialog(
                         modifier = Modifier.padding(vertical = 8.dp),
                     )
                     Text(stringResource(R.string.playlist_share_members, members.size), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (activeCount >= 2) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                            Box(Modifier.size(7.dp).background(Color(0xFF1ED760), CircleShape))
+                            Text(
+                                stringResource(R.string.playlist_editing_now, activeCount),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 5.dp),
+                            )
+                        }
+                    }
                 }
             }
         },
@@ -387,4 +559,121 @@ private fun SharedPlaylistDialog(
             }
         },
     )
+}
+/** Comments on one song of a shared playlist, with a small input to add one. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun PlaylistCommentsSheet(
+    media: PlayableMedia,
+    comments: List<com.spotineil.core.data.panel.SharedComment>?,
+    unavailable: Boolean,
+    onSend: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var input by remember { mutableStateOf("") }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = dialogContainer(),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CoverImage(media.artworkUrl, null, Modifier.size(48.dp), shape = RoundedCornerShape(6.dp))
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(
+                        stringResource(R.string.playlist_comments_title),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        media.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        media.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
+            if (unavailable) {
+                Text(
+                    stringResource(R.string.playlist_comments_unavailable),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 16.dp),
+                )
+            } else {
+                when {
+                    comments == null -> Box(
+                        Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp))
+                    }
+                    comments.isEmpty() -> Text(
+                        stringResource(R.string.playlist_comments_empty),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 16.dp),
+                    )
+                    else -> LazyColumn(
+                        Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        itemsIndexed(comments, key = { _, c -> c.id }) { _, c ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(c.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                    Text(c.text, style = MaterialTheme.typography.bodyMedium)
+                                    if (c.createdAt.isNotBlank()) {
+                                        Text(
+                                            c.createdAt.take(10),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                if (c.mine) {
+                                    IconButton(onClick = { onDelete(c.id) }, modifier = Modifier.size(32.dp)) {
+                                        Icon(
+                                            Icons.Rounded.Delete,
+                                            stringResource(R.string.playlist_comments_delete),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { if (it.length <= 200) input = it },
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text(stringResource(R.string.playlist_comments_hint)) },
+                        maxLines = 3,
+                        shape = RoundedCornerShape(20.dp),
+                    )
+                    IconButton(
+                        onClick = {
+                            if (input.isNotBlank()) {
+                                onSend(input)
+                                input = ""
+                            }
+                        },
+                        enabled = input.isNotBlank(),
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.playlist_comments_send))
+                    }
+                }
+            }
+        }
+    }
 }

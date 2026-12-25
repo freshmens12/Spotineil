@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -422,7 +423,7 @@ fun FreeSearchRoute(nav: FreeNavigation, viewModel: FreeSearchViewModel = hiltVi
                         items(moods.size, key = { "mood_$it" + moods[it].title }) { i ->
                             val mood = moods[i]
                             Box(
-                                Modifier.padding(start = 8.dp, end = 8.dp, bottom = 12.dp).fillMaxWidth().height(64.dp)
+                                Modifier.padding(start = 8.dp, end = 8.dp, bottom = 12.dp).fillMaxWidth().heightIn(min = 64.dp)
                                     .clip(RoundedCornerShape(6.dp)).background(moodColor(mood, i))
                                     .clickable { nav.onMood(mood) }.padding(12.dp),
                                 contentAlignment = Alignment.CenterStart,
@@ -551,22 +552,22 @@ private fun SearchField(
             onSearch()
             focusManager.clearFocus()
         }),
-        placeholder = { Text(stringResource(R.string.free_search_hint), color = Color(0xFF535353)) },
-        leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Color.Black) },
+        placeholder = { Text(stringResource(R.string.free_search_hint), color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        leadingIcon = { Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.onSurface) },
         trailingIcon = {
             if (value.isNotEmpty()) {
-                IconButton(onClick = { onChange("") }) { Icon(Icons.Rounded.Close, null, tint = Color.Black) }
+                IconButton(onClick = { onChange("") }) { Icon(Icons.Rounded.Close, null, tint = MaterialTheme.colorScheme.onSurface) }
             } else if (onVoice != null) {
-                IconButton(onClick = onVoice) { Icon(Icons.Rounded.Mic, stringResource(R.string.free_voice_search), tint = Color.Black) }
+                IconButton(onClick = onVoice) { Icon(Icons.Rounded.Mic, stringResource(R.string.free_voice_search), tint = MaterialTheme.colorScheme.onSurface) }
             }
         },
         shape = RoundedCornerShape(6.dp),
         colors = TextFieldDefaults.colors(
-            focusedContainerColor = Color.White,
-            unfocusedContainerColor = Color.White,
-            focusedTextColor = Color.Black,
-            unfocusedTextColor = Color.Black,
-            cursorColor = Color.Black,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+            cursorColor = MaterialTheme.colorScheme.primary,
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
         ),
@@ -645,12 +646,13 @@ private fun GenreTile(tile: BrowseTile, onClick: () -> Unit) {
         Modifier
             .padding(start = 8.dp, end = 8.dp, bottom = 12.dp)
             .fillMaxWidth()
-            .height(96.dp)
+            .heightIn(min = 96.dp)
             .clip(RoundedCornerShape(6.dp))
             .background(Color(tile.color))
             .clickable(onClick = onClick)
             .padding(12.dp),
     ) {
+        // over artwork, always light
         Text(tile.route.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
         Icon(
             when (BrowseKind.valueOf(tile.route.kind)) {

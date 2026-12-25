@@ -2,7 +2,11 @@ package com.spotineil.core.data.repository
 
 import android.content.Context
 import android.net.Uri
+import com.spotineil.core.model.PlayableMedia
+import com.spotineil.core.model.PortablePlaylist
 import com.spotineil.core.model.PortablePlaylistFile
+import com.spotineil.core.model.parseTextList
+import com.spotineil.core.model.toPlayable
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -12,17 +16,19 @@ import kotlinx.coroutines.withContext
 /** Bigger than any real playlist file; anything larger is not one. */
 private const val MAX_FILE_BYTES = 5 * 1024 * 1024
 
-/** What an imported playlist file brought in. */
-data class ImportedPlaylist(val playlistId: String, val name: String, val added: Int, val created: Boolean)
+/** What an imported playlist file brought in. [missing] counts text-list lines not found. */
+data class ImportedPlaylist(val playlistId: String, val name: String, val added: Int, val created: Boolean, val missing: Int = 0)
 
 /**
  * Moving one playlist between phones without an account: write it to a file (Spotineil JSON, or an
- * M3U another player can read too) and read it back into a playlist here.
+ * M3U another player can read too) and read it back into a playlist here. A plain text list of
+ * "Title - Artist" lines is searched song by song.
  */
 @Singleton
 class PlaylistTransferRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val playlists: UserPlaylistRepository,
+    private val youTube: YouTubeRepository,
 ) {
     suspend fun exportJson(target: Uri, playlistId: String) = export(target, playlistId, m3u = false)
 
@@ -57,14 +63,32 @@ class PlaylistTransferRepository @Inject constructor(
             // Notepad and some other editors start the file with an invisible byte-order mark.
             bytes.decodeToString().removePrefix("\uFEFF")
         } ?: error("Cannot read the file")
-        val file = if (text.trimStart().startsWith("{")) {
-            PortablePlaylistFile.decodeJson(text)
+        var missing = 0
+        val file: PortablePlaylist = if (text.trimStart().startsWith("{")) {
+            PortablePlaylistFile.decodeJson(text) ?: error("Not a playlist file")
         } else {
-            PortablePlaylistFile.decodeM3u(text, "Imported playlist")
-        } ?: error("Not a playlist file")
+            PortablePlaylistFile.decodeM3u(text, "Imported playlist") ?: run {
+                val entries = parseTextList(text)
+                val resolved = mutableListOf<PlayableMedia>()
+                var failed = 0
+                for (entry in entries) {
+                    val query = listOf(entry.title, entry.artist).filter { it.isNotBlank() }.joinToString(" ")
+                    val results = runCatching { youTube.search(query) }.getOrDefault(emptyList())
+                    val pick = if (entry.artist.isNotBlank()) {
+                        results.firstOrNull { it.isBy(entry.artist) } ?: results.firstOrNull()
+                    } else {
+                        results.firstOrNull()
+                    }
+                    if (pick != null) resolved += pick.toPlayable() else failed++
+                }
+                if (resolved.isEmpty()) error("Not a playlist file")
+                missing = failed
+                PortablePlaylist(name = "Imported playlist", songs = resolved)
+            }
+        }
         val name = file.name.ifBlank { "Imported playlist" }
         val id = into ?: playlists.create(name)
         val added = playlists.add(id, file.songs)
-        ImportedPlaylist(id, name, added, created = into == null)
+        ImportedPlaylist(id, name, added, created = into == null, missing = missing)
     }
 }

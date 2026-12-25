@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -74,6 +75,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -93,6 +95,7 @@ class FreePlayer @Inject constructor(
     private val youTube: com.spotineil.core.data.repository.YouTubeRepository,
     private val lastFm: com.spotineil.core.data.repository.LastFmRepository,
     private val podcastPlayback: com.spotineil.core.data.repository.PodcastPlaybackRepository,
+    private val autoplayBlocks: com.spotineil.core.data.repository.AutoplayBlockRepository,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
 
@@ -302,9 +305,14 @@ class FreePlayer @Inject constructor(
             ?: runCatching { youTube.search(top).firstOrNull() }.getOrNull()
             ?: return false
         val similar = runCatching { lastFm.similarArtists(top, limit = 4) }.getOrDefault(emptyList())
+        val blockedArtists = runCatching {
+            autoplayBlocks.blocks.first().filter { it.mediaId.isBlank() }
+                .map { com.spotineil.core.model.blockedArtistKey(it.artist) }.toSet()
+        }.getOrDefault(emptySet())
         val mix = (artists.drop(1).take(3) + similar).distinct()
+            .filterNot { com.spotineil.core.model.blockedArtistKey(it) in blockedArtists }
             .take(com.spotineil.core.data.repository.DefaultYouTubeRepository.RADIO_ARTISTS - 1)
-        val radio = runCatching { youTube.radio(seed, mix) }.getOrDefault(emptyList())
+        val radio = autoplayBlocks.filterVideos(runCatching { youTube.radio(seed, mix) }.getOrDefault(emptyList()))
         if (radio.isEmpty()) return false
         playYouTube(radio, 0)
         return true
@@ -393,7 +401,9 @@ class FreePlayer @Inject constructor(
                 .collect { last ->
                     if (last == null || !autoplayedFor.add(last.id)) return@collect
                     val similar = runCatching { lastFm.similarArtists(last.artist, limit = 6) }.getOrDefault(emptyList())
-                    val songs = runCatching { youTube.radio(last, similar.take(com.spotineil.core.data.repository.DefaultYouTubeRepository.RADIO_ARTISTS - 1)) }.getOrDefault(emptyList())
+                    val songs = autoplayBlocks.filterVideos(
+                        runCatching { youTube.radio(last, similar.take(com.spotineil.core.data.repository.DefaultYouTubeRepository.RADIO_ARTISTS - 1)) }.getOrDefault(emptyList()),
+                    )
                     val stillCurrent = _youTubeQueue.value.getOrNull(_youTubeIndex.value)?.id == last.id
                     if (songs.isNotEmpty() && stillCurrent) setYouTubeUpNext(songs)
                 }
@@ -490,7 +500,7 @@ internal fun <T> FilterPills(
 internal fun QuickTile(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, art: @Composable () -> Unit) {
     Row(
         modifier
-            .height(56.dp)
+            .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(4.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(onClick = onClick),

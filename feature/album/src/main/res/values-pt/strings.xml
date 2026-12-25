@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="album_type_album">Álbum</string>
+    <string name="album_tracks">%1$d músicas</string>
+    <string name="album_save">Salvar na sua biblioteca</string>
+    <string name="album_remove">Remover da sua biblioteca</string>
+</resources>

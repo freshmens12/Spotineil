@@ -88,4 +88,24 @@
     <string name="player_party_cancel">Cancel</string>
     <string name="player_party_lock">Lock skipping and pause</string>
     <string name="player_party_unlock">Unlock skipping and pause</string>
+    <string name="player_hearing_title">Turn down the volume</string>
+    <string name="player_hearing_message">You have listened loudly for an hour. Give your ears a break.</string>
+    <string name="player_hearing_lower">Lower the volume</string>
+    <string name="player_hearing_ok">OK</string>
+    <string name="player_ab_set_a">A–B repeat</string>
+    <string name="player_ab_set_b">Set point B</string>
+    <string name="player_ab_on">A–B repeat on</string>
+    <string name="player_ab_range">A %1$s · B %2$s</string>
+    <string name="player_sleep_end_of_album">End of album</string>
+    <string name="player_sleep_end_of_album_active">Stopping at the end of this album</string>
+    <string name="player_sleep_after_songs">After %1$d songs</string>
+    <string name="player_sleep_after_songs_active">Stopping after %1$d more songs</string>
+    <string name="player_queue_history">Played</string>
+    <string name="player_queue_select">Select</string>
+    <string name="player_queue_done">Done</string>
+    <string name="player_queue_select_all">Select all</string>
+    <string name="player_queue_selected_count">%1$d selected</string>
+    <string name="player_queue_move_top">Move to top</string>
+    <string name="player_queue_move_end">Move to end</string>
+    <string name="player_queue_remove_selected">Remove</string>
 </resources>

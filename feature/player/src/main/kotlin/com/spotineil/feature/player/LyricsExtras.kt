@@ -29,7 +29,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +49,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -69,7 +72,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.spotineil.core.designsystem.component.rememberDominantColor
+import com.spotineil.core.designsystem.theme.scaledSp
 import com.spotineil.core.player.VoiceRemoval
+import com.spotineil.core.player.step
 import com.spotineil.core.model.Lyrics
 import java.io.File
 
@@ -94,6 +99,9 @@ fun KaraokeScreen(
     onKaraokeOpen: (Boolean) -> Unit = {},
     lyricsLoading: Boolean = false,
     onVocalsRemovedChange: (Boolean) -> Unit = {},
+    abRepeat: com.spotineil.core.player.AbRepeatState = com.spotineil.core.player.AbRepeatState(),
+    onCycleAbRepeat: () -> Unit = {},
+    onClearAbRepeat: () -> Unit = {},
 ) {
     BackHandler(onBack = onClose)
     // Open: the player reads ahead so the voice can be found in time. Closing (by hand, or when a
@@ -136,6 +144,7 @@ fun KaraokeScreen(
         }
     }
     val dominant by rememberDominantColor(imageUrl, Color(0xFF3A2A6A))
+    // over artwork, always light
     val top = lerp(dominant.copy(alpha = 1f), Color.Black, 0.25f)
     val bottom = lerp(dominant.copy(alpha = 1f), Color.Black, 0.8f)
     val lines = lyrics?.lines.orEmpty().filter { it.text.isNotBlank() }
@@ -148,7 +157,16 @@ fun KaraokeScreen(
                 Column(Modifier.weight(1f)) {
                     Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text(artist, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                    abRepeat.aMs?.let { a ->
+                        Text(
+                            stringResource(R.string.player_ab_range, formatAbTime(a), abRepeat.bMs?.let { formatAbTime(it) } ?: "--:--"),
+                            color = Color.White.copy(alpha = 0.7f),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                        )
+                    }
                 }
+                AbRepeatButton(abRepeat, onCycle = onCycleAbRepeat, onClear = onClearAbRepeat)
                 VocalsButton(voiceRemoval, onClick = onVocalsClick)
                 IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, stringResource(R.string.player_collapse), tint = Color.White) }
             }
@@ -161,11 +179,11 @@ fun KaraokeScreen(
                     if (lyricsLoading) {
                         androidx.compose.material3.CircularProgressIndicator(color = Color.White.copy(alpha = 0.6f), strokeWidth = 2.dp)
                     } else {
-                        Text(noLyricsText, color = Color.White.copy(alpha = 0.6f), fontSize = 22.sp, textAlign = TextAlign.Center)
+                        Text(noLyricsText, color = Color.White.copy(alpha = 0.6f), fontSize = scaledSp(22.sp), textAlign = TextAlign.Center)
                     }
                 }
                 lines.getOrNull(current - 1)?.let {
-                    Text(it.text, color = Color.White.copy(alpha = 0.35f), fontSize = 22.sp, textAlign = TextAlign.Center, lineHeight = 28.sp)
+                    Text(it.text, color = Color.White.copy(alpha = 0.35f), fontSize = scaledSp(22.sp), textAlign = TextAlign.Center, lineHeight = scaledSp(28.sp))
                     Spacer(Modifier.height(24.dp))
                 }
                 AnimatedContent(
@@ -173,11 +191,11 @@ fun KaraokeScreen(
                     transitionSpec = { (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut()) },
                     label = "karaokeLine",
                 ) { text ->
-                    Text(text, color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, lineHeight = 44.sp)
+                    Text(text, color = Color.White, fontSize = scaledSp(36.sp), fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, lineHeight = scaledSp(44.sp))
                 }
                 lines.getOrNull(current + 1)?.let {
                     Spacer(Modifier.height(24.dp))
-                    Text(it.text, color = Color.White.copy(alpha = 0.55f), fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = 30.sp)
+                    Text(it.text, color = Color.White.copy(alpha = 0.55f), fontSize = scaledSp(24.sp), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = scaledSp(30.sp))
                 }
             }
             if (durationMs > 0) {
@@ -209,6 +227,41 @@ fun KaraokeScreen(
             }
         }
     }
+}
+
+/** A–B repeat button in the karaoke header: tap sets A, then B, then clears; long-press clears. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AbRepeatButton(state: com.spotineil.core.player.AbRepeatState, onCycle: () -> Unit, onClear: () -> Unit) {
+    val looping = state.isLooping
+    val label = stringResource(
+        when (state.step()) {
+            com.spotineil.core.player.AbStep.SetA -> R.string.player_ab_set_a
+            com.spotineil.core.player.AbStep.SetB -> R.string.player_ab_set_b
+            com.spotineil.core.player.AbStep.On -> R.string.player_ab_on
+        },
+    )
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(if (looping) Color.White else Color.Transparent)
+            .combinedClickable(onClick = onCycle, onLongClick = onClear),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Rounded.RepeatOne,
+            label,
+            tint = if (looping) Color.Black else Color.White,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+/** m:ss for the A–B range line. */
+private fun formatAbTime(ms: Long): String {
+    val total = (ms / 1000L).coerceAtLeast(0L)
+    return "%d:%02d".format(total / 60, total % 60)
 }
 
 /**
@@ -326,6 +379,7 @@ fun CarModeScreen(
 ) {
     BackHandler(onBack = onClose)
     val dominant by rememberDominantColor(imageUrl, Color(0xFF202020))
+    // over artwork, always light
     Box(Modifier.fillMaxSize().blockTouches().background(Brush.verticalGradient(listOf(lerp(dominant.copy(alpha = 1f), Color.Black, 0.5f), Color.Black)))) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -349,8 +403,8 @@ fun CarModeScreen(
                 }
             }
             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center) {
-                Text(title, color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 46.sp, maxLines = 2)
-                Text(artist, color = Color.White.copy(alpha = 0.75f), fontSize = 26.sp, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
+                Text(title, color = Color.White, fontSize = scaledSp(40.sp), fontWeight = FontWeight.ExtraBold, lineHeight = scaledSp(46.sp), maxLines = 2)
+                Text(artist, color = Color.White.copy(alpha = 0.75f), fontSize = scaledSp(26.sp), maxLines = 1, modifier = Modifier.padding(top = 8.dp))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 // Locked: every control asks for the passcode first, pause included.

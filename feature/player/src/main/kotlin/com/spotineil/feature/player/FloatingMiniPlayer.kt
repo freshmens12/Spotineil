@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -74,6 +75,8 @@ import androidx.compose.ui.unit.dp
 import com.spotineil.core.designsystem.component.CoverImage
 import com.spotineil.core.designsystem.component.rememberDominantColor
 import com.spotineil.core.designsystem.theme.LocalGlass
+import com.spotineil.core.designsystem.theme.LocalReduceMotion
+import com.spotineil.core.designsystem.theme.LocalTextScale
 import com.spotineil.core.designsystem.theme.glassPanel
 import com.spotineil.core.model.FloatRect
 import com.spotineil.core.model.MiniPlayerDisplay
@@ -114,7 +117,7 @@ fun FloatingMiniPlayer(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val iconSize = 56.dp
-        val barHeight = 60.dp
+        val barHeight = 60.dp * LocalTextScale.current.coerceIn(1f, 1.6f)
         val barWidth = (maxWidth - 24.dp).coerceAtLeast(120.dp)
         var collapsed by rememberSaveable { mutableStateOf(mode != MiniPlayerDisplay.FloatingBar) }
         val expanded = mode == MiniPlayerDisplay.FloatingBar || !collapsed
@@ -165,7 +168,12 @@ fun FloatingMiniPlayer(
             pressed -> 0.97f
             else -> 1f
         }
-        val scale by animateFloatAsState(scaleTarget, spring(dampingRatio = 0.7f, stiffness = 380f), label = "floatScale")
+        val reduceMotion = LocalReduceMotion.current
+        val scale by animateFloatAsState(
+            if (reduceMotion) 1f else scaleTarget,
+            if (reduceMotion) snap() else spring(dampingRatio = 0.7f, stiffness = 380f),
+            label = "floatScale",
+        )
         // Expanding/collapsing animates the widget's own size with a soft spring.
         val animW by animateDpAsState(widgetW, spring(dampingRatio = 0.85f, stiffness = 320f), label = "floatW")
         val animH by animateDpAsState(widgetH, spring(dampingRatio = 0.85f, stiffness = 320f), label = "floatH")
@@ -315,6 +323,7 @@ private fun FloatingPlayerBar(
     val track = state.track ?: return
     val surface = MaterialTheme.colorScheme.surfaceContainerHigh
     val dominant by rememberDominantColor(track.imageUrl, surface)
+    // over artwork, always light
     val tint = lerp(dominant.copy(alpha = 1f), Color.Black, 0.45f)
     val glass = LocalGlass.current
     val shape = RoundedCornerShape(16.dp)
@@ -409,19 +418,24 @@ private fun FloatingPlayerBar(
 @Composable
 private fun EqualizerBars(playing: Boolean) {
     val color = MaterialTheme.colorScheme.onPrimary
-    val transition = rememberInfiniteTransition(label = "floating_eq")
-    val t by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
-        label = "eq_phase",
-    )
+    val reduceMotion = LocalReduceMotion.current
+    var t = 0f
+    if (!reduceMotion) {
+        val transition = rememberInfiniteTransition(label = "floating_eq")
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+            label = "eq_phase",
+        )
+        t = animated
+    }
     Canvas(Modifier.size(26.dp)) {
         val bars = 4
         val gap = size.width * 0.14f
         val barW = (size.width - gap * (bars - 1)) / bars
         for (i in 0 until bars) {
-            val frac = if (playing) {
+            val frac = if (playing && !reduceMotion) {
                 0.3f + 0.7f * abs(sin((t + i * 0.25f) * 2.0 * Math.PI)).toFloat()
             } else {
                 0.55f

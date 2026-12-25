@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -135,6 +136,7 @@ fun MiniPlayer(
     val surface = MaterialTheme.colorScheme.surfaceContainerHigh
     val dominant by rememberDominantColor(track.imageUrl, surface)
     // A deep, artwork-tinted bar (like the screenshot): dark enough for white text on any cover.
+    // over artwork, always light
     val tint = lerp(dominant.copy(alpha = 1f), Color.Black, 0.45f)
     val glass = LocalGlass.current
     val shape = RoundedCornerShape(if (glass) 20.dp else 8.dp)
@@ -142,7 +144,7 @@ fun MiniPlayer(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp)
-            .height(60.dp)
+            .heightIn(min = 60.dp)
             // Soft glass: a frosted panel; otherwise the artwork-tinted bar.
             .then(if (glass) Modifier.glassPanel(shape, fill = 0.14f, scrim = 0.94f) else Modifier.clip(shape).background(tint))
             .clickable(onClick = actions.onExpand)
@@ -151,7 +153,7 @@ fun MiniPlayer(
             }
             .testTag("mini_player"),
     ) {
-        Row(Modifier.fillMaxSize().padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             CoverImage(track.imageUrl, null, artworkModifier.size(44.dp), shape = RoundedCornerShape(6.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
@@ -273,7 +275,7 @@ fun FullPlayer(
     LaunchedEffect(videoShowing, track?.uri) { videoUiHidden = false }
     val shadeAlpha by androidx.compose.animation.core.animateFloatAsState(
         if (videoShowing) 0f else 1f,
-        androidx.compose.animation.core.tween(300),
+        androidx.compose.animation.core.tween(150),
         label = "immersive shade",
     )
 
@@ -637,6 +639,7 @@ fun FullPlayer(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    // over artwork, always light
                     Text(
                         track?.artists.orEmpty(),
                         style = MaterialTheme.typography.bodyLarge,

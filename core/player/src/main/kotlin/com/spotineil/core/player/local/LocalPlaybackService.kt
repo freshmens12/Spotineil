@@ -62,6 +62,10 @@ import com.spotineil.core.player.youtube.YouTubeStreamDataSourceFactory
  * A song whose file is gone or unreachable (free catalogs occasionally list tracks whose audio
  * returns 404) is skipped instead of stopping the queue. After [MAX_SKIPS] failures in a row
  * (e.g. the phone is offline) it stops and leaves the error showing.
+ *
+ * It only skips while playback is requested. A paused player must never start playing because
+ * a stream fails: the saved queue restored at launch prepares paused, and an expired or
+ * unreachable stream there used to call play() and start the next song on its own.
  */
 internal class SkipUnplayableListener(private val player: ExoPlayer) : Player.Listener {
     private var consecutiveSkips = 0
@@ -71,6 +75,8 @@ internal class SkipUnplayableListener(private val player: ExoPlayer) : Player.Li
     }
 
     override fun onPlayerError(error: PlaybackException) {
+        // A pause stays a pause: never turn a failed stream into an automatic play.
+        if (!player.playWhenReady) return
         // 2xxx = input/output (404, timeouts), 3xxx = bad file, 4xxx = can't decode.
         val isSourceError = error.errorCode in 2000..4999
         if (!isSourceError || !player.hasNextMediaItem() || consecutiveSkips >= MAX_SKIPS) return
@@ -119,12 +125,13 @@ class LocalPlaybackService : MediaLibraryService() {
         val player = songPlayer ?: session?.player ?: return
         if (!player.playWhenReady) return
         fadeJob = scope.launch {
+            val start = minOf(player.volume, com.spotineil.core.player.HearingProtection.capFraction)
             repeat(10) { step ->
-                player.volume = 1f - (step + 1) / 10f
+                player.volume = start * (1f - (step + 1) / 10f)
                 delay(60)
             }
             player.pause()
-            player.volume = 1f
+            player.volume = com.spotineil.core.player.HearingProtection.capFraction
         }
     }
 
@@ -151,7 +158,8 @@ class LocalPlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
-        val player = ExoPlayer.Builder(this, karaokeRenderers())
+        val renderers = audioRenderers()
+        val player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(RoutingDataSourceFactory(DefaultDataSource.Factory(this), youTubeStreamFactory)))
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -173,8 +181,9 @@ class LocalPlaybackService : MediaLibraryService() {
         transitions = TransitionController(
             player,
             prefetch = { item -> youTubeStreamFactory.prefetch(item.localConfiguration?.uri) },
-        ) {
-            ExoPlayer.Builder(this)
+            cap = { com.spotineil.core.player.HearingProtection.capFraction },
+            createTailPlayer = {
+            ExoPlayer.Builder(this, renderers)
                 .setMediaSourceFactory(sourceFactory)
                 .setAudioAttributes(
                     AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
@@ -184,7 +193,8 @@ class LocalPlaybackService : MediaLibraryService() {
                 // crossfade player at once if the headphones come out mid-crossfade.
                 .setHandleAudioBecomingNoisy(true)
                 .build()
-        }.also { controller ->
+            },
+        ).also { controller ->
             controller.start()
             scope.launch {
                 settings.settings.map { it.transition }.distinctUntilChanged().collect { controller.mode = it }
@@ -203,8 +213,23 @@ class LocalPlaybackService : MediaLibraryService() {
             }
         }
 
-        // The session sees the player through LyricsSessionPlayer: lyric lines on the lock screen.
-        val sessionPlayer = LyricsSessionPlayer(player)
+        // Equalizer, leveling, skip silence and podcast speed (Settings → Sound) already run
+        // above. Volume cap: the cap fraction is shared with the session player below.
+        scope.launch {
+            settings.settings.map { it.hearingCapPercent }.distinctUntilChanged().collect { percent ->
+                val cap = (percent / 100f).coerceIn(0.5f, 1f)
+                com.spotineil.core.player.HearingProtection.capFraction = cap
+                if (player.volume > cap) player.volume = cap
+            }
+        }
+        // Mono audio applies from the next song (the processor is configured per audio track).
+        scope.launch {
+            settings.settings.map { it.audio.monoAudio }.distinctUntilChanged().collect { MonoAudio.enabled = it }
+        }
+
+        // The session sees the player through VolumeCapPlayer (volume cap) and then
+        // LyricsSessionPlayer (lyric lines on the lock screen).
+        val sessionPlayer = LyricsSessionPlayer(VolumeCapPlayer(player))
         lockScreenLyrics = LockScreenLyrics(player, sessionPlayer, lyricsRepository, scope).also { lyrics ->
             lyrics.start()
             scope.launch {
@@ -236,21 +261,23 @@ class LocalPlaybackService : MediaLibraryService() {
     }
 
     /**
-     * Renderers whose audio goes through the karaoke vocal remover (only the main player: the
-     * crossfade tail player just plays the end of the previous song).
+     * Renderers whose audio goes through the mono downmix (first) and then the karaoke vocal
+     * remover. The same factory is used for the main player and the crossfade tail player, so the
+     * tail end of a crossfade is mono too.
      */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    private fun karaokeRenderers() = object : androidx.media3.exoplayer.DefaultRenderersFactory(this) {
+    private fun audioRenderers() = object : androidx.media3.exoplayer.DefaultRenderersFactory(this) {
         override fun buildAudioSink(
             context: android.content.Context,
             enableFloatOutput: Boolean,
             enableAudioTrackPlaybackParams: Boolean,
         ): androidx.media3.exoplayer.audio.AudioSink {
             val karaoke = KaraokeAudioProcessor()
+            val mono = MonoDownmixAudioProcessor()
             val sink = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
                 .setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                .setAudioProcessors(arrayOf(karaoke))
+                .setAudioProcessors(arrayOf(mono, karaoke))
                 .build()
             return sink
         }
@@ -259,8 +286,13 @@ class LocalPlaybackService : MediaLibraryService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        val player = session?.player
-        if (player == null || !player.playWhenReady || player.mediaItemCount == 0) stopSelf()
+        // Closing Spotineil from the recent-apps screen stops playback. Minimizing the app or
+        // switching apps does not call this, so background playback keeps working. Pause the raw
+        // player so a locked Party mode cannot refuse it; stopSelf() releases the started service
+        // and the saved queue keeps the song and its position for the paused restore on the next
+        // launch.
+        songPlayer?.let { if (it.mediaItemCount > 0) it.pause() }
+        stopSelf()
     }
 
     override fun onDestroy() {
@@ -322,6 +354,7 @@ class LocalPlaybackService : MediaLibraryService() {
         parentId == LIKED_ID -> liked.liked.first().map { it.toMediaItem() }
         parentId == RECENT_ID -> recents.recent(RECENT_LIMIT).first().filterIsInstance<RecentItem.Song>().map { it.media.toMediaItem() }
         parentId == SONGS_ID -> localMedia.tracks().map(LocalTrack::toMediaItem)
+        parentId == DOWNLOADS_ID -> localMedia.downloads(settings.settings.first().downloads.folderName).map(LocalTrack::toMediaItem)
         parentId.startsWith(PLAYLIST_PREFIX) -> userPlaylists.songs(parentId.removePrefix(PLAYLIST_PREFIX)).first().map { it.toMediaItem() }
         else -> emptyList()
     }
@@ -414,6 +447,7 @@ class LocalPlaybackService : MediaLibraryService() {
             val children = when (parentId) {
                 ROOT_ID -> listOf(
                     folderItem(LIKED_ID, getString(R.string.player_auto_liked)),
+                    folderItem(DOWNLOADS_ID, getString(R.string.player_auto_downloads)),
                     folderItem(PLAYLISTS_ID, getString(R.string.player_auto_playlists)),
                     folderItem(RECENT_ID, getString(R.string.player_auto_recent)),
                     folderItem(SONGS_ID, getString(R.string.player_auto_local)),
@@ -482,7 +516,9 @@ class LocalPlaybackService : MediaLibraryService() {
 
     private suspend fun resolve(mediaId: String): MediaItem? {
         val id = mediaId.removePrefix(LOCAL_ID_PREFIX).toLongOrNull() ?: return null
-        return localMedia.tracks().firstOrNull { it.id == id }?.toMediaItem()
+        localMedia.tracks().firstOrNull { it.id == id }?.let { return it.toMediaItem() }
+        // A download that MediaStore does not flag as music is still found in the downloads list.
+        return localMedia.downloads(settings.settings.first().downloads.folderName).firstOrNull { it.id == id }?.toMediaItem()
     }
 
     private fun <T> async(block: suspend () -> T): ListenableFuture<T> {
@@ -500,5 +536,6 @@ private const val ACTION_LIKE = "spotineil.LIKE"
 private const val LIKED_ID = "liked"
 private const val PLAYLISTS_ID = "playlists"
 private const val RECENT_ID = "recent"
+private const val DOWNLOADS_ID = "downloads"
 private const val PLAYLIST_PREFIX = "playlist:"
 private const val RECENT_LIMIT = 50

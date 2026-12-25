@@ -46,7 +46,7 @@ class YouTubeStreamDataSourceTest {
 
     @Before @After fun clearCache() = ResolvedStreamCache.clear()
 
-    private fun offline() = mockk<InnerTubeCatalogRepository> { coEvery { resolveStream(any()) } throws IOException("no connection") }
+    private fun offline() = mockk<InnerTubeCatalogRepository> { coEvery { resolveStream(any(), any()) } throws IOException("no connection") }
 
     @Test
     fun `closing after a connection that failed is safe`() {

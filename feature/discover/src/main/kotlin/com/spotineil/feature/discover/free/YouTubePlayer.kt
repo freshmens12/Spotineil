@@ -177,6 +177,7 @@ class YouTubePlayerViewModel @Inject constructor(
     private val downloader: com.spotineil.core.player.youtube.YouTubeDownloader,
     private val settingsRepo: SettingsRepository,
     private val lyricsSync: LyricsSyncRepository,
+    private val autoplayBlocks: com.spotineil.core.data.repository.AutoplayBlockRepository,
 ) : ViewModel() {
 
     /** The cover style, player buttons and lyrics look (Settings), for the Immersive layout. */
@@ -278,6 +279,24 @@ class YouTubePlayerViewModel @Inject constructor(
         viewModelScope.launch { liked.setLiked(v.toPlayable(), !state.value.isLiked) }
     }
 
+    /** "Don't play this artist": keeps the artist out of radio, Play similar and autoplay. */
+    fun blockCurrentArtist() {
+        val v = state.value.current ?: return
+        viewModelScope.launch {
+            autoplayBlocks.blockArtist(v.artist)
+            _events.send(YouTubePlayerEvent.Message(R.string.autoplay_blocked))
+        }
+    }
+
+    /** "Don't play this song": keeps this song out of radio, Play similar and autoplay. */
+    fun blockCurrentSong() {
+        val v = state.value.current ?: return
+        viewModelScope.launch {
+            autoplayBlocks.blockSong(v.toPlayable())
+            _events.send(YouTubePlayerEvent.Message(R.string.autoplay_blocked))
+        }
+    }
+
     /** "Start radio": replace Up next with songs by this artist and similar artists. */
     fun startRadio() {
         val seed = state.value.current ?: return
@@ -289,7 +308,7 @@ class YouTubePlayerViewModel @Inject constructor(
         if (manual) _busy.value = YouTubeBusy.Radio
         try {
             val similar = runCatching { lastFm.similarArtists(seed.artist, limit = 6) }.getOrDefault(emptyList())
-            val songs = youTube.radio(seed, similar.take(DefaultYouTubeRepository.RADIO_ARTISTS - 1))
+            val songs = autoplayBlocks.filterVideos(youTube.radio(seed, similar.take(DefaultYouTubeRepository.RADIO_ARTISTS - 1)))
             if (songs.isEmpty()) {
                 if (manual) _events.send(YouTubePlayerEvent.Message(R.string.yt_radio_empty))
                 return
@@ -319,7 +338,7 @@ class YouTubePlayerViewModel @Inject constructor(
                 val similar = runCatching { lastFm.similarArtists(seed.artist, limit = 8) }.getOrDefault(emptyList())
                     .filterNot { it.equals(seed.artist, ignoreCase = true) }
                 val songs = if (similar.isEmpty()) emptyList() else {
-                    youTube.radio(seed, similar.take(DefaultYouTubeRepository.RADIO_ARTISTS))
+                    autoplayBlocks.filterVideos(youTube.radio(seed, similar.take(DefaultYouTubeRepository.RADIO_ARTISTS)))
                         .filterNot { it.isBy(seed.artist) }
                         .take(40)
                 }
@@ -570,6 +589,26 @@ fun YouTubePlayerScreen(nav: FreeNavigation, viewModel: YouTubePlayerViewModel =
                     onClick = viewModel::playSimilar,
                     modifier = Modifier.weight(1f).testTag("yt_play_similar"),
                 )
+            }
+
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                androidx.compose.material3.TextButton(
+                    onClick = viewModel::blockCurrentArtist,
+                    enabled = video != null,
+                    modifier = Modifier.weight(1f).testTag("yt_block_artist"),
+                ) {
+                    Text(stringResource(R.string.autoplay_block_artist), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                androidx.compose.material3.TextButton(
+                    onClick = viewModel::blockCurrentSong,
+                    enabled = video != null,
+                    modifier = Modifier.weight(1f).testTag("yt_block_song"),
+                ) {
+                    Text(stringResource(R.string.autoplay_block_song), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
 
             if (state.queue.size > 1) {

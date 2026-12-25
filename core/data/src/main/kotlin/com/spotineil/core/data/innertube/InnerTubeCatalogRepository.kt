@@ -53,6 +53,16 @@ import kotlinx.serialization.builtins.ListSerializer
 import com.spotineil.core.model.YouTubeVideo
 import com.spotineil.core.data.cache.JsonCache
 
+/**
+ * The stream quality asked from YouTube Music for the listener's Audio quality choice.
+ * High is the old behaviour; Normal maps to AUTO (YouTube picks); Low maps to LOW.
+ */
+internal fun audioQualityFor(choice: com.spotineil.core.model.AudioStreamQuality): AudioQuality = when (choice) {
+    com.spotineil.core.model.AudioStreamQuality.Low -> AudioQuality.LOW
+    com.spotineil.core.model.AudioStreamQuality.Normal -> AudioQuality.AUTO
+    com.spotineil.core.model.AudioStreamQuality.High -> AudioQuality.HIGH
+}
+
 interface InnerTubeCatalogRepository {
     suspend fun search(query: String): Result<SearchResults>
     /** What YouTube Music suggests for a search that is still being typed ("taylor sw" → "taylor swift"). */
@@ -61,7 +71,10 @@ interface InnerTubeCatalogRepository {
     suspend fun searchSongs(query: String): Result<List<YouTubeVideo>>
     /** Today's top songs for the device's country. */
     suspend fun charts(): Result<List<YouTubeVideo>>
-    suspend fun resolveStream(videoId: String): Result<ResolvedYouTubeStream>
+    suspend fun resolveStream(
+        videoId: String,
+        quality: com.spotineil.core.model.AudioStreamQuality = com.spotineil.core.model.AudioStreamQuality.High,
+    ): Result<ResolvedYouTubeStream>
     /** One video by id (for a shared/opened link), with its title and channel when known. */
     suspend fun videoById(videoId: String): Result<YouTubeVideo?> = Result.success(null)
     /** A song's official music video, or null when it has none (or none that is surely this song's). */
@@ -301,16 +314,29 @@ class DefaultInnerTubeCatalogRepository @Inject constructor(
         mapSearch(root).playlists
     }
 
-    override suspend fun resolveStream(videoId: String): Result<ResolvedYouTubeStream> = runCatching {
+    override suspend fun resolveStream(
+        videoId: String,
+        quality: com.spotineil.core.model.AudioStreamQuality,
+    ): Result<ResolvedYouTubeStream> = runCatching {
         retry(times = 2) {
             withTimeout(30_000) {
                 val hints = ContentHints(wantVideo = false)
                     .withStreamCapabilities(allowHls = true, allowSabr = true, allowBoundedRange = true)
+                val chosen = audioQualityFor(quality)
                 val stream = extractor.extract(
                     videoId = videoId,
                     hints = hints,
-                    audioQuality = AudioQuality.HIGH,
+                    audioQuality = chosen,
                 ) ?: throw IllegalStateException("No playable stream returned")
+                runCatching {
+                    val seconds = stream.mediaMetadata?.durationSeconds ?: 0L
+                    val bytes = stream.contentLengthBytes
+                    val kbps = if (bytes != null && bytes > 0 && seconds > 0) bytes * 8 / seconds / 1000 else null
+                    android.util.Log.d(
+                        "StreamQuality",
+                        "videoId=$videoId requested=$quality mapped=$chosen directUrl=${!stream.audioUrl.isNullOrBlank()} bytes=$bytes kbps=$kbps",
+                    )
+                }
                 ResolvedYouTubeStream(
                     videoId = stream.videoId,
                     directUrl = stream.audioUrl.takeIf { it.isNotBlank() },

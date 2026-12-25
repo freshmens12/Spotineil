@@ -88,4 +88,24 @@
     <string name="player_party_cancel">Kanselahin</string>
     <string name="player_party_lock">I-lock ang paglipat at pause</string>
     <string name="player_party_unlock">I-unlock ang paglipat at pause</string>
+    <string name="player_hearing_title">Bawasan ang volume</string>
+    <string name="player_hearing_message">Isang oras kang nakinig nang malakas. Bigyan ng pahinga ang mga tainga mo.</string>
+    <string name="player_hearing_lower">Bawasan ang volume</string>
+    <string name="player_hearing_ok">OK</string>
+    <string name="player_ab_set_a">A–B repeat</string>
+    <string name="player_ab_set_b">Itakda ang point B</string>
+    <string name="player_ab_on">Naka-on ang A–B repeat</string>
+    <string name="player_ab_range">A %1$s · B %2$s</string>
+    <string name="player_sleep_end_of_album">Dulo ng album</string>
+    <string name="player_sleep_end_of_album_active">Titigil sa dulo ng album na ito</string>
+    <string name="player_sleep_after_songs">Pagkatapos ng %1$d kanta</string>
+    <string name="player_sleep_after_songs_active">Titigil pagkatapos ng %1$d pang kanta</string>
+    <string name="player_queue_history">Napatugtog na</string>
+    <string name="player_queue_select">Pumili</string>
+    <string name="player_queue_done">Tapos</string>
+    <string name="player_queue_select_all">Piliin lahat</string>
+    <string name="player_queue_selected_count">%1$d ang napili</string>
+    <string name="player_queue_move_top">Ilipat sa itaas</string>
+    <string name="player_queue_move_end">Ilipat sa dulo</string>
+    <string name="player_queue_remove_selected">Alisin</string>
 </resources>

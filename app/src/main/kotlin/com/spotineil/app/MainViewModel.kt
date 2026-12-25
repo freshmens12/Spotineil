@@ -132,6 +132,12 @@ class MainViewModel @Inject constructor(
                     }
                 }
                 WidgetLink.PLAYER -> _open.send(if (isPlayingYouTube()) WidgetLink.PLAYER else WidgetLink.EXPAND)
+                WidgetLink.PARTY_MODE -> {
+                    // The free app collects openRequests; the logged-in shell just stays on the app.
+                    if (panel.isBanned() || auth.isLoggedInNow()) return@launch
+                    if (hasTrack.value) com.spotineil.core.player.local.PartyGate.requestStart()
+                    _open.send(WidgetLink.EXPAND)
+                }
                 WidgetLink.SHUFFLE_LIKED -> {
                     if (panel.isBanned()) return@launch
                     val songs = liked.liked.first()

@@ -312,6 +312,10 @@ data class UserPlaylistEntity(
     val createdAt: Long,
     val updatedAt: Long,
     val source: String? = null,
+    /** Folder in "Your playlists", or null for the main list. */
+    val folderId: String? = null,
+    /** Path of the playlist's own cover picture inside app files, or null for the first song's art. */
+    val coverPath: String? = null,
 )
 
 /** One song of a playlist; [json] is a serialized PlayableMedia. */
@@ -331,12 +335,14 @@ data class UserPlaylistSummaryRow(
     val updatedAt: Long,
     val count: Int,
     val firstJson: String?,
+    val folderId: String?,
+    val coverPath: String?,
 )
 
 @Dao
 interface UserPlaylistDao {
     @Query(
-        """SELECT p.id, p.name, p.source, p.updatedAt,
+        """SELECT p.id, p.name, p.source, p.updatedAt, p.folderId, p.coverPath,
            (SELECT COUNT(*) FROM user_playlist_items i WHERE i.playlistId = p.id) AS count,
            (SELECT i.json FROM user_playlist_items i WHERE i.playlistId = p.id ORDER BY i.position LIMIT 1) AS firstJson
            FROM user_playlists p ORDER BY p.updatedAt DESC""",
@@ -366,6 +372,18 @@ interface UserPlaylistDao {
 
     @Upsert suspend fun upsertPlaylist(entity: UserPlaylistEntity)
     @Upsert suspend fun upsertItems(items: List<UserPlaylistItemEntity>)
+
+    @Query("UPDATE user_playlists SET folderId = :folderId WHERE id = :id")
+    suspend fun setFolder(id: String, folderId: String?)
+
+    @Query("UPDATE user_playlists SET folderId = NULL WHERE folderId = :folderId")
+    suspend fun unfolder(folderId: String)
+
+    @Query("UPDATE user_playlists SET coverPath = :path WHERE id = :id")
+    suspend fun setCover(id: String, path: String?)
+
+    @Query("DELETE FROM playlist_folders")
+    suspend fun clearFolders()
 
     @Query("UPDATE user_playlists SET name = :name, updatedAt = :now WHERE id = :id")
     suspend fun rename(id: String, name: String, now: Long)
@@ -458,6 +476,68 @@ interface PlayLogDao {
     suspend fun clear()
 }
 
+/** A folder for "Your playlists". Deleting one puts its playlists back in the main list. */
+@Entity(tableName = "playlist_folders")
+data class PlaylistFolderEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val position: Int,
+    val createdAt: Long,
+)
+
+@Dao
+interface PlaylistFolderDao {
+    @Query("SELECT * FROM playlist_folders ORDER BY position, name COLLATE NOCASE")
+    fun observeAll(): Flow<List<PlaylistFolderEntity>>
+
+    @Query("SELECT * FROM playlist_folders ORDER BY position, name COLLATE NOCASE")
+    suspend fun all(): List<PlaylistFolderEntity>
+
+    @Query("SELECT MAX(position) FROM playlist_folders")
+    suspend fun lastPosition(): Int?
+
+    @Upsert suspend fun upsert(entity: PlaylistFolderEntity)
+
+    @Query("UPDATE playlist_folders SET name = :name WHERE id = :id")
+    suspend fun rename(id: String, name: String)
+
+    @Query("DELETE FROM playlist_folders WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM playlist_folders")
+    suspend fun clear()
+}
+
+/** Searchable lyrics of one saved song; [text] is lower-case, lines joined by '\n'. */
+@Entity(tableName = "lyrics_index")
+data class LyricsIndexEntity(
+    @PrimaryKey val mediaId: String,
+    val title: String,
+    val artist: String,
+    val json: String,
+    val text: String,
+    /** False = lyrics not found (do not retry for 30 days). */
+    val found: Boolean,
+    val updatedAt: Long,
+)
+
+@Dao
+interface LyricsIndexDao {
+    @Query("SELECT * FROM lyrics_index")
+    suspend fun all(): List<LyricsIndexEntity>
+
+    @Upsert suspend fun upsertAll(rows: List<LyricsIndexEntity>)
+
+    @Query("DELETE FROM lyrics_index WHERE mediaId = :mediaId")
+    suspend fun delete(mediaId: String)
+
+    @Query("DELETE FROM lyrics_index")
+    suspend fun clear()
+
+    @Query("SELECT * FROM lyrics_index WHERE text LIKE '%' || :q || '%' ESCAPE '\\' ORDER BY title COLLATE NOCASE")
+    fun search(q: String): Flow<List<LyricsIndexEntity>>
+}
+
 @Database(
     entities = [
         RecentSearchEntity::class,
@@ -475,8 +555,10 @@ interface PlayLogDao {
         UserPlaylistEntity::class,
         UserPlaylistItemEntity::class,
         PlayLogEntity::class,
+        PlaylistFolderEntity::class,
+        LyricsIndexEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
     // This database holds real user data - Liked Songs, their own playlists, history, followed
     // podcasts, saved stations - so every version bump needs a migration. Without one Room falls
@@ -487,6 +569,7 @@ interface PlayLogDao {
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
+        AutoMigration(from = 6, to = 7),
     ],
 )
 abstract class SpotineilDatabase : RoomDatabase() {
@@ -504,4 +587,6 @@ abstract class SpotineilDatabase : RoomDatabase() {
     abstract fun followedPodcastDao(): FollowedPodcastDao
     abstract fun userPlaylistDao(): UserPlaylistDao
     abstract fun playLogDao(): PlayLogDao
+    abstract fun playlistFolderDao(): PlaylistFolderDao
+    abstract fun lyricsIndexDao(): LyricsIndexDao
 }

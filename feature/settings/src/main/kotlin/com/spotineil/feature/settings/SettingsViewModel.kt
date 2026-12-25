@@ -26,7 +26,13 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.stateIn
@@ -45,7 +51,16 @@ class SettingsViewModel @Inject constructor(
     private val player: PlaybackController,
     config: SpotifyAppConfig,
     private val skipSegments: com.spotineil.core.data.repository.SkipSegmentsRepository,
+    private val autoplayBlockRepo: com.spotineil.core.data.repository.AutoplayBlockRepository,
 ) : ViewModel() {
+
+    /** Artists and songs hidden from radio and the automatic queue. */
+    val autoplayBlocks: StateFlow<List<com.spotineil.core.model.AutoplayBlock>> = autoplayBlockRepo.blocks
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun unblockAutoplay(block: com.spotineil.core.model.AutoplayBlock) = viewModelScope.launch { autoplayBlockRepo.unblock(block) }
+
+    fun clearAutoplayBlocks() = viewModelScope.launch { autoplayBlockRepo.clear() }
 
     /** Every saved per-song intro/outro skip setting, for Settings → Playback → Manage saved. */
     val savedSkipSegments: StateFlow<Map<String, com.spotineil.core.model.SkipSegment>> =
@@ -77,8 +92,36 @@ class SettingsViewModel @Inject constructor(
         )
     }
 
-    val state: StateFlow<UserSettings> = settings.settings
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserSettings())
+    /** Bumped by [retryLoad] to read the saved settings again after a failed read. */
+    private val reload = MutableStateFlow(0)
+    private val _loaded = MutableStateFlow(false)
+
+    /** True after the saved settings were read once; Settings shows a loading state until then. */
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+    private val _loadFailed = MutableStateFlow(false)
+    val loadFailed: StateFlow<Boolean> = _loadFailed.asStateFlow()
+
+    // Eagerly, so the saved values are already in memory when Settings opens (first frame is right).
+    val state: StateFlow<UserSettings> = reload
+        .flatMapLatest {
+            settings.settings
+                .onEach {
+                    _loaded.value = true
+                    _loadFailed.value = false
+                }
+                .catch {
+                    _loadFailed.value = true
+                    emit(UserSettings())
+                }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings())
+
+    /** Reads the saved settings again after the screen showed that they could not be loaded. */
+    fun retryLoad() {
+        _loaded.value = false
+        _loadFailed.value = false
+        reload.value++
+    }
 
     /** The equalizer curves saved on this phone. */
     val eqPresets: StateFlow<List<SavedEqPreset>> = settings.eqPresets
@@ -139,6 +182,7 @@ class SettingsViewModel @Inject constructor(
     fun setFont(font: com.spotineil.core.model.AppFont) = viewModelScope.launch { settings.setFont(font) }
     fun setTextColor(color: com.spotineil.core.model.TextColor) = viewModelScope.launch { settings.setTextColor(color) }
     fun setDataSaver(enabled: Boolean) = viewModelScope.launch { settings.setDataSaver(enabled) }
+    fun setReduceMotion(enabled: Boolean) = viewModelScope.launch { settings.setReduceMotion(enabled) }
     fun setLanguage(language: AppLanguage) = viewModelScope.launch { settings.setLanguage(language) }
     fun setTransition(mode: TransitionMode) = viewModelScope.launch { settings.setTransition(mode) }
 
@@ -154,6 +198,41 @@ class SettingsViewModel @Inject constructor(
     fun setFadeOutSeconds(seconds: Int) = updateAudio { it.copy(fadeOutSeconds = seconds.coerceIn(1, 10)) }
     fun setFadeOnResume(enabled: Boolean) = updateAudio { it.copy(fadeOnResume = enabled) }
     fun setFadeOnSkip(enabled: Boolean) = updateAudio { it.copy(fadeOnSkip = enabled) }
+    fun setMonoAudio(enabled: Boolean) = updateAudio { it.copy(monoAudio = enabled) }
+    fun setAudioQuality(quality: com.spotineil.core.model.AudioStreamQuality) = updateAudio { it.copy(streamQuality = quality) }
+
+    fun setHearingCapPercent(percent: Int) = viewModelScope.launch { settings.setHearingCapPercent(percent) }
+    fun setHearingWarningEnabled(enabled: Boolean) = viewModelScope.launch { settings.setHearingWarningEnabled(enabled) }
+
+    /** Automatic local-file backup (Settings → Data). The alarm follows the saved settings. */
+    fun setAutoBackupEnabled(enabled: Boolean) = viewModelScope.launch {
+        val current = state.value
+        settings.setAutoBackup(enabled, current.autoBackupUri, current.autoBackupIntervalDays)
+    }
+
+    fun setAutoBackupFile(uri: android.net.Uri) = viewModelScope.launch {
+        val current = state.value
+        settings.setAutoBackup(true, uri.toString(), current.autoBackupIntervalDays)
+    }
+
+    fun setAutoBackupInterval(days: Int) = viewModelScope.launch {
+        val current = state.value
+        settings.setAutoBackup(current.autoBackupEnabled, current.autoBackupUri, days)
+    }
+
+    /** Writes the backup to the chosen file now and stamps the time. */
+    fun backupNow() = viewModelScope.launch {
+        val uri = state.value.autoBackupUri?.let(android.net.Uri::parse)
+        if (uri == null) {
+            _backupMessage.tryEmit(context.getString(R.string.settings_backup_failed))
+            return@launch
+        }
+        val ok = runCatching { backup.export(uri, appVersion) }.isSuccess
+        if (ok) settings.setAutoBackupLastAt(System.currentTimeMillis())
+        _backupMessage.tryEmit(
+            context.getString(if (ok) R.string.settings_backup_done else R.string.settings_backup_failed),
+        )
+    }
 
     fun setGesture(slot: com.spotineil.core.model.GestureSlot, action: com.spotineil.core.model.GestureAction) =
         viewModelScope.launch { settings.setGesture(slot, action) }
@@ -278,6 +357,9 @@ class SettingsViewModel @Inject constructor(
      */
     val storageSummary: StateFlow<com.spotineil.core.model.DownloadStorageSummary> = downloader.tasks
         .map { downloader.storageSummary() }
+        .flowOn(Dispatchers.IO)
+        // A failed size measurement shows the empty summary; it never stops the updates.
+        .catch { emit(com.spotineil.core.model.DownloadStorageSummary()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.spotineil.core.model.DownloadStorageSummary())
 
     /** Takes a download off the list. The saved file stays on the phone. */

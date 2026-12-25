@@ -64,7 +64,26 @@ class FakePlaybackController : PlaybackController {
         sleepTimer.value = when (option) {
             null -> SleepTimerState()
             SleepTimerOption.EndOfTrack -> SleepTimerState(endOfTrack = true)
+            SleepTimerOption.EndOfAlbum -> SleepTimerState(endOfAlbum = true)
+            is SleepTimerOption.AfterSongs -> SleepTimerState(songsLeft = option.count)
             is SleepTimerOption.Minutes -> SleepTimerState(endsAtMs = option.minutes * 60_000L)
         }
+    }
+
+    override val hearingWarning = MutableStateFlow(false)
+    override fun dismissHearingWarning() { hearingWarning.value = false }
+
+    override val abRepeat = MutableStateFlow(com.spotineil.core.player.AbRepeatState())
+    override fun cycleAbRepeat() {
+        abRepeat.value = com.spotineil.core.player.nextAbRepeatOnTap(abRepeat.value, state.value.positionMs)
+        commands += "abRepeat:${abRepeat.value}"
+    }
+    override fun clearAbRepeat() {
+        abRepeat.value = com.spotineil.core.player.AbRepeatState()
+        commands += "abRepeatClear"
+    }
+    override suspend fun playHistoryItem(index: Int): Boolean {
+        commands += "playHistory:$index"
+        return queueResult.history.size > index
     }
 }

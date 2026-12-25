@@ -3,6 +3,7 @@ package com.spotineil.core.data.repository
 import android.content.Context
 import com.spotineil.core.data.panel.PanelClient
 import com.spotineil.core.data.panel.PanelRepository
+import com.spotineil.core.data.panel.SharedComment
 import com.spotineil.core.data.panel.SharedPlaylistState
 import com.spotineil.core.model.PlayableMedia
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -36,6 +37,13 @@ class SharedPlaylistRepository @Inject constructor(
     /** The names of the people in the shared playlist, as the panel last said. */
     fun membersOf(playlistId: String): List<String> =
         prefs.getString("members:$playlistId", null)?.split(SEP)?.filter { it.isNotBlank() }.orEmpty()
+
+    /** How many people are editing this shared playlist right now (last 20 s). 0 on an older panel. */
+    fun activeCountOf(playlistId: String): Int = prefs.getInt("active:$playlistId", 0)
+
+    /** The names of the people editing right now. */
+    fun activeMembersOf(playlistId: String): List<String> =
+        prefs.getString("activeNames:$playlistId", null)?.split(SEP)?.filter { it.isNotBlank() }.orEmpty()
 
     /** Makes this playlist shared. Returns its code, or null when the panel cannot be reached. */
     suspend fun share(playlistId: String): String? = withContext(Dispatchers.IO) {
@@ -74,17 +82,44 @@ class SharedPlaylistRepository @Inject constructor(
         } else if (local != state.tracks) {
             val rev = client.pushSharedTracks(panel.deviceId, code, local)
             if (rev != null) prefs.edit().putInt("rev:$playlistId", rev).apply()
-            saveMembers(playlistId, state.members)
+            savePresence(playlistId, state)
             false
         } else {
-            saveMembers(playlistId, state.members)
+            savePresence(playlistId, state)
             false
         }
     }
 
+    /** Comments on one song of the shared playlist, or null when unavailable (old panel, offline). */
+    suspend fun comments(playlistId: String, mediaId: String): List<SharedComment>? = withContext(Dispatchers.IO) {
+        val code = codeOf(playlistId) ?: return@withContext null
+        if (!panel.isConfigured) return@withContext null
+        client.sharedPlaylistComments(panel.deviceId, code, mediaId)
+    }
+
+    /** Adds a comment on a song. Null when the playlist is not shared or the panel refused. */
+    suspend fun addComment(playlistId: String, mediaId: String, text: String): SharedComment? = withContext(Dispatchers.IO) {
+        val code = codeOf(playlistId) ?: return@withContext null
+        if (!panel.isConfigured) return@withContext null
+        client.addSharedPlaylistComment(panel.deviceId, code, mediaId, text)
+    }
+
+    /** Deletes the caller's own comment. False when the playlist is not shared or the panel refused. */
+    suspend fun deleteComment(playlistId: String, id: String): Boolean = withContext(Dispatchers.IO) {
+        val code = codeOf(playlistId) ?: return@withContext false
+        if (!panel.isConfigured) return@withContext false
+        client.deleteSharedPlaylistComment(panel.deviceId, code, id)
+    }
+
     /** Stops sharing on this phone. The shared copy stays on the panel for its other members. */
     fun stopSharing(playlistId: String) {
-        prefs.edit().remove("code:$playlistId").remove("rev:$playlistId").remove("members:$playlistId").apply()
+        prefs.edit()
+            .remove("code:$playlistId")
+            .remove("rev:$playlistId")
+            .remove("members:$playlistId")
+            .remove("active:$playlistId")
+            .remove("activeNames:$playlistId")
+            .apply()
     }
 
     private fun remember(playlistId: String, state: SharedPlaylistState) {
@@ -92,11 +127,15 @@ class SharedPlaylistRepository @Inject constructor(
             .putString("code:$playlistId", state.code)
             .putInt("rev:$playlistId", state.rev)
             .apply()
-        saveMembers(playlistId, state.members)
+        savePresence(playlistId, state)
     }
 
-    private fun saveMembers(playlistId: String, members: List<String>) {
-        prefs.edit().putString("members:$playlistId", members.joinToString(SEP)).apply()
+    private fun savePresence(playlistId: String, state: SharedPlaylistState) {
+        prefs.edit()
+            .putString("members:$playlistId", state.members.joinToString(SEP))
+            .putInt("active:$playlistId", state.activeCount)
+            .putString("activeNames:$playlistId", state.activeMembers.joinToString(SEP))
+            .apply()
     }
 
     private suspend fun encodedSongs(playlistId: String): List<String> =

@@ -24,6 +24,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import coil.compose.AsyncImage
+import com.spotineil.core.designsystem.theme.LocalReduceMotion
 import com.spotineil.core.designsystem.theme.isAppInDarkTheme
 import com.spotineil.core.model.ThemeMode
 
@@ -41,13 +42,15 @@ fun AppBackground(
     content: @Composable () -> Unit,
 ) {
     val dark = isAppInDarkTheme(themeMode)
-    val mediaUri = uri?.takeIf { it.isNotBlank() }
+    val reducedMotion = LocalReduceMotion.current
+    // High contrast is flat black: the person's background picture or video is ignored.
+    val mediaUri = uri?.takeIf { it.isNotBlank() && themeMode != ThemeMode.HighContrast }
     // The same Box with the same children in the same order whether or not a background is set, so
     // picking one never moves the content to another slot and resets the screen underneath.
     Box(modifier.fillMaxSize()) {
         if (mediaUri != null) {
             if (isVideo) {
-                LoopingBackgroundVideo(mediaUri, Modifier.fillMaxSize())
+                LoopingBackgroundVideo(mediaUri, Modifier.fillMaxSize(), still = reducedMotion)
             } else {
                 AsyncImage(
                     model = mediaUri,
@@ -76,7 +79,7 @@ fun AppBackground(
  * keeps decoding — or a CPU awake — in the background.
  */
 @Composable
-private fun LoopingBackgroundVideo(uri: String, modifier: Modifier = Modifier) {
+private fun LoopingBackgroundVideo(uri: String, modifier: Modifier = Modifier, still: Boolean = false) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var videoSize by remember { mutableStateOf(VideoSize.UNKNOWN) }
@@ -89,13 +92,15 @@ private fun LoopingBackgroundVideo(uri: String, modifier: Modifier = Modifier) {
             repeatMode = Player.REPEAT_MODE_ONE
             setMediaItem(MediaItem.fromUri(uri))
             prepare()
-            playWhenReady = true
+            // Reduce motion: a still first frame instead of a looping video.
+            if (still) seekTo(0L)
+            playWhenReady = !still
         }
     }
     DisposableEffect(player) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> player.play()
+                Lifecycle.Event.ON_START -> if (!still) player.play()
                 Lifecycle.Event.ON_STOP -> player.pause()
                 else -> Unit
             }

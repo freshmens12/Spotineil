@@ -70,7 +70,7 @@ class PanelAccountViewModel @Inject constructor(
         watchJob = viewModelScope.launch {
             repeat(60) {
                 delay(1_000)
-                panel.refreshAccount()
+                runCatching { panel.refreshAccount() }
             }
         }
     }
@@ -80,7 +80,8 @@ class PanelAccountViewModel @Inject constructor(
         viewModelScope.launch {
             _busy.value = true
             try {
-                when (val result = google.signIn(context)) {
+                // A failure inside the sign-in helper must not stop the app: report it on the row.
+                when (val result = runCatching { google.signIn(context) }.getOrElse { SignInResult.Failed }) {
                     is SignInResult.Done ->
                         onMessage(context.getString(R.string.settings_google_signed_in, result.account.email))
                     SignInResult.BrowserOpened -> watchSavedAccount()
@@ -107,7 +108,7 @@ class PanelAccountViewModel @Inject constructor(
     fun switchAccount(context: Context, onMessage: (String) -> Unit) = signIn(context, onMessage)
 
     /** Coming back from Google's page: show the account saved on the phone at once. */
-    fun refreshAccount() = panel.refreshAccount()
+    fun refreshAccount() = runCatching { panel.refreshAccount() }
 
     /** Saves this phone's library to the account, then forgets the account on this phone. */
     fun signOut(context: Context, onMessage: (String) -> Unit) {
@@ -116,7 +117,7 @@ class PanelAccountViewModel @Inject constructor(
             _busy.value = true
             try {
                 runCatching { panel.saveAccountNow() }
-                panel.signOut()
+                runCatching { panel.signOut() }
                 watchJob?.cancel()
                 onMessage(context.getString(R.string.settings_google_signed_out))
             } finally {

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_notification_like">Adicionar às Músicas curtidas</string>
+    <string name="player_notification_unlike">Remover das Músicas curtidas</string>
+    <string name="player_auto_liked">Músicas curtidas</string>
+    <string name="player_auto_playlists">Suas playlists</string>
+    <string name="player_auto_recent">Tocadas recentemente</string>
+    <string name="player_auto_local">Neste aparelho</string>
+    <string name="player_auto_downloads">Downloads</string>
+    <string name="yt_download_started">Baixando “%1$s”…</string>
+    <string name="yt_download_done">Salvo em %2$s: %1$s</string>
+    <string name="yt_download_channel">Downloads</string>
+    <string name="yt_download_already">“%1$s” já está nos seus downloads</string>
+    <plurals name="yt_download_done_many"><item quantity="one">%1$d música salva em %2$s</item><item quantity="many">%1$d músicas salvas em %2$s</item><item quantity="other">%1$d músicas salvas em %2$s</item></plurals>
+    <plurals name="yt_downloading_many"><item quantity="one">Baixando %1$d música</item><item quantity="many">Baixando %1$d músicas</item><item quantity="other">Baixando %1$d músicas</item></plurals>
+    <string name="yt_download_size">%1$s de %2$s</string>
+    <string name="yt_download_speed">%1$s/s</string>
+    <string name="yt_download_collection_none">As músicas de “%1$s” já estão nos seus downloads</string>
+    <plurals name="yt_download_collection_started"><item quantity="one">Baixando %1$d música na pasta “%2$s”…</item><item quantity="many">Baixando %1$d músicas na pasta “%2$s”…</item><item quantity="other">Baixando %1$d músicas na pasta “%2$s”…</item></plurals>
+    <string name="yt_video_started">Baixando o clipe de “%1$s”…</string>
+    <string name="yt_video_failed">Não foi possível baixar o clipe. Toque em Tentar de novo em Downloads para tentar outra vez</string>
+    <string name="yt_video_not_converted">Este aparelho não conseguiu criar esse arquivo de vídeo. Tente MKV ou um tamanho menor</string>
+    <string name="yt_video_too_big">Este vídeo é grande demais para AVI. Tente MP4 ou MKV</string>
+    <string name="yt_video_no_space">Não há espaço livre suficiente para este vídeo. Libere espaço ou escolha um tamanho menor</string>
+    <string name="yt_converting">Convertendo… %1$d%%</string>
+    <string name="yt_saving">Salvando…</string>
+    <plurals name="yt_download_done_files"><item quantity="one">%1$d arquivo salvo em %2$s</item><item quantity="many">%1$d arquivos salvos em %2$s</item><item quantity="other">%1$d arquivos salvos em %2$s</item></plurals>
+    <string name="yt_storage_other_folder">Outros</string>
+    <!-- Voice control: the car mic, the Home mic and the player. -->
+    <string name="voice_playing">Tocando “%1$s”</string>
+    <string name="voice_resumed">Tocando</string>
+    <string name="voice_paused">Pausado</string>
+    <string name="voice_next">Próxima música</string>
+    <string name="voice_previous">Música anterior</string>
+    <string name="voice_forward">Avançar %1$d segundos</string>
+    <string name="voice_back">Voltar %1$d segundos</string>
+    <string name="voice_speed">Velocidade %1$s×</string>
+    <string name="voice_not_found">Não consegui encontrar essa música</string>
+    <string name="voice_nothing_playing">Nada está tocando</string>
+    <string name="voice_not_understood">Não entendi. Tente “tocar Summer Crush”, “pausar”, “próxima”, “avançar 10 segundos” ou “velocidade 2x”.</string>
+    <string name="voice_shuffling">Embaralhando %1$d músicas curtidas</string>
+    <string name="voice_no_liked">Você ainda não tem músicas curtidas</string>
+    <string name="voice_playlist_playing">Tocando a playlist “%1$s”</string>
+    <string name="voice_playlist_not_found">Não encontrei uma playlist chamada “%1$s”</string>
+    <string name="voice_playlist_empty">“%1$s” ainda não tem músicas</string>
+    <string name="voice_liked">“%1$s” adicionada às Músicas curtidas</string>
+    <string name="voice_already_liked">“%1$s” já está nas Músicas curtidas</string>
+    <string name="voice_unliked">“%1$s” removida das Músicas curtidas</string>
+    <string name="voice_already_unliked">“%1$s” não está nas Músicas curtidas</string>
+    <string name="voice_cannot_like">Esta música não pode ser curtida</string>
+</resources>

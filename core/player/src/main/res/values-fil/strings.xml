@@ -6,6 +6,7 @@
     <string name="player_auto_playlists">Mga playlist mo</string>
     <string name="player_auto_recent">Kamakailang pinatugtog</string>
     <string name="player_auto_local">Sa device na ito</string>
+    <string name="player_auto_downloads">Mga download</string>
     <string name="yt_download_started">Dina-download ang “%1$s”…</string>
     <string name="yt_download_done">Na-save sa %2$s: %1$s</string>
     <string name="yt_download_channel">Mga download</string>
@@ -36,4 +37,14 @@
     <string name="voice_not_found">Hindi ko mahanap ang kantang iyon</string>
     <string name="voice_nothing_playing">Walang tumutugtog</string>
     <string name="voice_not_understood">Hindi ko iyon naintindihan. Subukan ang “play Summer Crush”, “pause”, “next”, “forward 10 seconds” o “2x speed”.</string>
+    <string name="voice_shuffling">Ishinushuffle ang %1$d paboritong kanta</string>
+    <string name="voice_no_liked">Wala ka pang paboritong kanta</string>
+    <string name="voice_playlist_playing">Tumutugtog ang playlist na “%1$s”</string>
+    <string name="voice_playlist_not_found">Hindi ko mahanap ang playlist na “%1$s”</string>
+    <string name="voice_playlist_empty">Wala pang kanta ang “%1$s”</string>
+    <string name="voice_liked">Idinagdag ang “%1$s” sa Mga Paboritong Kanta</string>
+    <string name="voice_already_liked">Nasa Mga Paboritong Kanta na ang “%1$s”</string>
+    <string name="voice_unliked">Inalis ang “%1$s” sa Mga Paboritong Kanta</string>
+    <string name="voice_already_unliked">Wala sa Mga Paboritong Kanta ang “%1$s”</string>
+    <string name="voice_cannot_like">Hindi ma-like ang kantang ito</string>
 </resources>

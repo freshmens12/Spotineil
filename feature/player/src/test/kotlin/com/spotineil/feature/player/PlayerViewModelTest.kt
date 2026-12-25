@@ -52,6 +52,26 @@ internal class FakeLikedMedia : com.spotineil.core.data.repository.LikedMediaRep
     val ids get() = items.value.map { it.mediaId }
 }
 
+/** No playlists unless a test adds them. */
+internal class FakeUserPlaylists(
+    private val lists: List<Pair<String, List<com.spotineil.core.model.PlayableMedia>>> = emptyList(),
+) : com.spotineil.core.data.repository.UserPlaylistSource {
+    override val playlists = kotlinx.coroutines.flow.flowOf(
+        lists.map { (name, songs) ->
+            com.spotineil.core.data.repository.UserPlaylist(
+                id = name.lowercase(),
+                name = name,
+                songCount = songs.size,
+                coverUrl = null,
+                source = null,
+            )
+        },
+    )
+    override fun songs(id: String) = kotlinx.coroutines.flow.flowOf(
+        lists.firstOrNull { it.first.lowercase() == id }?.second.orEmpty(),
+    )
+}
+
 private class FakeUsers(product: Product) : UserRepository {
     override val currentUser = MutableStateFlow<User?>(User(id = "me", displayName = "Me", product = product))
     override suspend fun refreshCurrentUser() = currentUser.value!!
@@ -63,7 +83,10 @@ private class FakeCatalog : com.spotineil.core.data.innertube.InnerTubeCatalogRe
     override suspend fun search(query: String) = Result.success(com.spotineil.core.model.SearchResults())
     override suspend fun searchSongs(query: String) = Result.success(emptyList<com.spotineil.core.model.YouTubeVideo>())
     override suspend fun charts() = Result.success(emptyList<com.spotineil.core.model.YouTubeVideo>())
-    override suspend fun resolveStream(videoId: String): Result<com.spotineil.core.data.innertube.ResolvedYouTubeStream> =
+    override suspend fun resolveStream(
+        videoId: String,
+        quality: com.spotineil.core.model.AudioStreamQuality,
+    ): Result<com.spotineil.core.data.innertube.ResolvedYouTubeStream> =
         Result.failure(UnsupportedOperationException("not used in tests"))
     override suspend fun findArtist(name: String) = Result.success(null)
     override suspend fun artist(channelId: String): Result<com.spotineil.core.data.innertube.YtArtistPage> =
@@ -84,6 +107,7 @@ private class FakeSettingsRepository : com.spotineil.core.data.repository.Settin
     override suspend fun setFont(font: com.spotineil.core.model.AppFont) = Unit
     override suspend fun setTextColor(color: com.spotineil.core.model.TextColor) = Unit
     override suspend fun setDataSaver(enabled: Boolean) = Unit
+    override suspend fun setReduceMotion(enabled: Boolean) = Unit
     override suspend fun setLanguage(language: com.spotineil.core.model.AppLanguage) = Unit
     override suspend fun setLanguageIfUnset(language: com.spotineil.core.model.AppLanguage) = false
     override suspend fun setLibrarySort(sort: com.spotineil.core.model.LibrarySort) = Unit
@@ -121,6 +145,10 @@ private class FakeSettingsRepository : com.spotineil.core.data.repository.Settin
     override suspend fun setFloatingPlayerPosition(x: Float?, y: Float?) = Unit
     override val eqPresets = kotlinx.coroutines.flow.flowOf(emptyList<com.spotineil.core.model.SavedEqPreset>())
     override suspend fun setEqPresets(presets: List<com.spotineil.core.model.SavedEqPreset>) = Unit
+    override suspend fun setHearingCapPercent(percent: Int) = Unit
+    override suspend fun setHearingWarningEnabled(enabled: Boolean) = Unit
+    override suspend fun setAutoBackup(enabled: Boolean, uri: String?, intervalDays: Int) = Unit
+    override suspend fun setAutoBackupLastAt(epochMs: Long) = Unit
 }
 
 class PlayerViewModelTest {
@@ -134,7 +162,7 @@ class PlayerViewModelTest {
     @Test
     fun `like state is loaded for the current track and can be toggled`() = runTest {
         val library = FakeLibrary()
-        val vm = PlayerViewModel(player, library, FakeLikedMedia(), FakeUsers(Product.Premium), { error("not used") }, com.spotineil.core.player.VoiceCommandRunner(player, FakeCatalog()), FakeSettingsRepository(), com.spotineil.core.data.repository.FloatingWidgetsState())
+        val vm = PlayerViewModel(player, library, FakeLikedMedia(), FakeUsers(Product.Premium), { error("not used") }, com.spotineil.core.player.VoiceCommandRunner(player, FakeCatalog(), FakeLikedMedia(), FakeUserPlaylists()), FakeSettingsRepository(), com.spotineil.core.data.repository.FloatingWidgetsState())
         vm.uiState.test {
             var state = awaitItem()
             while (state.isLiked == null) state = awaitItem()
@@ -158,7 +186,7 @@ class PlayerViewModelTest {
             )
         }
         val liked = FakeLikedMedia()
-        val vm = PlayerViewModel(local, FakeLibrary(), liked, FakeUsers(Product.Free), { error("not used") }, com.spotineil.core.player.VoiceCommandRunner(local, FakeCatalog()), FakeSettingsRepository(), com.spotineil.core.data.repository.FloatingWidgetsState())
+        val vm = PlayerViewModel(local, FakeLibrary(), liked, FakeUsers(Product.Free), { error("not used") }, com.spotineil.core.player.VoiceCommandRunner(local, FakeCatalog(), FakeLikedMedia(), FakeUserPlaylists()), FakeSettingsRepository(), com.spotineil.core.data.repository.FloatingWidgetsState())
         vm.uiState.test {
             var state = awaitItem()
             while (state.isLiked == null) state = awaitItem()
@@ -174,7 +202,7 @@ class PlayerViewModelTest {
     @Test
     fun `free accounts see the friendly notice`() = runTest {
         player.canPlayOnDemand.value = null
-        val vm = PlayerViewModel(player, FakeLibrary(), FakeLikedMedia(), FakeUsers(Product.Free), { error("not used") }, com.spotineil.core.player.VoiceCommandRunner(player, FakeCatalog()), FakeSettingsRepository(), com.spotineil.core.data.repository.FloatingWidgetsState())
+        val vm = PlayerViewModel(player, FakeLibrary(), FakeLikedMedia(), FakeUsers(Product.Free), { error("not used") }, com.spotineil.core.player.VoiceCommandRunner(player, FakeCatalog(), FakeLikedMedia(), FakeUserPlaylists()), FakeSettingsRepository(), com.spotineil.core.data.repository.FloatingWidgetsState())
         vm.uiState.test {
             var state = awaitItem()
             while (!state.showFreeNotice) state = awaitItem()
@@ -185,7 +213,7 @@ class PlayerViewModelTest {
 
     @Test
     fun `controls are forwarded to the playback controller`() {
-        val vm = PlayerViewModel(player, FakeLibrary(), FakeLikedMedia(), FakeUsers(Product.Premium), { error("not used") }, com.spotineil.core.player.VoiceCommandRunner(player, FakeCatalog()), FakeSettingsRepository(), com.spotineil.core.data.repository.FloatingWidgetsState())
+        val vm = PlayerViewModel(player, FakeLibrary(), FakeLikedMedia(), FakeUsers(Product.Premium), { error("not used") }, com.spotineil.core.player.VoiceCommandRunner(player, FakeCatalog(), FakeLikedMedia(), FakeUserPlaylists()), FakeSettingsRepository(), com.spotineil.core.data.repository.FloatingWidgetsState())
         vm.togglePlayPause(); vm.next(); vm.previous(); vm.seekTo(1234); vm.toggleShuffle(); vm.cycleRepeat()
         assertEquals(listOf("toggle", "next", "previous", "seek:1234", "shuffle", "repeat"), player.commands)
     }

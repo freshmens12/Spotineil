@@ -86,4 +86,48 @@ class PortablePlaylistFileTest {
         assertEquals("audius:7", back.songs[0].mediaId)
         assertEquals(stream.uri, back.songs[0].uri)
     }
+
+    @Test
+    fun `text list title and artist are split on the first dash`() {
+        val entries = parseTextList("Bagyo - SHEAN\nOnly a title\n")
+        assertEquals(listOf(TextListEntry("Bagyo", "SHEAN"), TextListEntry("Only a title", "")), entries)
+    }
+
+    @Test
+    fun `text list skips blank and hash lines and removes a BOM`() {
+        val entries = parseTextList("\uFEFFSong - Artist\n\n# comment\n   \nOther - Someone\n")
+        assertEquals(listOf(TextListEntry("Song", "Artist"), TextListEntry("Other", "Someone")), entries)
+    }
+
+    @Test
+    fun `text list accepts an en dash`() {
+        assertEquals(listOf(TextListEntry("Song", "Artist")), parseTextList("Song \u2013 Artist"))
+    }
+
+    @Test
+    fun `text list keeps the first split for a title with a dash`() {
+        assertEquals(listOf(TextListEntry("Song", "Name - Remix")), parseTextList("Song - Name - Remix"))
+    }
+
+    @Test
+    fun `text list removes duplicates and empty titles`() {
+        val entries = parseTextList("Song - Artist\nsong - artist\nSong - Artist\nOther - Artist")
+        assertEquals(listOf(TextListEntry("Song", "Artist"), TextListEntry("Other", "Artist")), entries)
+    }
+
+    @Test
+    fun `empty text gives an empty text list`() {
+        assertEquals(emptyList<TextListEntry>(), parseTextList(""))
+        assertEquals(emptyList<TextListEntry>(), parseTextList("\n\n# only comments\n"))
+    }
+
+    @Test
+    fun `text list is capped at two hundred lines`() {
+        val text = (1..250).joinToString("\n") { "Song $it - Artist $it" }
+        val entries = parseTextList(text)
+        assertEquals(200, entries.size)
+        assertEquals(MAX_TEXT_LIST_LINES, entries.size)
+        assertEquals("Song 1", entries.first().title)
+        assertEquals("Song 200", entries.last().title)
+    }
 }

@@ -7,6 +7,7 @@ import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
+import androidx.work.Configuration
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
@@ -28,7 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 @HiltAndroidApp
-class SpotineilApplication : Application(), ImageLoaderFactory {
+class SpotineilApplication : Application(), ImageLoaderFactory, Configuration.Provider {
 
     @Inject lateinit var widgetUpdater: WidgetUpdater
     @Inject lateinit var panelSync: PanelSync
@@ -37,6 +38,7 @@ class SpotineilApplication : Application(), ImageLoaderFactory {
     @Inject lateinit var autoDownloader: com.spotineil.core.player.download.AutoDownloader
     @Inject lateinit var podcastAutoDownloader: com.spotineil.core.player.download.PodcastAutoDownloader
     @Inject lateinit var settings: com.spotineil.core.data.repository.SettingsRepository
+    @Inject lateinit var followedArtists: com.spotineil.core.data.repository.FollowedArtistsRepository
     @Inject @com.spotineil.core.common.ApplicationScope
     lateinit var appScope: kotlinx.coroutines.CoroutineScope
 
@@ -52,6 +54,28 @@ class SpotineilApplication : Application(), ImageLoaderFactory {
                 .map { it.crashLogsEnabled }
                 .distinctUntilChanged()
                 .collect { CrashReporter.setEnabled(this@SpotineilApplication, it) }
+        }
+        // Arm (or cancel) the automatic local-file backup whenever its settings change, and on
+        // every app start (alarms do not survive a reboot).
+        appScope.launch {
+            settings.settings
+                .map { Triple(it.autoBackupEnabled, it.autoBackupIntervalDays, it.autoBackupLastAt) }
+                .distinctUntilChanged()
+                .collect { (enabled, intervalDays, lastAt) ->
+                    if (enabled) AutoBackups.schedule(this@SpotineilApplication, intervalDays, lastAt)
+                    else AutoBackups.cancel(this@SpotineilApplication)
+                }
+        }
+        // Arm (or cancel) the daily new-release check whenever a followed artist is added or removed,
+        // and on every app start (alarms do not survive a reboot).
+        appScope.launch {
+            followedArtists.followed
+                .map { it.isNotEmpty() }
+                .distinctUntilChanged()
+                .collect { any ->
+                    if (any) NewReleases.schedule(this@SpotineilApplication)
+                    else NewReleases.cancel(this@SpotineilApplication)
+                }
         }
         registerShortcuts()
         youTubeDownloader.start()
@@ -131,6 +155,14 @@ class SpotineilApplication : Application(), ImageLoaderFactory {
             manager.dynamicShortcuts = shortcuts.take(manager.maxShortcutCountPerActivity.coerceAtLeast(1))
         }
     }
+
+    /**
+     * WorkManager is used only by the Glance home-screen widgets (their sessions run as work).
+     * The default WorkManager initializer is removed from the manifest, so WorkManager starts
+     * only when a widget asks for it, not on every app launch (it used to start its job service
+     * at launch and could stall the slow emulator).
+     */
+    override fun getWorkManagerConfiguration(): Configuration = Configuration.Builder().build()
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
         .crossfade(true)

@@ -7,6 +7,8 @@ import com.spotineil.core.data.db.FavoriteStationEntity
 import com.spotineil.core.data.db.FollowedPodcastDao
 import com.spotineil.core.data.db.FollowedPodcastEntity
 import com.spotineil.core.data.db.LikedMediaDao
+import com.spotineil.core.data.db.PlaylistFolderDao
+import com.spotineil.core.data.db.PlaylistFolderEntity
 import com.spotineil.core.data.db.LikedMediaEntity
 import com.spotineil.core.data.db.RecentItemDao
 import com.spotineil.core.data.db.RecentItemEntity
@@ -17,6 +19,8 @@ import com.spotineil.core.data.db.UserPlaylistEntity
 import com.spotineil.core.data.db.UserPlaylistItemEntity
 import com.spotineil.core.model.AccentColor
 import com.spotineil.core.model.AppLanguage
+import com.spotineil.core.model.CustomSmartPlaylist
+import com.spotineil.core.model.FollowedArtist
 import com.spotineil.core.model.SavedEqPreset
 import com.spotineil.core.model.ThemeMode
 import com.spotineil.core.model.TransitionMode
@@ -48,11 +52,27 @@ data class SpotineilBackup(
     val eqPresets: List<SavedEqPreset> = emptyList(),
     /** The playing queue and where it got to, so playback follows the listener to another phone. */
     val queue: PersistedQueue? = null,
+    /** Playlist folders; restored before the playlists so their folder links land. */
+    val playlistFolders: List<FolderRow> = emptyList(),
+    /** The person's own smart playlists (rules only, no song list). */
+    val customSmartPlaylists: List<CustomSmartPlaylist> = emptyList(),
+    /** Artists followed on the phone, for new-album news. */
+    val followedArtists: List<FollowedArtistRow> = emptyList(),
 ) {
     @Serializable data class Row(val key: String, val json: String = "", val time: Long)
-    @Serializable data class PlaylistRow(val id: String, val name: String, val createdAt: Long, val updatedAt: Long, val source: String? = null)
+    // Covers are local picture files on the phone that made them, so coverPath is not in the backup.
+    @Serializable data class PlaylistRow(val id: String, val name: String, val createdAt: Long, val updatedAt: Long, val source: String? = null, val folderId: String? = null)
+    @Serializable data class FolderRow(val id: String, val name: String, val position: Int, val createdAt: Long)
     @Serializable data class PlayRow(val mediaId: String, val artist: String, val json: String, val playedAt: Long, val listenedMs: Long)
     @Serializable data class PlaylistItemRow(val playlistId: String, val mediaId: String, val position: Int, val json: String, val addedAt: Long)
+    @Serializable data class FollowedArtistRow(
+        val name: String,
+        val channelId: String? = null,
+        val imageUrl: String? = null,
+        val followedAt: Long = 0L,
+        val knownReleaseIds: List<String> = emptyList(),
+        val lastCheckedAt: Long = 0L,
+    )
 }
 
 /** What a restore brought back, for the message shown afterwards. */
@@ -72,6 +92,9 @@ class BackupRepository @Inject constructor(
     private val podcasts: FollowedPodcastDao,
     private val searches: RecentSearchDao,
     private val playlists: UserPlaylistDao,
+    private val playlistFolders: PlaylistFolderDao,
+    private val customSmartPlaylists: CustomSmartPlaylistRepository,
+    private val followedArtists: FollowedArtistsRepository,
     private val playLog: com.spotineil.core.data.db.PlayLogDao,
     private val settings: SettingsRepository,
     private val queueStore: QueuePersistenceRepository,
@@ -95,7 +118,12 @@ class BackupRepository @Inject constructor(
             stations = stations.observe().first().map { SpotineilBackup.Row(it.id, it.json, it.addedAt) },
             podcasts = podcasts.observe().first().map { SpotineilBackup.Row(it.feedUrl, it.json, it.followedAt) },
             searches = searches.observe(Int.MAX_VALUE).first().map { SpotineilBackup.Row(it.query, "", it.timestamp) },
-            playlists = playlists.allPlaylists().map { SpotineilBackup.PlaylistRow(it.id, it.name, it.createdAt, it.updatedAt, it.source) },
+            playlists = playlists.allPlaylists().map { SpotineilBackup.PlaylistRow(it.id, it.name, it.createdAt, it.updatedAt, it.source, it.folderId) },
+            playlistFolders = playlistFolders.all().map { SpotineilBackup.FolderRow(it.id, it.name, it.position, it.createdAt) },
+            customSmartPlaylists = customSmartPlaylists.custom.first(),
+            followedArtists = followedArtists.followed.first().map {
+                SpotineilBackup.FollowedArtistRow(it.name, it.channelId, it.imageUrl, it.followedAt, it.knownReleaseIds, it.lastCheckedAt)
+            },
             playlistItems = playlists.allItems().map { SpotineilBackup.PlaylistItemRow(it.playlistId, it.mediaId, it.position, it.json, it.addedAt) },
             plays = playLog.all().map { SpotineilBackup.PlayRow(it.mediaId, it.artist, it.json, it.playedAt, it.listenedMs) },
             eqPresets = settings.eqPresets.first(),
@@ -105,6 +133,7 @@ class BackupRepository @Inject constructor(
                 "accent" to s.accent.name,
                 "language" to s.language.name,
                 "dataSaver" to s.dataSaver.toString(),
+                "reduceMotion" to s.reduceMotion.toString(),
                 "transition" to s.transition.name,
             ),
         )
@@ -134,6 +163,8 @@ class BackupRepository @Inject constructor(
         searches.clear()
         playlists.clearAllItems()
         playlists.clearPlaylists()
+        playlists.clearFolders()
+        // The person's own smart playlists are phone data like settings, so they are kept here.
         playLog.clear()
         queueStore.clear()
     }
@@ -151,7 +182,9 @@ class BackupRepository @Inject constructor(
         b.stations.forEach { stations.upsert(FavoriteStationEntity(it.key, it.json, it.time)) }
         b.podcasts.forEach { podcasts.upsert(FollowedPodcastEntity(it.key, it.json, it.time)) }
         b.searches.forEach { searches.upsert(RecentSearchEntity(it.key, it.time)) }
-        b.playlists.forEach { playlists.upsertPlaylist(UserPlaylistEntity(it.id, it.name, it.createdAt, it.updatedAt, it.source)) }
+        // Folders first, so each playlist's folderId points at a folder that is already there.
+        b.playlistFolders.forEach { playlistFolders.upsert(PlaylistFolderEntity(it.id, it.name, it.position, it.createdAt)) }
+        b.playlists.forEach { playlists.upsertPlaylist(UserPlaylistEntity(it.id, it.name, it.createdAt, it.updatedAt, it.source, it.folderId)) }
         if (b.playlistItems.isNotEmpty()) {
             playlists.upsertItems(b.playlistItems.map { UserPlaylistItemEntity(it.playlistId, it.mediaId, it.position, it.json, it.addedAt) })
         }
@@ -159,6 +192,7 @@ class BackupRepository @Inject constructor(
         b.settings["accent"]?.let { v -> AccentColor.entries.firstOrNull { it.name == v } }?.let { settings.setAccent(it) }
         b.settings["language"]?.let { v -> AppLanguage.entries.firstOrNull { it.name == v } }?.let { settings.setLanguage(it) }
         b.settings["dataSaver"]?.toBooleanStrictOrNull()?.let { settings.setDataSaver(it) }
+        b.settings["reduceMotion"]?.toBooleanStrictOrNull()?.let { settings.setReduceMotion(it) }
         b.settings["transition"]?.let { v -> TransitionMode.entries.firstOrNull { it.name == v } }?.let { settings.setTransition(it) }
         // The queue the backup carries becomes this phone's saved queue: the normal startup
         // restore then brings it back paused, at the same place (songs still start from 0 when
@@ -182,6 +216,14 @@ class BackupRepository @Inject constructor(
                 )
             }
         }
+        // The person's own smart playlists: each one from the backup replaces the same id here.
+        b.customSmartPlaylists.forEach { customSmartPlaylists.save(it) }
+        // Followed artists: added to the ones already here (never removed).
+        followedArtists.addAll(
+            b.followedArtists.map {
+                FollowedArtist(it.name, it.channelId, it.imageUrl, it.followedAt, it.lastCheckedAt, it.knownReleaseIds)
+            },
+        )
         // Curves already on this phone keep their place; the backup's are added.
         if (b.eqPresets.isNotEmpty()) settings.setEqPresets(settings.eqPresets.first() + b.eqPresets)
         // Listens already on this phone (same song at the same moment) are not added twice.

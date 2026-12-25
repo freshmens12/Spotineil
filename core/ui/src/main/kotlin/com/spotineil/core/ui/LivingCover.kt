@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.spotineil.core.designsystem.component.CoverImage
 import com.spotineil.core.designsystem.component.rememberDominantColor
+import com.spotineil.core.designsystem.theme.LocalReduceMotion
 import com.spotineil.core.model.CoverStyle
 import com.spotineil.core.model.VisualizerStyle
 import com.spotineil.core.player.AudioLevel
@@ -73,9 +74,10 @@ val LocalVisualizerEnabled = staticCompositionLocalOf { false }
 /** What the cover visualizer shows (Settings → Appearance → Cover visualizer). */
 val LocalVisualizerStyle = staticCompositionLocalOf { VisualizerStyle.All }
 
-/** True when the phone's "Remove animations" is on: covers then stay still. */
+/** True when Reduce motion is on in Settings or the phone's "Remove animations" is on: covers then stay still. */
 @Composable
 internal fun rememberReducedMotion(): Boolean {
+    if (LocalReduceMotion.current) return true
     val context = LocalContext.current
     return remember {
         runCatching { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }

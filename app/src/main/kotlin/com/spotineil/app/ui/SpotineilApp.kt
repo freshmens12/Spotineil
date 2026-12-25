@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -299,6 +300,10 @@ private fun MainShell(mainViewModel: MainViewModel, free: Boolean, launchDialogS
     val currentEntry by navController.currentBackStackEntryAsState()
     val onFullPlayer = currentEntry?.destination?.hasRoute(YouTubePlayerRoute::class) == true
     val onParty = currentEntry?.destination?.hasRoute(com.spotineil.feature.discover.free.PartyRoute::class) == true
+    // Settings and its Account page must never sit under a restored or pending full-player
+    // overlay: close that overlay when Settings opens, so the page shows on the first attempt.
+    val onSettingsRoute = currentEntry?.destination?.hasRoute(com.spotineil.feature.settings.SettingsRoute::class) == true
+    LaunchedEffect(onSettingsRoute) { if (onSettingsRoute) playerExpanded = false }
     val showMini = hasTrack && !onFullPlayer && !onParty
     // Safety net: the YouTube player screen is already open while the style is Immersive (the
     // style was picked on that screen, or a back stack was restored) — close it and show the one
@@ -402,12 +407,18 @@ private fun MainShell(mainViewModel: MainViewModel, free: Boolean, launchDialogS
             )
         }
     }
+    // While a screen transition is still playing (two entries are visible), ignore a Back
+    // press: popping then can leave the NavHost blank or pop the screen underneath too.
+    // Composed after the NavHost, so this callback runs before its Back handler.
+    val visibleEntries by navController.visibleEntries.collectAsStateWithLifecycle()
+    androidx.activity.compose.BackHandler(enabled = visibleEntries.size > 1) { }
 }
 
 /** Home / Search / Library over a fade-to-black gradient, so content scrolls softly underneath. */
 @Composable
 private fun BottomBar(navController: NavHostController, tabs: List<TopLevel>, modifier: Modifier = Modifier) {
     val backStack by navController.currentBackStackEntryAsState()
+    val visibleEntries by navController.visibleEntries.collectAsStateWithLifecycle()
     val destination = backStack?.destination
     val background = MaterialTheme.colorScheme.background
     val glass = LocalGlass.current
@@ -445,10 +456,14 @@ private fun BottomBar(navController: NavHostController, tabs: List<TopLevel>, mo
                         selected = selected,
                         role = Role.Tab,
                         onClick = {
-                            navController.navigate(item.route) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
+                            // A tab tap during a screen transition can leave the NavHost blank;
+                            // wait until the current screen is settled.
+                            if (visibleEntries.size <= 1 && backStack?.lifecycle?.currentState == Lifecycle.State.RESUMED) {
+                                navController.navigate(item.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
                             }
                         },
                     ),
@@ -501,6 +516,11 @@ private fun AppNavHost(navController: NavHostController, onMessage: (String) -> 
             onLyrics = onOpenLyrics,
             onNotifications = { navController.navigate(com.spotineil.feature.discover.free.NotificationsRoute) { launchSingleTop = true } },
             onParty = { navController.navigate(com.spotineil.feature.discover.free.PartyRoute) { launchSingleTop = true } },
+            onSmartPlaylists = { navController.navigate(com.spotineil.feature.discover.free.FreeSmartPlaylistsRoute) },
+            onSmartPlaylist = { id -> navController.navigate(com.spotineil.feature.discover.free.FreeSmartPlaylistRoute(id)) },
+            onLyricsSearch = { navController.navigate(com.spotineil.feature.discover.free.LyricsSearchRoute) { launchSingleTop = true } },
+            onFollowedArtists = { navController.navigate(com.spotineil.feature.discover.free.FollowedArtistsRoute) { launchSingleTop = true } },
+            onOnThisDay = { navController.navigate(com.spotineil.feature.discover.free.OnThisDayRoute) { launchSingleTop = true } },
         )
     }
 

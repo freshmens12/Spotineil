@@ -6,6 +6,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -78,9 +80,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.spotineil.core.designsystem.component.CoverImage
+import com.spotineil.core.designsystem.theme.LocalReduceMotion
 import com.spotineil.core.designsystem.theme.appFontFamily
 import com.spotineil.core.model.LyricLine
 import com.spotineil.core.model.Lyrics
@@ -437,7 +441,7 @@ private fun ImmersiveLyricsList(
 
     fun lineStyle(active: Boolean): TextStyle = baseStyle.copy(
         fontFamily = appearance.font?.let { appFontFamily(it) } ?: baseStyle.fontFamily,
-        fontSize = baseStyle.fontSize * appearance.fontScale * layoutScale * if (active) 1.18f else 1f,
+        fontSize = (baseStyle.fontSize.value * appearance.fontScale * layoutScale * if (active) 1.18f else 1f).coerceIn(12f, 72f).sp,
         fontWeight = when (appearance.weight) {
             LyricsWeight.Follow -> if (active) FontWeight.ExtraBold else FontWeight.Bold
             LyricsWeight.Normal -> FontWeight.Normal
@@ -455,9 +459,10 @@ private fun ImmersiveLyricsList(
         val active = usable.isSynced && i == current
         val past = usable.isSynced && i < current
         val frac = if (active) lineFraction(i) else 0f
+        val reduceMotion = LocalReduceMotion.current
         val enter = remember(line.timeMs, appearance.animation) { Animatable(1f) }
-        LaunchedEffect(active, appearance.animation) {
-            if (active && appearance.animation != LyricsAnimation.None) {
+        LaunchedEffect(active, appearance.animation, reduceMotion) {
+            if (active && appearance.animation != LyricsAnimation.None && !reduceMotion) {
                 enter.snapTo(0f)
                 enter.animateTo(1f, tween(420))
             }
@@ -472,7 +477,11 @@ private fun ImmersiveLyricsList(
             past -> inactiveBase.copy(alpha = 0.55f)
             else -> inactiveBase.copy(alpha = 0.35f)
         }
-        val color by animateColorAsState(targetColor, label = "immersive lyric")
+        val color by animateColorAsState(
+            targetColor,
+            animationSpec = if (reduceMotion) snap() else spring(),
+            label = "immersive lyric",
+        )
         val styledText: AnnotatedString? = if (active && appearance.highlight == LyricsHighlight.WordReveal) {
             val plain = line.text.ifBlank { "♪" }
             val words = plain.split(" ")
@@ -551,6 +560,7 @@ private fun ImmersiveLyricsList(
     }
 
     val listState = rememberLazyListState()
+    val reduceMotion = LocalReduceMotion.current
     val isDragged by listState.interactionSource.collectIsDraggedAsState()
     var lastUserScroll by remember { mutableLongStateOf(0L) }
     if (isDragged) lastUserScroll = System.currentTimeMillis()
@@ -559,7 +569,14 @@ private fun ImmersiveLyricsList(
         if (System.currentTimeMillis() - lastUserScroll < 3_000) return@LaunchedEffect
         val viewport = listState.layoutInfo.viewportSize.height
         val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == current }
-        if (info != null) {
+        // Reduce motion: the list still follows the song, without the glide.
+        if (reduceMotion) {
+            if (info != null) {
+                listState.animateScrollBy((info.offset - viewport / 3).toFloat(), snap())
+            } else {
+                listState.scrollToItem(current, -viewport / 3)
+            }
+        } else if (info != null) {
             listState.animateScrollBy((info.offset - viewport / 3).toFloat())
         } else {
             listState.animateScrollToItem(current, -viewport / 3)

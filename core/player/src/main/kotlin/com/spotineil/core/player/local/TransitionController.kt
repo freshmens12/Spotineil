@@ -38,7 +38,11 @@ internal class TransitionController(
     private val player: ExoPlayer,
     private val prefetch: (MediaItem) -> Unit = {},
     private val createTailPlayer: () -> ExoPlayer,
+    /** Output level cap (0..1) from Hearing Protection; 1 = no cap. */
+    private val cap: () -> Float = { 1f },
 ) : Player.Listener {
+
+    private fun capped(level: Float): Float = level.coerceIn(0f, 1f) * cap().coerceIn(0f, 1f)
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -200,8 +204,8 @@ internal class TransitionController(
             handoffRampFrom = now
         }
         val p = ((now - handoffRampFrom).toFloat() / HANDOFF_MS).coerceIn(0f, 1f)
-        player.volume = 1f - p
-        t.volume = p
+        player.volume = capped(1f - p)
+        t.volume = capped(p)
         if (p < 1f) return
         handingOff = false
         waitingForMain = true
@@ -288,8 +292,8 @@ internal class TransitionController(
         // Equal power: the two songs together stay as loud as one, with no dip in the middle.
         val up = sin(progress * PI.toFloat() / 2)
         val down = cos(progress * PI.toFloat() / 2)
-        player.volume = up
-        t.volume = down
+        player.volume = capped(up)
+        t.volume = capped(down)
         if (progress >= 1f) endBlend()
     }
 
@@ -306,7 +310,7 @@ internal class TransitionController(
         blending = false
         waitingForMain = false
         handingOff = false
-        if (wasBlending || player.volume != 1f) player.volume = 1f
+        if (wasBlending || player.volume != cap()) player.volume = cap()
         discardTail()
     }
 

@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -48,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.spotineil.core.designsystem.component.formatDuration
+import com.spotineil.core.designsystem.theme.LocalReduceMotion
 import com.spotineil.core.model.YouTubeSession
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -296,6 +298,15 @@ data class FreeNavigation(
     val onParty: () -> Unit = {},
     /** The daily listening timeline (one day at a time), from the map and Settings. */
     val onListeningTimeline: () -> Unit = {},
+    /** Smart playlists (built-in and the person's own) in the free library. */
+    val onSmartPlaylists: () -> Unit = {},
+    val onSmartPlaylist: (String) -> Unit = {},
+    /** Find a saved song by words in its lyrics. */
+    val onLyricsSearch: () -> Unit = {},
+    /** Artists followed on the phone and their new releases. */
+    val onFollowedArtists: () -> Unit = {},
+    /** Songs played on this date last year and last month. */
+    val onOnThisDay: () -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -421,6 +432,7 @@ fun FreeHomeRoute(nav: FreeNavigation, viewModel: FreeHomeViewModel = hiltViewMo
             if (music) {
                 item(key = "spotify") { SpotifyHomeShelf(nav) }
                 item(key = "madeForYou") { MadeForYouTopShelves(nav) }
+                item(key = "newReleases") { NewReleasesShelf(nav) }
                 item(key = "youtube") {
                     val videos = r.youTube.orEmpty()
                     Shelf(stringResource(R.string.yt_trending), videos, key = { "yt:" + it.id }) { v ->
@@ -536,9 +548,10 @@ private fun FloatingVoiceButton(
             pressed -> 0.94f
             else -> 1f
         }
+        val reduceMotion = LocalReduceMotion.current
         val micScale by animateFloatAsState(
-            micScaleTarget,
-            spring(dampingRatio = 0.7f, stiffness = 380f),
+            if (reduceMotion) 1f else micScaleTarget,
+            if (reduceMotion) snap() else spring(dampingRatio = 0.7f, stiffness = 380f),
             label = "micScale",
         )
         val micShadow by animateDpAsState(
@@ -571,7 +584,7 @@ private fun FloatingVoiceButton(
                 }
                 .size(button),
         ) {
-        if (listening) {
+        if (listening && !LocalReduceMotion.current) {
             // Two rings grow out of the mic and fade, so it looks like it is listening.
             val ring = MaterialTheme.colorScheme.primary
             val pulse = rememberInfiniteTransition(label = "listening")

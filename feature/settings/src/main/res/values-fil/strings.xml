@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Mga Setting</string>
+    <string name="settings_loading">Nilo-load ang mga setting…</string>
+    <string name="settings_load_failed">Hindi ma-load ang iyong mga setting.</string>
+    <string name="settings_retry">Subukan ulit</string>
     <string name="settings_search">Maghanap ng mga setting</string>
     <string name="settings_search_empty">Walang nahanap na setting</string>
     <string name="settings_search_close">Isara ang paghahanap</string>
@@ -151,6 +154,7 @@
     <string name="settings_theme_soft_glass">Soft glass</string>
     <string name="settings_theme_midnight">Asul na hatinggabi</string>
     <string name="settings_theme_sepia">Sepia na papel</string>
+    <string name="settings_theme_high_contrast">Mataas na kontrast</string>
     <string name="settings_background">Background</string>
     <string name="settings_background_desc">Sarili mong larawan o video sa likod ng lahat ng screen</string>
     <string name="settings_background_theme">Background ng tema</string>
@@ -162,10 +166,14 @@
     <string name="settings_accent">Kulay ng accent</string>
     <string name="settings_text_size">Laki ng teksto</string>
     <string name="settings_text_size_desc">Kung gaano kalaki ang teksto sa app</string>
+    <string name="settings_reduce_motion">Bawasan ang galaw</string>
+    <string name="settings_reduce_motion_desc">Itigil ang palamuting galaw tulad ng gumagalaw na cover, animation at gumagalaw na background</string>
     <string name="settings_text_small">Maliit</string>
     <string name="settings_text_normal">Normal</string>
     <string name="settings_text_large">Malaki</string>
     <string name="settings_text_larger">Pinakamalaki</string>
+    <string name="settings_text_xlarge">Sobrang laki</string>
+    <string name="settings_text_huge">Napakalaki</string>
     <string name="settings_font">Font</string>
     <string name="settings_font_manrope">Manrope (default)</string>
     <string name="settings_font_sans">Sans serif</string>
@@ -196,6 +204,7 @@
     <string name="settings_language_en">English</string>
     <string name="settings_language_es">Español</string>
     <string name="settings_language_fil">Tagalog</string>
+    <string name="settings_language_pt">Português</string>
     <string name="settings_logout">Mag-log out</string>
     <string name="settings_logout_confirm">Kailangan mong mag-log in muli gamit ang Spotify para magamit ang Spotineil.</string>
     <string name="settings_cancel">Kanselahin</string>
@@ -342,4 +351,34 @@
     <string name="settings_google_failed">Hindi gumana ang Google sign in. Subukan ulit.</string>
     <string name="settings_google_off">Hindi naka-set up ang panel sa build na ito.</string>
     <string name="settings_google_no_browser">Walang browser na magbubukas ng Google page.</string>
+    <string name="settings_hearing_cap">Limitasyon ng volume</string>
+    <string name="settings_hearing_cap_desc">Pinapanatiling mas mababa sa buong volume ng telepono ang pag-playback.</string>
+    <string name="settings_hearing_cap_off">Naka-off</string>
+    <string name="settings_hearing_cap_percent">%1$d%%</string>
+    <string name="settings_hearing_warning">Paalala sa malakas na pakikinig</string>
+    <string name="settings_hearing_warning_desc">Nagpapakita ng paalala pagkatapos ng isang oras ng malakas na pakikinig.</string>
+    <string name="settings_mono_audio">Mono audio</string>
+    <string name="settings_mono_audio_desc">Pinagsasama ang kaliwa at kanang channel, para marinig pareho sa isang earphone. Gagana mula sa susunod na kanta.</string>
+    <string name="settings_audio_quality">Kalidad ng audio</string>
+    <string name="settings_audio_quality_desc">Mas kaunting data ang mas mababang kalidad. Gagana mula sa susunod na kanta.</string>
+    <string name="settings_audio_quality_low">Mababa</string>
+    <string name="settings_audio_quality_normal">Normal</string>
+    <string name="settings_audio_quality_high">Mataas</string>
+    <string name="settings_auto_backup">Awtomatikong backup</string>
+    <string name="settings_auto_backup_desc">Inililigtas ang backup file ayon sa iskedyul</string>
+    <string name="settings_auto_backup_file">Backup file</string>
+    <string name="settings_auto_backup_file_desc">Saan ise-save ang awtomatikong backup</string>
+    <string name="settings_auto_backup_choose">Pumili ng file</string>
+    <string name="settings_auto_backup_frequency">Gaano kadalas</string>
+    <string name="settings_auto_backup_daily">Araw-araw</string>
+    <string name="settings_auto_backup_weekly">Linggo-linggo</string>
+    <string name="settings_auto_backup_monthly">Buwan-buwan</string>
+    <string name="settings_auto_backup_last">Huling backup</string>
+    <string name="settings_auto_backup_never">Hindi pa</string>
+    <string name="settings_auto_backup_now">Mag-backup ngayon</string>
+    <string name="settings_auto_backup_google">Naka-save din ang library mo sa Google account mo habang naka-sign in ka.</string>
+    <string name="autoplay_blocked_title">Naka-block sa autoplay</string>
+    <string name="autoplay_blocked_empty">Walang naka-block na artist o kanta.</string>
+    <string name="autoplay_blocked_unblock">I-unblock</string>
+    <string name="autoplay_blocked_clear">Alisin lahat</string>
 </resources>

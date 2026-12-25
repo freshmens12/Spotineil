@@ -91,6 +91,16 @@ fun PlayerHost(
     androidx.compose.runtime.LaunchedEffect(partyMode, partyLocked) {
         com.spotineil.core.player.local.PartyGate.setLocked(partyMode && partyLocked)
     }
+    // The Quick Settings party tile asks the expanded player to start party mode (and its
+    // passcode "set" dialog) once a song is showing.
+    val partyStartRequested by com.spotineil.core.player.local.PartyGate.startRequested.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(partyStartRequested, expanded, state.hasTrack) {
+        if (partyStartRequested && expanded && state.hasTrack) {
+            partyMode = true
+            passcodeAsk = "set"
+            com.spotineil.core.player.local.PartyGate.consumeStartRequest()
+        }
+    }
     // Car/party voice control: the phone's speech recogniser hands back what was said, and the
     // player does it — a song ("play Summer Crush") or a control ("pause", "forward 10 seconds",
     // "2x speed"). Nothing is recorded or sent anywhere by Spotineil itself.
@@ -125,6 +135,27 @@ fun PlayerHost(
 
     if (!state.hasTrack) return
     BackHandler(enabled = expanded) { onExpandedChange(false) }
+
+    // Loud-listening reminder (Settings → Playback → Hearing warning): shows over the full player.
+    val hearingWarning by viewModel.hearingWarning.collectAsStateWithLifecycle()
+    if (hearingWarning && expanded) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { viewModel.dismissHearingWarning() },
+            title = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.player_hearing_title)) },
+            text = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.player_hearing_message)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    viewModel.lowerVolumeHalf()
+                    viewModel.dismissHearingWarning()
+                }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.player_hearing_lower)) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { viewModel.dismissHearingWarning() }) {
+                    androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.player_hearing_ok))
+                }
+            },
+        )
+    }
 
     val actions = PlayerActions(
         onTogglePlay = viewModel::togglePlayPause,
@@ -278,6 +309,9 @@ fun PlayerHost(
                 voiceModelDownloaded = { viewModel.voiceModelDownloaded },
                 onKaraokeOpen = viewModel::setKaraokeOpen,
                 onVocalsRemovedChange = viewModel::setVocalsRemoved,
+                abRepeat = viewModel.abRepeat.collectAsStateWithLifecycle().value,
+                onCycleAbRepeat = viewModel::cycleAbRepeat,
+                onClearAbRepeat = viewModel::clearAbRepeat,
             )
         }
     }

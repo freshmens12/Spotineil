@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_title">Buscar</string>
+    <string name="search_hint">O que você quer ouvir?</string>
+    <string name="search_clear">Limpar</string>
+    <string name="search_recent">Buscas recentes</string>
+    <string name="search_clear_all">Limpar tudo</string>
+    <string name="search_remove_recent">Remover das buscas recentes</string>
+    <string name="search_browse_all">Ver tudo</string>
+    <string name="search_see_all">Ver tudo</string>
+    <string name="search_no_results">Nenhum resultado para \"%1$s\"</string>
+    <string name="search_filter_all">Tudo</string>
+    <string name="search_filter_songs">Músicas</string>
+    <string name="search_filter_artists">Artistas</string>
+    <string name="search_filter_albums">Álbuns</string>
+    <string name="search_filter_playlists">Playlists</string>
+    <string name="search_filter_podcasts">Podcasts</string>
+    <string name="search_type_artist">Artista</string>
+</resources>

@@ -14,6 +14,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.spotineil.core.model.AccentColor
 import com.spotineil.core.model.AppFont
 import com.spotineil.core.model.AppLanguage
+import com.spotineil.core.model.AudioStreamQuality
 import com.spotineil.core.model.CoverStyle
 import com.spotineil.core.model.EqPresetFile
 import com.spotineil.core.model.SavedEqPreset
@@ -40,6 +41,9 @@ internal val LANGUAGE_KEY = stringPreferencesKey("language")
 
 /** Where the chosen theme is stored. Pinned in [SettingsSeedDefaultsTest]: renaming it loses choices. */
 internal val THEME_KEY = stringPreferencesKey("theme_mode")
+
+/** Settings → Appearance → Reduce motion. Absent means off. */
+internal val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
 
 /** The picture or video chosen as the app background. Absent means the theme's own. */
 internal val BACKGROUND_URI = stringPreferencesKey("background_uri")
@@ -105,6 +109,7 @@ interface SettingsRepository {
     suspend fun setFont(font: AppFont)
     suspend fun setTextColor(color: TextColor)
     suspend fun setDataSaver(enabled: Boolean)
+    suspend fun setReduceMotion(enabled: Boolean)
     suspend fun setLanguage(language: AppLanguage)
 
     /**
@@ -173,6 +178,14 @@ interface SettingsRepository {
     /** Equalizer curves the listener saved (or imported from another phone). */
     val eqPresets: Flow<List<SavedEqPreset>>
     suspend fun setEqPresets(presets: List<SavedEqPreset>)
+
+    /** Volume cap in percent (one of 50, 60, 70, 80, 90, 100; 100 = off). */
+    suspend fun setHearingCapPercent(percent: Int)
+    suspend fun setHearingWarningEnabled(enabled: Boolean)
+
+    /** Automatic backup to a local file (Settings → Data). Phone-only, not in the backup file. */
+    suspend fun setAutoBackup(enabled: Boolean, uri: String?, intervalDays: Int)
+    suspend fun setAutoBackupLastAt(epochMs: Long)
 }
 
 @Singleton
@@ -193,6 +206,7 @@ class DataStoreSettingsRepository @Inject constructor(
             font = p[FONT].toEnum(defaults.font),
             textColor = p[TEXT_COLOR].toEnum(defaults.textColor),
             dataSaver = p[DATA_SAVER] ?: defaults.dataSaver,
+            reduceMotion = p[REDUCE_MOTION] ?: defaults.reduceMotion,
             language = p[LANGUAGE_KEY].toEnum(defaults.language),
             librarySort = p[LIB_SORT].toEnum(defaults.librarySort),
             libraryGrid = p[LIB_GRID] ?: defaults.libraryGrid,
@@ -211,6 +225,8 @@ class DataStoreSettingsRepository @Inject constructor(
                 fadeOutSeconds = (p[FADE_OUT_SECONDS] ?: defaults.audio.fadeOutSeconds).coerceIn(1, 10),
                 fadeOnResume = p[FADE_ON_RESUME] ?: defaults.audio.fadeOnResume,
                 fadeOnSkip = p[FADE_ON_SKIP] ?: defaults.audio.fadeOnSkip,
+                monoAudio = p[MONO_AUDIO] ?: defaults.audio.monoAudio,
+                streamQuality = p[AUDIO_QUALITY].toEnum(defaults.audio.streamQuality),
             ),
             gestures = GestureConfig(
                 doubleTapArtwork = p[GESTURE_DOUBLE_TAP_ARTWORK].toEnum(defaults.gestures.doubleTapArtwork),
@@ -277,6 +293,14 @@ class DataStoreSettingsRepository @Inject constructor(
             lockScreenLyrics = p[LOCK_SCREEN_LYRICS] ?: defaults.lockScreenLyrics,
             crashLogsEnabled = p[CRASH_LOGS] ?: defaults.crashLogsEnabled,
             miniPlayerDisplay = p[MINI_PLAYER_DISPLAY].toEnum(defaults.miniPlayerDisplay),
+            hearingCapPercent = (p[HEARING_CAP_PERCENT] ?: defaults.hearingCapPercent)
+                .takeIf { it in HEARING_CAP_CHOICES } ?: 100,
+            hearingWarningEnabled = p[HEARING_WARNING_ENABLED] ?: defaults.hearingWarningEnabled,
+            autoBackupEnabled = p[AUTO_BACKUP_ENABLED] ?: defaults.autoBackupEnabled,
+            autoBackupUri = p[AUTO_BACKUP_URI],
+            autoBackupIntervalDays = (p[AUTO_BACKUP_INTERVAL_DAYS] ?: defaults.autoBackupIntervalDays)
+                .takeIf { it in AUTO_BACKUP_INTERVALS } ?: 7,
+            autoBackupLastAt = p[AUTO_BACKUP_LAST_AT] ?: defaults.autoBackupLastAt,
             floatingPlayerX = p[FLOATING_PLAYER_X]?.takeIf { it.isFinite() },
             floatingPlayerY = p[FLOATING_PLAYER_Y]?.takeIf { it.isFinite() },
             downloads = com.spotineil.core.model.DownloadSettings(
@@ -316,7 +340,29 @@ class DataStoreSettingsRepository @Inject constructor(
             it[FADE_OUT_SECONDS] = audio.fadeOutSeconds.coerceIn(1, 10)
             it[FADE_ON_RESUME] = audio.fadeOnResume
             it[FADE_ON_SKIP] = audio.fadeOnSkip
+            it[MONO_AUDIO] = audio.monoAudio
+            it[AUDIO_QUALITY] = audio.streamQuality.name
         }
+    }
+
+    override suspend fun setHearingCapPercent(percent: Int) {
+        store.edit { it[HEARING_CAP_PERCENT] = if (percent in HEARING_CAP_CHOICES) percent else 100 }
+    }
+
+    override suspend fun setHearingWarningEnabled(enabled: Boolean) {
+        store.edit { it[HEARING_WARNING_ENABLED] = enabled }
+    }
+
+    override suspend fun setAutoBackup(enabled: Boolean, uri: String?, intervalDays: Int) {
+        store.edit {
+            it[AUTO_BACKUP_ENABLED] = enabled
+            if (uri == null) it.remove(AUTO_BACKUP_URI) else it[AUTO_BACKUP_URI] = uri
+            it[AUTO_BACKUP_INTERVAL_DAYS] = if (intervalDays in AUTO_BACKUP_INTERVALS) intervalDays else 7
+        }
+    }
+
+    override suspend fun setAutoBackupLastAt(epochMs: Long) {
+        store.edit { it[AUTO_BACKUP_LAST_AT] = epochMs }
     }
 
     override suspend fun setSkipIntro(enabled: Boolean) { store.edit { it[SKIP_INTRO_ON] = enabled } }
@@ -482,6 +528,7 @@ class DataStoreSettingsRepository @Inject constructor(
     override suspend fun setFont(font: AppFont) { store.edit { it[FONT] = font.name } }
     override suspend fun setTextColor(color: TextColor) { store.edit { it[TEXT_COLOR] = color.name } }
     override suspend fun setDataSaver(enabled: Boolean) { store.edit { it[DATA_SAVER] = enabled } }
+    override suspend fun setReduceMotion(enabled: Boolean) { store.edit { it[REDUCE_MOTION] = enabled } }
     override suspend fun setLanguage(language: AppLanguage) { store.edit { it[LANGUAGE_KEY] = language.name } }
     override suspend fun setLanguageIfUnset(language: AppLanguage): Boolean {
         var wrote = false
@@ -531,6 +578,16 @@ class DataStoreSettingsRepository @Inject constructor(
         val FADE_OUT_SECONDS = intPreferencesKey("fade_out_seconds")
         val FADE_ON_RESUME = booleanPreferencesKey("fade_on_resume")
         val FADE_ON_SKIP = booleanPreferencesKey("fade_on_skip")
+        val MONO_AUDIO = booleanPreferencesKey("mono_audio")
+        val AUDIO_QUALITY = stringPreferencesKey("audio_quality")
+        val HEARING_CAP_PERCENT = intPreferencesKey("hearing_cap_percent")
+        val HEARING_WARNING_ENABLED = booleanPreferencesKey("hearing_warning_enabled")
+        val HEARING_CAP_CHOICES = setOf(50, 60, 70, 80, 90, 100)
+        val AUTO_BACKUP_ENABLED = booleanPreferencesKey("auto_backup_enabled")
+        val AUTO_BACKUP_URI = stringPreferencesKey("auto_backup_uri")
+        val AUTO_BACKUP_INTERVAL_DAYS = intPreferencesKey("auto_backup_interval_days")
+        val AUTO_BACKUP_LAST_AT = longPreferencesKey("auto_backup_last_at")
+        val AUTO_BACKUP_INTERVALS = setOf(1, 7, 30)
         val GESTURE_DOUBLE_TAP_ARTWORK = stringPreferencesKey("gesture_double_tap_artwork")
         val GESTURE_DOUBLE_TAP_RIGHT = stringPreferencesKey("gesture_double_tap_right")
         val GESTURE_SWIPE_UP = stringPreferencesKey("gesture_swipe_up")

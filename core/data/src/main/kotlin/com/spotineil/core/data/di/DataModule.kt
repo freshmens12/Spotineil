@@ -71,6 +71,8 @@ object DatabaseModule {
     @Provides fun followedPodcastDao(db: SpotineilDatabase): com.spotineil.core.data.db.FollowedPodcastDao = db.followedPodcastDao()
     @Provides fun userPlaylistDao(db: SpotineilDatabase): com.spotineil.core.data.db.UserPlaylistDao = db.userPlaylistDao()
     @Provides fun playLogDao(db: SpotineilDatabase): com.spotineil.core.data.db.PlayLogDao = db.playLogDao()
+    @Provides fun playlistFolderDao(db: SpotineilDatabase): com.spotineil.core.data.db.PlaylistFolderDao = db.playlistFolderDao()
+    @Provides fun lyricsIndexDao(db: SpotineilDatabase): com.spotineil.core.data.db.LyricsIndexDao = db.lyricsIndexDao()
 }
 
 @Module
@@ -93,6 +95,7 @@ abstract class RepositoryModule {
     @Binds abstract fun freeMusic(impl: com.spotineil.core.data.repository.DefaultFreeMusicRepository): com.spotineil.core.data.repository.FreeMusicRepository
     @Binds abstract fun radio(impl: com.spotineil.core.data.repository.DefaultRadioRepository): com.spotineil.core.data.repository.RadioRepository
     @Binds abstract fun liked(impl: com.spotineil.core.data.repository.DefaultLikedMediaRepository): com.spotineil.core.data.repository.LikedMediaRepository
+    @Binds abstract fun userPlaylistSource(impl: com.spotineil.core.data.repository.UserPlaylistRepository): com.spotineil.core.data.repository.UserPlaylistSource
     @Binds abstract fun recents(impl: com.spotineil.core.data.repository.DefaultRecentsRepository): com.spotineil.core.data.repository.RecentsRepository
     @Binds abstract fun podcasts(impl: com.spotineil.core.data.repository.DefaultPodcastRepository): com.spotineil.core.data.repository.PodcastRepository
     @Binds abstract fun archive(impl: com.spotineil.core.data.repository.DefaultArchiveRepository): com.spotineil.core.data.repository.ArchiveRepository

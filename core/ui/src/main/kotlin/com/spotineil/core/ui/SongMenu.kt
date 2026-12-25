@@ -232,7 +232,12 @@ fun AddToPlaylistSheet(
                         }.padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CoverImage(p.coverUrl, null, Modifier.size(44.dp), shape = RoundedCornerShape(4.dp))
+                        CoverImage(
+                            p.coverPath?.let { java.io.File(it).toURI().toString() } ?: p.coverUrl,
+                            null,
+                            Modifier.size(44.dp),
+                            shape = RoundedCornerShape(4.dp),
+                        )
                         Column(Modifier.padding(start = 12.dp)) {
                             Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(pluralStringResource(R.plurals.ui_song_count, p.songCount, p.songCount), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

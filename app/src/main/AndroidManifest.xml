@@ -32,6 +32,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.Spotineil"
         tools:targetApi="34">
@@ -104,6 +105,19 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- WorkManager (used only for Glance home-screen widget sessions) starts on demand via
+             SpotineilApplication.getWorkManagerConfiguration. Removing its default initializer
+             stops it from initializing and starting its job service on every app launch. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                tools:node="remove" />
+        </provider>
 
         <!-- Shares the downloaded update APK with the system installer. -->
         <provider
@@ -221,6 +235,48 @@
         <receiver
             android:name=".ui.GoalsReminderReceiver"
             android:exported="false" />
+
+        <!-- Automatic local-file backup (inexact alarm; only armed while the user enables it). -->
+        <receiver
+            android:name=".AutoBackupReceiver"
+            android:exported="false" />
+
+        <!-- Daily new-release check for followed artists (inexact alarm at 09:00 while any is followed). -->
+        <receiver
+            android:name=".NewReleaseReceiver"
+            android:exported="false" />
+
+        <!-- Quick Settings tiles: Shuffle Liked, Sleep timer, Party mode. -->
+        <service
+            android:name=".qs.ShuffleLikedTile"
+            android:label="@string/qs_shuffle_liked"
+            android:icon="@drawable/ic_widget_shuffle"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".qs.SleepTimerTile"
+            android:label="@string/qs_sleep_timer"
+            android:icon="@drawable/ic_tile_sleep"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".qs.PartyModeTile"
+            android:label="@string/qs_party_mode"
+            android:icon="@drawable/ic_tile_party"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <!-- Android Auto: local-file browsing/playback via LocalPlaybackService (MediaLibraryService). -->
         <meta-data

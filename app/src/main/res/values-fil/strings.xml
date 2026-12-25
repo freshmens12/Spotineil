@@ -117,4 +117,19 @@
     <string name="support_popup_primary">Suportahan ang Developer</string>
     <string name="support_popup_later">Baka mamaya na</string>
     <string name="support_popup_close">Isara</string>
+    <!-- Quick Settings tiles: Shuffle Liked, Sleep timer, Party mode. -->
+    <string name="qs_shuffle_liked">I-shuffle ang mga gusto</string>
+    <string name="qs_shuffle_tap">I-tap para i-shuffle</string>
+    <string name="qs_shuffle_playing">Tumutugtog</string>
+    <string name="qs_sleep_timer">Sleep timer</string>
+    <string name="qs_party_mode">Party mode</string>
+    <string name="qs_sleep_off">Naka-off</string>
+    <string name="qs_sleep_min_left">%1$d min ang natitira</string>
+    <string name="qs_sleep_end_of_track">Pagkatapos ng kanta</string>
+    <string name="qs_party_locked">Naka-lock</string>
+    <string name="qs_party_start">I-tap para simulan</string>
+    <string name="new_release_title">Bagong release</string>
+    <string name="new_release_body">%1$d bagong release mula sa mga artist na sinusundan mo</string>
+    <string name="new_release_body_one">May bagong release ang %1$s: %2$s</string>
+    <string name="new_releases_channel">Mga bagong release</string>
 </resources>

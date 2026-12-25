@@ -6,6 +6,7 @@
     <string name="player_auto_playlists">Your playlists</string>
     <string name="player_auto_recent">Recently played</string>
     <string name="player_auto_local">On this device</string>
+    <string name="player_auto_downloads">Downloads</string>
     <string name="yt_download_started">Downloading “%1$s”…</string>
     <string name="yt_download_done">Saved to %2$s: %1$s</string>
     <string name="yt_download_channel">Downloads</string>
@@ -37,4 +38,14 @@
     <string name="voice_not_found">I couldn’t find that song</string>
     <string name="voice_nothing_playing">Nothing is playing</string>
     <string name="voice_not_understood">I didn’t understand that. Try “play Summer Crush”, “pause”, “next”, “forward 10 seconds” or “2x speed”.</string>
+    <string name="voice_shuffling">Shuffling %1$d liked songs</string>
+    <string name="voice_no_liked">You have no liked songs yet</string>
+    <string name="voice_playlist_playing">Playing playlist “%1$s”</string>
+    <string name="voice_playlist_not_found">I couldn’t find a playlist called “%1$s”</string>
+    <string name="voice_playlist_empty">“%1$s” has no songs yet</string>
+    <string name="voice_liked">Added “%1$s” to Liked Songs</string>
+    <string name="voice_already_liked">“%1$s” is already in Liked Songs</string>
+    <string name="voice_unliked">Removed “%1$s” from Liked Songs</string>
+    <string name="voice_already_unliked">“%1$s” is not in Liked Songs</string>
+    <string name="voice_cannot_like">This song can’t be liked</string>
 </resources>

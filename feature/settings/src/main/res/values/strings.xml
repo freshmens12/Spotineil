@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Settings</string>
+    <string name="settings_loading">Loading settings…</string>
+    <string name="settings_load_failed">Your settings could not be loaded.</string>
+    <string name="settings_retry">Try again</string>
     <string name="settings_search">Search settings</string>
     <string name="settings_search_empty">No settings found</string>
     <string name="settings_search_close">Close search</string>
@@ -151,6 +154,7 @@
     <string name="settings_theme_soft_glass">Soft glass</string>
     <string name="settings_theme_midnight">Midnight blue</string>
     <string name="settings_theme_sepia">Sepia paper</string>
+    <string name="settings_theme_high_contrast">High contrast</string>
     <string name="settings_background">Background</string>
     <string name="settings_background_desc">Your own picture or video behind every screen</string>
     <string name="settings_background_theme">Theme background</string>
@@ -162,10 +166,14 @@
     <string name="settings_accent">Accent color</string>
     <string name="settings_text_size">Text size</string>
     <string name="settings_text_size_desc">How big the text in the app is</string>
+    <string name="settings_reduce_motion">Reduce motion</string>
+    <string name="settings_reduce_motion_desc">Stop decorative movement like moving covers, animations and the moving background</string>
     <string name="settings_text_small">Small</string>
     <string name="settings_text_normal">Normal</string>
     <string name="settings_text_large">Large</string>
     <string name="settings_text_larger">Larger</string>
+    <string name="settings_text_xlarge">Extra large</string>
+    <string name="settings_text_huge">Huge</string>
     <string name="settings_font">Font</string>
     <string name="settings_font_manrope">Manrope (default)</string>
     <string name="settings_font_sans">Sans serif</string>
@@ -212,6 +220,7 @@
     <string name="settings_language_en">English</string>
     <string name="settings_language_es">Español</string>
     <string name="settings_language_fil">Tagalog</string>
+    <string name="settings_language_pt">Português</string>
     <string name="settings_logout">Log out</string>
     <string name="settings_logout_confirm">You\'ll need to log in with Spotify again to use Spotineil.</string>
     <string name="settings_cancel">Cancel</string>
@@ -342,4 +351,34 @@
     <string name="settings_google_signed_in">Signed in as %1$s</string>
     <string name="settings_google_saved">Your playlists and history are saved on this account</string>
     <string name="settings_google_failed">Google sign in did not work. Try again.</string>
+    <string name="settings_hearing_cap">Volume cap</string>
+    <string name="settings_hearing_cap_desc">Keeps playback below the full volume of the phone.</string>
+    <string name="settings_hearing_cap_off">Off</string>
+    <string name="settings_hearing_cap_percent">%1$d%%</string>
+    <string name="settings_hearing_warning">Loud listening reminder</string>
+    <string name="settings_hearing_warning_desc">Shows a reminder after an hour of loud listening.</string>
+    <string name="settings_mono_audio">Mono audio</string>
+    <string name="settings_mono_audio_desc">Plays left and right channels together, so both are heard in one earphone. Takes effect from the next song.</string>
+    <string name="settings_audio_quality">Audio quality</string>
+    <string name="settings_audio_quality_desc">Lower quality uses less data. Applies from the next song.</string>
+    <string name="settings_audio_quality_low">Low</string>
+    <string name="settings_audio_quality_normal">Normal</string>
+    <string name="settings_audio_quality_high">High</string>
+    <string name="settings_auto_backup">Automatic backup</string>
+    <string name="settings_auto_backup_desc">Saves the backup file on a schedule</string>
+    <string name="settings_auto_backup_file">Backup file</string>
+    <string name="settings_auto_backup_file_desc">Where the automatic backup is saved</string>
+    <string name="settings_auto_backup_choose">Choose a file</string>
+    <string name="settings_auto_backup_frequency">How often</string>
+    <string name="settings_auto_backup_daily">Daily</string>
+    <string name="settings_auto_backup_weekly">Weekly</string>
+    <string name="settings_auto_backup_monthly">Monthly</string>
+    <string name="settings_auto_backup_last">Last backup</string>
+    <string name="settings_auto_backup_never">Never</string>
+    <string name="settings_auto_backup_now">Back up now</string>
+    <string name="settings_auto_backup_google">Your library also saves to your Google account while you are signed in.</string>
+    <string name="autoplay_blocked_title">Blocked from autoplay</string>
+    <string name="autoplay_blocked_empty">No blocked artists or songs.</string>
+    <string name="autoplay_blocked_unblock">Unblock</string>
+    <string name="autoplay_blocked_clear">Clear all</string>
 </resources>

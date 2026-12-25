@@ -157,3 +157,40 @@ object PortablePlaylistFile {
 
     private fun clean(s: String): String = s.replace('|', '/').replace('\n', ' ').replace('\r', ' ').trim()
 }
+
+/** One line of a text list: title and optional artist. */
+data class TextListEntry(val title: String, val artist: String)
+
+const val MAX_TEXT_LIST_LINES = 200
+
+/**
+ * Reads a plain text list of "Title - Artist" lines (also accept an en dash). Blank lines and
+ * lines starting with # are skipped. Duplicates and empty titles are dropped, in line order,
+ * up to [MAX_TEXT_LIST_LINES].
+ */
+fun parseTextList(text: String): List<TextListEntry> {
+    val seen = HashSet<String>()
+    val out = ArrayList<TextListEntry>()
+    text.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n').lineSequence().forEach { raw ->
+        if (out.size >= MAX_TEXT_LIST_LINES) return out
+        val line = raw.removePrefix("\uFEFF").trim()
+        if (line.isEmpty() || line.startsWith("#")) return@forEach
+        val hyphen = line.indexOf(" - ").takeIf { it >= 0 } ?: Int.MAX_VALUE
+        val ndash = line.indexOf(" \u2013 ").takeIf { it >= 0 } ?: Int.MAX_VALUE
+        val split = minOf(hyphen, ndash)
+        val title: String
+        val artist: String
+        if (split == Int.MAX_VALUE) {
+            title = line
+            artist = ""
+        } else {
+            title = line.take(split).trim()
+            artist = line.drop(split + 3).trim()
+        }
+        if (title.isEmpty()) return@forEach
+        val key = title.lowercase() + "\u0000" + artist.lowercase()
+        if (!seen.add(key)) return@forEach
+        out += TextListEntry(title, artist)
+    }
+    return out
+}

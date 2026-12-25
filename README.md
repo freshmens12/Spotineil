@@ -38,10 +38,13 @@ Everything below is free, with no account and no ads.
 - **Start radio**, **Play similar**, **playlist radio** and autoplay when the queue runs out.
 - **YouTube links open in Spotineil**: tap or share a YouTube or YouTube Music link and it plays here, audio only.
 - **Listen Party**: start a party or join one with a code (or from the list of public parties), up to 100 people, all hearing the same song. Chat, ask the host for songs, and pick a party look.
-- **Voice control**: the mic on Home, in car mode and in party mode plays any song you name, and understands "pause", "next", "forward 10 seconds" and "2x speed".
+- **Voice control**: the mic on Home, in car mode and in party mode plays any song you name, understands "pause", "next", "forward 10 seconds" and "2x speed", and can shuffle your Liked Songs, play one of your playlists ("play my playlist Road Trip") or like and unlike the song playing ("like this song").
 - **Spotineil Wrapped**: minutes listened, top songs and top artists for this month, this year or all time, with a card you can share. Counted on your phone only.
 - **Listening map**: a calendar of how much you listened each day, and a year-by-year list with minutes, songs and your most-played artist.
 - **Daily timeline and listening goals**: every song you played on any day, with how long you listened, plus daily and weekly minute goals with streaks and an optional reminder.
+- **New releases from followed artists**: follow an artist on their page and see their new albums and singles in Your Library → **Followed artists** and on Home. A daily check (about 09:00) posts a notification when something new appears.
+- **On this day**: Your Library → **On this day** shows the songs you played on this date last year and last month.
+- **Block from autoplay**: in the YouTube player, keep an artist or a song out of radio, Play similar and autoplay; manage the list in Settings → Library → **Blocked from autoplay**.
 
 ### 🎬 Music videos
 - Switch between **Song** and **Video** at the top of Now playing, or tap the cover.
@@ -69,7 +72,7 @@ Everything below is free, with no account and no ads.
 - **Apple Music animated artwork** when an album has one.
 - Swipe the cover to skip, slide between songs, mini player and queue (reorder, remove, save as playlist).
 - **Car mode** (just the song and very large buttons, with a mic button to ask for a song), **party mode** (car mode with an optional 4-digit passcode so nobody can skip, pause or leave, also from the notification, lock screen, Bluetooth or widgets), **sleep timer** that fades out, and an output picker (Bluetooth, wired, cast).
-- Controls on the **notification, lock screen and Bluetooth**, with a like button, and **Android Auto**. Ask the Assistant to "play … on Spotineil".
+- Controls on the **notification, lock screen and Bluetooth**, with a like button, and **Android Auto** (Liked Songs, **Downloads**, Your playlists, Recently played and On this device). Ask the Assistant to "play … on Spotineil".
 - **Play on a TV or speaker**: songs saved on your phone can play on most smart TVs and network speakers (DLNA).
 - **Unplug your headphones** and the music fades out and pauses, instead of playing on the speaker.
 - **App shortcuts**: touch and hold the Spotineil icon for Liked Songs, Downloads, Wrapped and Shuffle Liked Songs.
@@ -82,12 +85,17 @@ Everything below is free, with no account and no ads.
 - **Lyrics your way**: nudge a song's lyrics earlier or later when they are out of time, save your favourite lines into a collection, and pick the lyrics' highlight, animation, background, layout, font and size.
 - The line being sung **under the song name**, in the **notification and on the lock screen**.
 - **Translated lyrics** in your app language, shown under the original.
-- **Karaoke mode** with AI **vocals off**: the singer's voice is removed on your phone, without stopping the music.
+- **Karaoke mode** with AI **vocals off**: the singer's voice is removed on your phone, without stopping the music. **A–B repeat** in the karaoke header sets point A, then point B, and loops that part for practice.
 - Share a lyric line as a picture.
 
 ### 🔊 Sound
 - **Crossfade** or **AutoMix** between songs, gapless within an album.
 - **Equalizer** with presets (Flat, Bass boost, Vocal, Rock, Pop, Treble) or your own 5 bands. Save your own curves by name, and export or import them as a small file.
+- **Hearing protection**: a **Volume cap** (Off, 90%, 80%, 70%, 60% or 50%) that keeps playback below the phone's full volume, and a reminder after an hour of loud listening with a **Lower the volume** button.
+- **Mono audio**: plays left and right channels together, so both are heard in one earphone.
+- **Audio quality**: Low, Normal or High for streamed songs, to use less mobile data.
+- **More sleep timer ends**: stop at the **End of album** or **After 2, 3, 5 or 10 songs**.
+- **Queue history and multi-select**: play a song that already played from the **Played** list, and select several upcoming songs to move them to the top or the end, or remove them.
 - **Volume leveling** that brings quiet songs up, **skip silence**, and **podcast speed** (0.75× to 2×).
 
 ### 📻 More free music, radio and podcasts
@@ -97,22 +105,27 @@ Everything below is free, with no account and no ads.
 - Each episode shows how much is left, or **Played**, and each show can have its own speed.
 
 ### 📚 Your library
-- **Liked Songs**, **your own playlists** (create, rename, reorder, delete, export and import as .json or .m3u to move them to another phone), **smart playlists** that fill themselves (Recently added, Never played, Top this month / year / all time, Forgotten gems) and **History** of every song you played, with a filter box.
+- **Liked Songs**, **your own playlists** (create, rename, reorder, delete, export and import as .json, .m3u, or a plain text list of Title - Artist lines to move them to another phone), **smart playlists** that fill themselves (Recently added, Never played, Top this month / year / all time, Forgotten gems) and **History** of every song you played, with a filter box.
+- **Smart playlists of your own**: make a list from rules (artist, the year a song was added, played or not played in the last N days, shortest and longest length); it fills itself every time you open it. The six built-in smart playlists are in Your Library too.
+- **Playlist folders and covers**: put your playlists in folders, and pick your own cover picture for a playlist.
+- **Find by lyrics**: search your saved songs by a word in the lyrics.
+- **Automatic backup**: save the backup file to a file you pick, daily, weekly or monthly.
 - Followed podcasts, saved stations, and the **music files on your phone** (which you can also delete from the app).
 - **Shared playlists**: share one of your playlists with a code, and friends who join it can add and remove songs too.
 - **Playlist cleanup**: find duplicates, songs that are no longer available and songs you have not played in 90 days, then choose what to remove (with undo).
-- **Backup & restore**: save everything to a file and bring it back on any phone.
+- **Backup & restore**: save everything to a file and bring it back on any phone. Automatic backup saves it on a schedule too.
 - Your library is kept on your phone. If you sign in with Google (optional), it is also saved to that account, so it comes back on another phone.
 
 ### 📱 Widgets
-- Nine home-screen widgets: **Your playlists** (tap to shuffle), **Player** (2×2), **Now playing** (4×1), **Now playing with progress** (4×2), **Quick picks**, **Mini player** (2×1), **Quick actions** (4×1), **Recently played** (4×2) and **Lyrics** (4×2, the line being sung). The player widgets show the sung line too, and have tap-to-jump and −10s / +10s. Long-press your Home screen, tap Widgets and pick Spotineil.
+- Nine home-screen widgets: **Your playlists** (tap to shuffle), **Player** (2×2), **Now playing** (4×1), **Now playing with progress** (4×2), **Quick picks**, **Mini player** (2×1), **Quick actions** (4×1), **Recently played** (4×2) and **Lyrics** (4×2, the line being sung). The player widgets show the sung line too, and have tap-to-jump and −10s / +10s. Long-press your Home screen, tap Widgets and pick Spotineil. On phones that offer lock screen widgets (Android 16 QPR1 and later on some phones), **Now playing**, **Player**, **Lyrics** and **Quick actions** can sit on the lock screen too.
+- **Quick Settings tiles**: **Shuffle Liked** starts your Liked Songs shuffled, **Sleep timer** steps through Off, 15, 30 and 60 minutes and End of track, and **Party mode** opens the player to start party mode. Add them from the Quick Settings edit button.
 
 ### 🎨 Look and language
-- Themes: System, Light, Dark, AMOLED black, **Frosted glass**, **Soft glass**, **Midnight blue** and **Sepia paper**, with 8 accent colours.
+- Themes: System, Light, Dark, AMOLED black, **Frosted glass**, **Soft glass**, **Midnight blue**, **Sepia paper** and **High contrast**, with 8 accent colours.
 - **Your own background**: pick a picture or a video from your phone and it sits behind every screen. A video loops silently while the app is open and pauses when you leave it.
-- **Text size, font and text colour** of your choice, with a preview of each.
+- **Text size, font and text colour** of your choice, with a preview of each, plus **Reduce motion** to stop decorative movement.
 - **Settings by category**, with a search box to find any setting.
-- English, Spanish and Tagalog, or Automatic (follows your phone).
+- English, Spanish, Tagalog and Portuguese, or Automatic (follows your phone).
 - On tablets and wide screens, smart playlists, Liked Songs, History, Wrapped and the listening map open next to the list.
 
 ### 🛠️ Updates and help

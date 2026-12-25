@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_songs">%1$d músicas</string>
+    <string name="playlist_public">Pública</string>
+    <string name="playlist_private">Privada</string>
+    <string name="playlist_collaborative">Colaborativa</string>
+    <string name="playlist_follow">Seguir playlist</string>
+    <string name="playlist_unfollow">Deixar de seguir a playlist</string>
+    <string name="playlist_edit_details">Editar detalhes</string>
+    <string name="playlist_reorder">Editar músicas</string>
+    <string name="playlist_done">Concluir</string>
+    <string name="playlist_remove">Remover</string>
+    <string name="playlist_drag">Arraste para reordenar</string>
+    <string name="playlist_name">Nome</string>
+    <string name="playlist_description">Descrição</string>
+    <string name="playlist_save">Salvar</string>
+    <string name="playlist_cancel">Cancelar</string>
+    <string name="playlist_saved">Playlist atualizada</string>
+</resources>

@@ -14,7 +14,11 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,6 +41,7 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -72,21 +77,63 @@ import com.spotineil.core.player.SleepTimerState
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun QueueSheet(viewModel: PlayerViewModel, onDismiss: () -> Unit) {
     val queue by viewModel.queue.collectAsStateWithLifecycle()
     val error by viewModel.queueError.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.loadQueue() }
+    var selecting by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(setOf<Int>()) }
+    val leaveSelection = { selecting = false; selected = emptySet<Int>() }
 
-    ModalBottomSheet(containerColor = sheetContainer(), onDismissRequest = onDismiss) {
+    ModalBottomSheet(containerColor = sheetContainer(), onDismissRequest = { leaveSelection(); onDismiss() }) {
         Column(Modifier.navigationBarsPadding().heightIn(min = 240.dp)) {
             var naming by remember { mutableStateOf(false) }
             val context = LocalContext.current
+            val q = queue
+            val reorderable = q?.isReorderable == true
+            val canSelect = reorderable && q?.upcoming?.isNotEmpty() == true
+            val validSelected = selected.filter { q != null && it in q.upcoming.indices }.toSet()
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.player_queue), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                if (queue?.isReorderable == true) {
-                    TextButton(onClick = { naming = true }) { Text(stringResource(R.string.player_save_queue)) }
+                if (selecting) {
+                    Text(
+                        stringResource(R.string.player_queue_selected_count, validSelected.size),
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = leaveSelection) { Text(stringResource(R.string.player_queue_done)) }
+                } else {
+                    Text(stringResource(R.string.player_queue), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    if (canSelect) {
+                        TextButton(onClick = { selected = emptySet(); selecting = true }) { Text(stringResource(R.string.player_queue_select)) }
+                    }
+                    if (reorderable) {
+                        TextButton(onClick = { naming = true }) { Text(stringResource(R.string.player_save_queue)) }
+                    }
+                }
+            }
+            if (selecting) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        onClick = { selected = q?.upcoming?.indices?.toSet() ?: emptySet() },
+                        enabled = canSelect,
+                    ) { Text(stringResource(R.string.player_queue_select_all)) }
+                    TextButton(
+                        onClick = { viewModel.moveQueueSelectionToTop(validSelected); leaveSelection() },
+                        enabled = validSelected.isNotEmpty(),
+                    ) { Text(stringResource(R.string.player_queue_move_top)) }
+                    TextButton(
+                        onClick = { viewModel.moveQueueSelectionToEnd(validSelected); leaveSelection() },
+                        enabled = validSelected.isNotEmpty(),
+                    ) { Text(stringResource(R.string.player_queue_move_end)) }
+                    TextButton(
+                        onClick = { viewModel.removeQueueSelection(validSelected); leaveSelection() },
+                        enabled = validSelected.isNotEmpty(),
+                    ) { Text(stringResource(R.string.player_queue_remove_selected), color = MaterialTheme.colorScheme.error) }
                 }
             }
             if (naming) {
@@ -102,35 +149,60 @@ fun QueueSheet(viewModel: PlayerViewModel, onDismiss: () -> Unit) {
                     },
                 )
             }
-            val q = queue
             when {
                 error != null -> ErrorState(error!!, onRetry = { viewModel.loadQueue() })
                 q == null -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator() }
                 else -> {
-                    q.current?.let {
-                        Text(stringResource(R.string.player_now_playing), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp))
-                        QueueRow(it, dragHandle = null)
-                    }
-                    Text(
-                        stringResource(if (q.isReorderable) R.string.player_next_up_reorder else R.string.player_next_up),
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp),
-                    )
-                    if (q.upcoming.isEmpty()) {
-                        Text(stringResource(R.string.player_queue_empty), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
                     val listState = rememberLazyListState()
                     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
                         viewModel.moveQueueItem(from.index, to.index)
                     }
                     LazyColumn(state = listState) {
+                        if (q.history.isNotEmpty()) {
+                            item { QueueHeader(stringResource(R.string.player_queue_history)) }
+                            itemsIndexed(q.history, key = { index, it -> "h:$index:${it.key}" }) { index, item ->
+                                QueueRow(item, dragHandle = null, onClick = { viewModel.playQueueItemHistory(index) })
+                            }
+                        }
+                        item { QueueHeader(stringResource(R.string.player_now_playing)) }
+                        q.current?.let { current ->
+                            item(key = "current:${current.key}") { QueueRow(current, dragHandle = null) }
+                        }
+                        item {
+                            QueueHeader(stringResource(if (q.isReorderable) R.string.player_next_up_reorder else R.string.player_next_up))
+                        }
+                        if (q.upcoming.isEmpty()) {
+                            item {
+                                Text(stringResource(R.string.player_queue_empty), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                         itemsIndexed(q.upcoming, key = { _, it -> it.key }) { index, item ->
-                            if (q.isReorderable) {
+                            if (selecting && q.isReorderable) {
+                                val checked = index in validSelected
+                                Surface(tonalElevation = if (checked) 8.dp else 0.dp) {
+                                    QueueRow(
+                                        item,
+                                        dragHandle = null,
+                                        onClick = { selected = if (checked) validSelected - index else validSelected + index },
+                                        trailing = {
+                                            Checkbox(
+                                                checked = checked,
+                                                onCheckedChange = { on -> selected = if (on) validSelected + index else validSelected - index },
+                                            )
+                                        },
+                                    )
+                                }
+                            } else if (q.isReorderable) {
                                 ReorderableItem(reorderState, key = item.key) { dragging ->
                                     Surface(tonalElevation = if (dragging) 8.dp else 0.dp) {
-                                        QueueRow(item, onRemove = { viewModel.removeQueueItem(index) }, dragHandle = {
-                                            Icon(Icons.Rounded.DragHandle, stringResource(R.string.player_drag), Modifier.draggableHandle().padding(12.dp))
-                                        })
+                                        QueueRow(
+                                            item,
+                                            onRemove = { viewModel.removeQueueItem(index) },
+                                            onLongClick = if (canSelect) ({ selecting = true; selected = setOf(index) }) else null,
+                                            dragHandle = {
+                                                Icon(Icons.Rounded.DragHandle, stringResource(R.string.player_drag), Modifier.draggableHandle().padding(12.dp))
+                                            },
+                                        )
                                     }
                                 }
                             } else {
@@ -145,18 +217,40 @@ fun QueueSheet(viewModel: PlayerViewModel, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun QueueRow(item: QueueItem, dragHandle: (@Composable () -> Unit)?, onRemove: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun QueueHeader(text: String) {
+    Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp))
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun QueueRow(
+    item: QueueItem,
+    dragHandle: (@Composable () -> Unit)?,
+    onRemove: (() -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val rowModifier = if (onClick != null || onLongClick != null) {
+        Modifier.fillMaxWidth().combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongClick).padding(horizontal = 16.dp, vertical = 6.dp)
+    } else {
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+    }
+    Row(rowModifier, verticalAlignment = Alignment.CenterVertically) {
         CoverImage(item.imageUrl, null, Modifier.size(44.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(item.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(item.artists, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
-        if (onRemove != null) {
-            IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, stringResource(R.string.player_remove_from_queue)) }
+        if (trailing != null) {
+            trailing()
+        } else {
+            if (onRemove != null) {
+                IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, stringResource(R.string.player_remove_from_queue)) }
+            }
+            dragHandle?.invoke()
         }
-        dragHandle?.invoke()
     }
 }
 
@@ -326,10 +420,20 @@ fun SleepTimerSheet(current: SleepTimerState, onSelect: (SleepTimerOption?) -> U
             if (current.endOfTrack) {
                 Text(stringResource(R.string.player_sleep_end_of_track_active), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.primary)
             }
+            if (current.endOfAlbum) {
+                Text(stringResource(R.string.player_sleep_end_of_album_active), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.primary)
+            }
+            current.songsLeft?.let { left ->
+                Text(stringResource(R.string.player_sleep_after_songs_active, left), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.primary)
+            }
             listOf(5, 15, 30, 45, 60).forEach { m ->
                 SheetOption(stringResource(R.string.player_sleep_minutes, m)) { onSelect(SleepTimerOption.Minutes(m)); onDismiss() }
             }
             SheetOption(stringResource(R.string.player_sleep_end_of_track)) { onSelect(SleepTimerOption.EndOfTrack); onDismiss() }
+            SheetOption(stringResource(R.string.player_sleep_end_of_album)) { onSelect(SleepTimerOption.EndOfAlbum); onDismiss() }
+            listOf(2, 3, 5, 10).forEach { n ->
+                SheetOption(stringResource(R.string.player_sleep_after_songs, n)) { onSelect(SleepTimerOption.AfterSongs(n)); onDismiss() }
+            }
             if (current.isActive) {
                 SheetOption(stringResource(R.string.player_sleep_off)) { onSelect(null); onDismiss() }
             }

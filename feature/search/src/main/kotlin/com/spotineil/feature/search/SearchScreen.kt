@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -278,7 +279,7 @@ private val tileColors = listOf(
 private fun CategoryTile(category: Category, index: Int, modifier: Modifier, onClick: () -> Unit) {
     Box(
         modifier
-            .height(96.dp)
+            .heightIn(min = 96.dp)
             .clip(MaterialTheme.shapes.medium)
             .background(Color(tileColors[index % tileColors.size]))
             .clickable(onClick = onClick)

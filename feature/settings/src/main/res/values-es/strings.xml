@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Ajustes</string>
+    <string name="settings_loading">Cargando ajustes…</string>
+    <string name="settings_load_failed">No se pudieron cargar tus ajustes.</string>
+    <string name="settings_retry">Intentar de nuevo</string>
     <string name="settings_search">Buscar ajustes</string>
     <string name="settings_search_empty">No se encontraron ajustes</string>
     <string name="settings_search_close">Cerrar búsqueda</string>
@@ -151,6 +154,7 @@
     <string name="settings_theme_soft_glass">Cristal transparente</string>
     <string name="settings_theme_midnight">Azul medianoche</string>
     <string name="settings_theme_sepia">Papel sepia</string>
+    <string name="settings_theme_high_contrast">Alto contraste</string>
     <string name="settings_background">Fondo</string>
     <string name="settings_background_desc">Tu propia imagen o vídeo detrás de todas las pantallas</string>
     <string name="settings_background_theme">Fondo del tema</string>
@@ -162,10 +166,14 @@
     <string name="settings_accent">Color de acento</string>
     <string name="settings_text_size">Tamaño del texto</string>
     <string name="settings_text_size_desc">Qué tan grande es el texto de la app</string>
+    <string name="settings_reduce_motion">Reducir movimiento</string>
+    <string name="settings_reduce_motion_desc">Detén el movimiento decorativo como portadas animadas, animaciones y el fondo en movimiento</string>
     <string name="settings_text_small">Pequeño</string>
     <string name="settings_text_normal">Normal</string>
     <string name="settings_text_large">Grande</string>
     <string name="settings_text_larger">Más grande</string>
+    <string name="settings_text_xlarge">Extra grande</string>
+    <string name="settings_text_huge">Enorme</string>
     <string name="settings_font">Fuente</string>
     <string name="settings_font_manrope">Manrope (predeterminada)</string>
     <string name="settings_font_sans">Sans serif</string>
@@ -196,6 +204,7 @@
     <string name="settings_language_en">English</string>
     <string name="settings_language_es">Español</string>
     <string name="settings_language_fil">Tagalog</string>
+    <string name="settings_language_pt">Português</string>
     <string name="settings_logout">Cerrar sesión</string>
     <string name="settings_logout_confirm">Tendrás que iniciar sesión con Spotify de nuevo para usar Spotineil.</string>
     <string name="settings_cancel">Cancelar</string>
@@ -342,4 +351,34 @@
     <string name="settings_google_failed">No funcionó el inicio de sesión con Google. Inténtalo otra vez.</string>
     <string name="settings_google_off">El panel no está configurado en esta versión.</string>
     <string name="settings_google_no_browser">No hay navegador para abrir la página de Google.</string>
+    <string name="settings_hearing_cap">Límite de volumen</string>
+    <string name="settings_hearing_cap_desc">Mantiene la reproducción por debajo del volumen máximo del teléfono.</string>
+    <string name="settings_hearing_cap_off">Desactivado</string>
+    <string name="settings_hearing_cap_percent">%1$d%%</string>
+    <string name="settings_hearing_warning">Aviso de volumen alto</string>
+    <string name="settings_hearing_warning_desc">Muestra un aviso tras una hora de escucha a volumen alto.</string>
+    <string name="settings_mono_audio">Audio mono</string>
+    <string name="settings_mono_audio_desc">Reproduce los canales izquierdo y derecho juntos, para oír ambos en un solo auricular. Se aplica desde la siguiente canción.</string>
+    <string name="settings_audio_quality">Calidad de audio</string>
+    <string name="settings_audio_quality_desc">Una calidad más baja usa menos datos. Se aplica desde la siguiente canción.</string>
+    <string name="settings_audio_quality_low">Baja</string>
+    <string name="settings_audio_quality_normal">Normal</string>
+    <string name="settings_audio_quality_high">Alta</string>
+    <string name="settings_auto_backup">Copia automática</string>
+    <string name="settings_auto_backup_desc">Guarda el archivo de copia según un horario</string>
+    <string name="settings_auto_backup_file">Archivo de copia</string>
+    <string name="settings_auto_backup_file_desc">Dónde se guarda la copia automática</string>
+    <string name="settings_auto_backup_choose">Elegir un archivo</string>
+    <string name="settings_auto_backup_frequency">Cada cuánto</string>
+    <string name="settings_auto_backup_daily">Diario</string>
+    <string name="settings_auto_backup_weekly">Semanal</string>
+    <string name="settings_auto_backup_monthly">Mensual</string>
+    <string name="settings_auto_backup_last">Última copia</string>
+    <string name="settings_auto_backup_never">Nunca</string>
+    <string name="settings_auto_backup_now">Copiar ahora</string>
+    <string name="settings_auto_backup_google">Tu biblioteca también se guarda en tu cuenta de Google mientras tienes la sesión abierta.</string>
+    <string name="autoplay_blocked_title">Bloqueados de la reproducción automática</string>
+    <string name="autoplay_blocked_empty">No hay artistas ni canciones bloqueados.</string>
+    <string name="autoplay_blocked_unblock">Desbloquear</string>
+    <string name="autoplay_blocked_clear">Borrar todo</string>
 </resources>

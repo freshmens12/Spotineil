@@ -16,6 +16,14 @@ sealed interface VoiceCommand {
     data class Speed(val speed: Float) : VoiceCommand
     /** Play the best match for these words. */
     data class PlayQuery(val query: String) : VoiceCommand
+    /** Play every Liked Songs entry, shuffled. */
+    data object ShuffleLiked : VoiceCommand
+    /** Play one of "Your playlists" by its name. */
+    data class PlayPlaylist(val name: String) : VoiceCommand
+    /** Add the song now playing to Liked Songs. */
+    data object LikeCurrent : VoiceCommand
+    /** Remove the song now playing from Liked Songs. */
+    data object UnlikeCurrent : VoiceCommand
     data object Unknown : VoiceCommand
 }
 
@@ -37,6 +45,17 @@ object VoiceCommands {
         speedOf(text)?.let { return VoiceCommand.Speed(it) }
         seekOf(text)?.let { return it }
 
+        // "shuffle my liked songs", "play my liked songs shuffled": a shuffle word and a liked word.
+        if (SHUFFLE_WORD.containsMatchIn(text) && LIKED_WORD.containsMatchIn(text)) {
+            return VoiceCommand.ShuffleLiked
+        }
+
+        // "play my playlist Road Trip", "put on the chill playlist".
+        if (PLAYLIST_WORD.containsMatchIn(text) && PLAYLIST_VERB.containsMatchIn(text)) {
+            val name = playlistName(text)
+            return if (name.isEmpty()) VoiceCommand.Unknown else VoiceCommand.PlayPlaylist(name)
+        }
+
         // "play Stop This Train", "play Skip to My Lou": after "play", a title wins over control words.
         if (text.startsWith("play ")) {
             val query = cleanQuery(text.removePrefix("play "))
@@ -54,6 +73,10 @@ object VoiceCommands {
         }
 
         if (PLAY_WORD.containsMatchIn(text)) return VoiceCommand.Play
+
+        // "unlike this song" before "like": "like" sits inside "unlike".
+        if (UNLIKE.containsMatchIn(text)) return VoiceCommand.UnlikeCurrent
+        if (LIKE.containsMatchIn(text)) return VoiceCommand.LikeCurrent
 
         // Nothing else recognised: the person said a title (or artist) only. Play what they said.
         if (NOT_A_SONG.containsMatchIn(text)) return VoiceCommand.Unknown
@@ -162,6 +185,42 @@ object VoiceCommands {
         "the", "a", "an", "some", "it",
     )
 
+    // ---- playlists ----
+
+    /** The playlist name inside "play my playlist Road Trip": filler words and "playlist" removed. */
+    private fun playlistName(text: String): String {
+        var name = PLAYLIST_WORD.replace(text, " ").replace(Regex("\\s+"), " ").trim()
+        val filler = Regex("^(?:play|put on|start|listen to|songs from|music from|from|my|the|a|some)\\s+")
+        while (true) {
+            val next = filler.replace(name, "").trim()
+            if (next == name) break
+            name = next
+        }
+        return if (name in PLAYLIST_FILLER) "" else name
+    }
+
+    private val PLAYLIST_FILLER = setOf(
+        "my", "the", "a", "an", "some", "from", "play", "put on", "start", "listen to",
+        "songs from", "music from", "playlist", "it", "that", "one",
+    )
+
+    /**
+     * Finds the playlist called [spoken] among [names]: exact name first (ignoring case and extra
+     * spaces), then the single playlist whose name contains the spoken words or is contained in
+     * them. Returns null when nothing matches or when more than one playlist could be meant.
+     */
+    fun matchPlaylist(spoken: String, names: List<String>): String? {
+        fun clean(value: String) = value.trim().lowercase().replace(Regex("\\s+"), " ")
+        val query = clean(spoken)
+        if (query.isEmpty()) return null
+        names.firstOrNull { clean(it) == query }?.let { return it }
+        val matches = names.filter { name ->
+            val cleanName = clean(name)
+            cleanName.isNotEmpty() && (cleanName.contains(query) || query.contains(cleanName))
+        }
+        return matches.singleOrNull()
+    }
+
     private val TIMES_X = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:x|times)\\b")
     private val FORWARD = Regex("\\b(?:forward|ahead|fast forward|jump forward|seek forward|skip forward)\\b(?:\\s+(?:by|for))?\\s+(.+)")
     private val BACKWARD = Regex("\\b(?:back|backward|rewind|go back|jump back|seek back|reverse)\\b(?:\\s+(?:by|for))?\\s+(.+)")
@@ -171,6 +230,14 @@ object VoiceCommands {
     /** What follows "play" when it is a control, not a title: "play next song". */
     private val CONTROL_ONLY = Regex("(?:next|previous|last)(?:\\s+(?:song|track|one))?")
     private val PLAY_WORD = Regex("\\b(play|resume|continue|unpause)\\b")
+    private val SHUFFLE_WORD = Regex("\\b(?:shuffle|shuffled|random|randomly|mix up)\\b")
+    private val LIKED_WORD = Regex("\\b(?:liked songs|liked|likes|favorites|favourites)\\b")
+    private val PLAYLIST_WORD = Regex("\\b(?:playlist|play list)\\b")
+    private val PLAYLIST_VERB = Regex("\\b(?:play|put on|start|listen to)\\b")
+    /** "unlike this song", "remove this song from liked songs". */
+    private val UNLIKE = Regex("\\bunlike\\b|\\bremove\\b.*\\b(?:liked|likes?)\\b")
+    /** "like this song", "heart this song", "add this song to liked songs". */
+    private val LIKE = Regex("\\b(?:like|heart)\\s+(?:this|it|the\\s+song|the\\s+track)\\b|\\b(?:add|save)\\b.*\\b(?:liked|likes?)\\b")
     private val PLAY_VERB = Regex(
         "\\b(?:play|put on|listen to|hear|start|search for|search|find|queue|stream|throw on)\\b\\s+(.+)",
     )

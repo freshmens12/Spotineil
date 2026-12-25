@@ -132,6 +132,22 @@ data class PartyMessage(
     val text: String,
     /** True when this phone sent it. */
     val mine: Boolean,
+    /** "chat" for a person's message, "system" for a join/leave notice. */
+    val kind: String = "chat",
+    /** The id of the message this one replies to, when any. */
+    val replyTo: String? = null,
+    /** The replied person's name, when the panel sent a preview. */
+    val replyName: String? = null,
+    /** The replied message's text (shortened by the panel), when sent. */
+    val replyText: String? = null,
+)
+
+/** "Want this next" votes on one upcoming song. */
+data class PartyVote(
+    val mediaId: String,
+    val count: Int,
+    val mine: Boolean,
+    val voters: List<String>,
 )
 
 /** One guest request in a party room: a song to add, or a look to change to. */
@@ -206,6 +222,12 @@ data class PartySnapshot(
      * (older panel): snapshots then apply unconditionally, exactly as polling always did.
      */
     val revision: Int = 0,
+    /** Votes on upcoming songs, keyed by media id. Empty on an older panel. */
+    val votes: List<PartyVote> = emptyList(),
+    /** True when the panel sent a votes array at all (even empty); an older panel hides the vote button. */
+    val hasVotes: Boolean = false,
+    /** Who added each queued song, parallel to [tracks]; null entries when unknown or old panel. */
+    val addedBy: List<String?> = emptyList(),
 )
 
 /** One public party in the discoverable list. [track] is the room's current song, encoded like [PartySnapshot.tracks]. */
@@ -241,6 +263,19 @@ data class SharedPlaylistState(
     val owner: String? = null,
     val members: List<String> = emptyList(),
     val tracks: List<String> = emptyList(),
+    /** Members who touched the playlist in the last 20 s (names). Empty on an older panel. */
+    val activeMembers: List<String> = emptyList(),
+    /** How many members are editing now. 0 on an older panel. */
+    val activeCount: Int = 0,
+)
+
+/** One comment on a song of a shared playlist. */
+data class SharedComment(
+    val id: String,
+    val name: String,
+    val text: String,
+    val createdAt: String,
+    val mine: Boolean,
 )
 
 /** What the phone was playing, for the panel's live list. */
@@ -434,6 +469,14 @@ class PanelClient @Inject constructor(
         val members = runCatching {
             obj["members"]?.jsonArray.orEmpty().mapNotNull { m -> m.jsonObject["name"]?.jsonPrimitive?.contentOrNullSafe() }
         }.getOrDefault(emptyList())
+        val activeMembers = runCatching {
+            obj["members"]?.jsonArray.orEmpty().mapNotNull { m ->
+                val o = m.jsonObject
+                val active = o["active"]?.jsonPrimitive?.contentOrNullSafe().let { it == "true" || it == "1" }
+                if (active) o["name"]?.jsonPrimitive?.contentOrNullSafe() else null
+            }
+        }.getOrDefault(emptyList())
+        val activeCount = obj["active_count"]?.jsonPrimitive?.contentOrNullSafe()?.toIntOrNull() ?: 0
         return SharedPlaylistState(
             code = code,
             name = obj["name"]?.jsonPrimitive?.contentOrNullSafe().orEmpty(),
@@ -441,6 +484,45 @@ class PanelClient @Inject constructor(
             owner = obj["owner"]?.jsonPrimitive?.contentOrNullSafe(),
             members = members,
             tracks = tracks,
+            activeMembers = activeMembers,
+            activeCount = activeCount,
+        )
+    }
+
+    /** Comments on one song of a shared playlist, oldest first. Null when unavailable (old panel, offline). */
+    fun sharedPlaylistComments(deviceId: String, code: String, mediaId: String): List<SharedComment>? {
+        val encoded = java.net.URLEncoder.encode(mediaId, "UTF-8")
+        val obj = get("/api/v1/collab/comments?device_id=$deviceId&code=$code&media_id=$encoded") ?: return null
+        return runCatching {
+            obj["comments"]?.jsonArray.orEmpty().mapNotNull { item -> sharedCommentOf(item.jsonObject) }
+        }.getOrNull()
+    }
+
+    /** Adds a comment on a shared playlist song. Null when the panel refused. */
+    fun addSharedPlaylistComment(deviceId: String, code: String, mediaId: String, text: String): SharedComment? =
+        post("/api/v1/collab/comments", buildJsonObject {
+            put("device_id", deviceId)
+            put("code", code)
+            put("media_id", mediaId)
+            put("text", text)
+        })?.let { obj -> runCatching { obj["comment"]?.jsonObject?.let(::sharedCommentOf) }.getOrNull() }
+
+    /** Deletes the caller's own comment. False when the panel refused. */
+    fun deleteSharedPlaylistComment(deviceId: String, code: String, id: String): Boolean {
+        val encoded = java.net.URLEncoder.encode(id, "UTF-8")
+        return call(
+            Request.Builder().url("$base/api/v1/collab/comments?device_id=$deviceId&code=$code&id=$encoded").delete().build(),
+        )?.get("ok")?.jsonPrimitive?.contentOrNullSafe() == "true"
+    }
+
+    private fun sharedCommentOf(o: JsonObject): SharedComment? {
+        val id = o["id"]?.jsonPrimitive?.contentOrNullSafe() ?: return null
+        return SharedComment(
+            id = id,
+            name = o["name"]?.jsonPrimitive?.contentOrNullSafe() ?: "Guest",
+            text = o["text"]?.jsonPrimitive?.contentOrNullSafe().orEmpty(),
+            createdAt = o["created_at"]?.jsonPrimitive?.contentOrNullSafe().orEmpty(),
+            mine = o["mine"]?.jsonPrimitive?.contentOrNullSafe().let { it == "true" || it == "1" },
         )
     }
 
@@ -544,13 +626,41 @@ class PanelClient @Inject constructor(
         }) != null
 
     /** Sends a chat message. [clientId] lets the phone recognise its own bubble after a refresh. */
-    fun sendPartyMessage(deviceId: String, code: String, text: String, clientId: String): Boolean =
+    fun sendPartyMessage(deviceId: String, code: String, text: String, clientId: String, replyTo: String? = null): Boolean =
         post("/api/v1/party/chat", buildJsonObject {
             put("device_id", deviceId)
             put("code", code)
             put("text", text)
             put("client_id", clientId)
+            replyTo?.let { put("reply_to", it) }
         }) != null
+
+    /** "Want this next": a vote on an upcoming song (or taking it back). Answers with the room snapshot. */
+    fun votePartyTrack(deviceId: String, code: String, mediaId: String, vote: Boolean): PartySnapshot? =
+        parseParty(
+            post("/api/v1/party/votes", buildJsonObject {
+                put("device_id", deviceId)
+                put("code", code)
+                put("media_id", mediaId)
+                put("vote", vote)
+            }),
+        )
+
+    /** The recap of an ended party (kept 24 hours on the panel), or null when missing or old panel. */
+    fun partyRecap(deviceId: String, code: String): com.spotineil.core.model.PartyRecap? {
+        val text = runCatching {
+            val request = Request.Builder()
+                .url("$base/api/v1/party/recap?device_id=$deviceId&code=$code")
+                .get()
+                .header("x-api-key", config.apiKey)
+                .build()
+            http.newCall(request).execute().use { res ->
+                if (!res.isSuccessful) return@use null
+                res.body.string()
+            }
+        }.getOrNull() ?: return null
+        return com.spotineil.core.model.decodePartyRecap(text)
+    }
 
     /** Asks the host for a song. The panel adds it straight away when approval is off. */
     fun sendPartyRequest(deviceId: String, code: String, track: String): Boolean =
@@ -761,6 +871,10 @@ class PanelClient @Inject constructor(
                             name = m["name"]?.jsonPrimitive?.contentOrNullSafe().orEmpty(),
                             text = m["text"]?.jsonPrimitive?.contentOrNullSafe().orEmpty(),
                             mine = m["mine"]?.jsonPrimitive?.contentOrNullSafe().let { it == "true" || it == "1" },
+                            kind = m["kind"]?.jsonPrimitive?.contentOrNullSafe() ?: "chat",
+                            replyTo = m["reply_to"]?.jsonPrimitive?.contentOrNullSafe(),
+                            replyName = m["reply_name"]?.jsonPrimitive?.contentOrNullSafe(),
+                            replyText = m["reply_text"]?.jsonPrimitive?.contentOrNullSafe(),
                         )
                     }
                 }.getOrNull()
@@ -796,6 +910,25 @@ class PanelClient @Inject constructor(
                 }
             }.getOrDefault(emptyList())
         }
+        val votesArray = obj["votes"] as? JsonArray
+        val votes = runCatching {
+            votesArray.orEmpty().mapNotNull { item ->
+                runCatching {
+                    val v = item.jsonObject
+                    val mediaId = v["media_id"]?.jsonPrimitive?.contentOrNullSafe() ?: return@runCatching null
+                    val voters = v["voters"]?.jsonArray.orEmpty().map { it.jsonPrimitive.contentOrNullSafe().orEmpty() }
+                    PartyVote(
+                        mediaId = mediaId,
+                        count = v["count"]?.jsonPrimitive?.contentOrNullSafe()?.toIntOrNull() ?: voters.size,
+                        mine = v["mine"]?.jsonPrimitive?.contentOrNullSafe().let { it == "true" || it == "1" },
+                        voters = voters,
+                    )
+                }.getOrNull()
+            }
+        }.getOrDefault(emptyList())
+        val addedBy = runCatching {
+            (obj["added_by"] as? JsonArray).orEmpty().map { it.jsonPrimitive.contentOrNullSafe() }
+        }.getOrDefault(emptyList())
         return PartySnapshot(
             code = code,
             name = text("name").orEmpty(),
@@ -819,6 +952,9 @@ class PanelClient @Inject constructor(
             requests = requests,
             canControl = flag("can_control"),
             revision = number("revision").toInt(),
+            votes = votes,
+            hasVotes = votesArray != null,
+            addedBy = addedBy,
         )
     }
 

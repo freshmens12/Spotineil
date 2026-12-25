@@ -12,6 +12,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -29,6 +30,9 @@ class WidgetUpdater @Inject constructor(
             controller.state
                 .map { Triple(it.track?.uri, it.track?.imageUrl, it.isPlaying) }
                 .distinctUntilChanged()
+                // The current state only primes the collector: a widget is already drawn, so
+                // redraw it when something changes, not on every app launch.
+                .drop(1)
                 .debounce(300)
                 .collect {
                     runCatching { NowPlayingWidget().updateAll(context) }
@@ -56,6 +60,7 @@ class WidgetUpdater @Inject constructor(
             recents.recent(RECENT_LIMIT)
                 .map { items -> items.map { it.toString() } }
                 .distinctUntilChanged()
+                .drop(1)
                 .debounce(500)
                 .collect {
                     runCatching { RecentWidget().updateAll(context) }
@@ -66,6 +71,7 @@ class WidgetUpdater @Inject constructor(
             liked.liked
                 .map { list -> list.map { it.mediaId } }
                 .distinctUntilChanged()
+                .drop(1)
                 .debounce(500)
                 .collect { runCatching { QuickPicksWidget().updateAll(context) } }
         }

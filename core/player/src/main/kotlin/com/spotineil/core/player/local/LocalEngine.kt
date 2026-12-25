@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
 import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
@@ -41,6 +42,10 @@ class LocalEngine @Inject constructor(
 ) {
     private var controller: MediaController? = null
 
+    private companion object {
+        const val HISTORY_LIMIT = 50
+    }
+
     private val _state = MutableStateFlow<PlaybackState?>(null)
     val state: StateFlow<PlaybackState?> = _state.asStateFlow()
     /** True while the player is loading a new track after next/previous/seek. */
@@ -51,8 +56,29 @@ class LocalEngine @Inject constructor(
     @Volatile private var mediaItemCount = 0
     val hasMedia: Boolean get() = mediaItemCount > 0
 
+    /** Songs that already played in this queue, newest first (media ids, max [HISTORY_LIMIT]). */
+    private val playedIds = ArrayDeque<String>()
+    private var lastItemId: String? = null
+
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = publish(player)
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val id = mediaItem?.mediaId
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
+                // A new queue starts fresh.
+                playedIds.clear()
+                lastItemId = id
+                return
+            }
+            val last = lastItemId
+            if (last != null && last != id) {
+                playedIds.remove(last)
+                playedIds.addFirst(last)
+                while (playedIds.size > HISTORY_LIMIT) playedIds.removeLast()
+            }
+            lastItemId = id
+        }
     }
 
     private suspend fun controller(): MediaController = withContext(Dispatchers.Main) {
@@ -99,7 +125,14 @@ class LocalEngine @Inject constructor(
 
     suspend fun togglePlayPause() = withContext(Dispatchers.Main) {
         val c = controller()
-        if (c.playWhenReady) c.pause() else c.play()
+        if (c.playWhenReady) {
+            c.pause()
+        } else {
+            // A restored song whose stream failed while paused stays idle: a manual Play must
+            // prepare it again (and the skip listener may move on if it still cannot load).
+            if (c.playbackState == Player.STATE_IDLE && c.mediaItemCount > 0) c.prepare()
+            c.play()
+        }
     }
 
     suspend fun pause() = withContext(Dispatchers.Main) { controller?.pause(); Unit }
@@ -156,11 +189,29 @@ class LocalEngine @Inject constructor(
                 media = item.toPlayableMedia(),
             )
         }
+        val history = historyIndices(playedIds.toList(), items.map { it.uri }, current)
+            .mapNotNull { items.getOrNull(it) }
         PlaybackQueue(
             current = items.getOrNull(current),
             upcoming = if (current + 1 < items.size) items.subList(current + 1, items.size) else emptyList(),
             isReorderable = true,
+            history = history,
         )
+    }
+
+    /**
+     * Jumps back to a song that already played: [historyIndex] is within `history` (newest first).
+     * The song left behind goes back on top of the history through the service's transition callback.
+     */
+    suspend fun playHistoryItem(historyIndex: Int): Boolean = withContext(Dispatchers.Main) {
+        val c = controller()
+        val id = playedIds.getOrNull(historyIndex) ?: return@withContext false
+        val mediaIds = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId }
+        val at = historyIndices(listOf(id), mediaIds, c.currentMediaItemIndex).firstOrNull()
+            ?: return@withContext false
+        c.seekTo(at, 0L)
+        c.play()
+        true
     }
 
     /** [from]/[to] are indices within the upcoming list. */
@@ -278,6 +329,17 @@ class LocalEngine @Inject constructor(
         if (settled) _isLoading.value = false
 
     }
+}
+
+/**
+ * Maps history ids (newest first) to timeline indices. When a song appears more than once, the
+ * copy with the highest index below the current one is picked. Ids no longer in the queue are
+ * skipped.
+ */
+internal fun historyIndices(ids: List<String>, mediaIds: List<String>, currentIndex: Int): List<Int> {
+    val limit = (currentIndex - 1).coerceAtMost(mediaIds.size - 1)
+    if (limit < 0) return emptyList()
+    return ids.mapNotNull { id -> (limit downTo 0).firstOrNull { mediaIds[it] == id } }
 }
 
 /** The [PlayableMedia] a queued item was made from (as far as the controller can see it). */

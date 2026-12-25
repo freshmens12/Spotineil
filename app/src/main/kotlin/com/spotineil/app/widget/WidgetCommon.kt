@@ -109,6 +109,8 @@ object WidgetLink {
 
     /** Play Liked Songs shuffled (app shortcut); an empty Liked Songs opens that screen instead. */
     const val SHUFFLE_LIKED = "shuffle_liked"
+    /** Open the player and ask it to start party mode (Quick Settings tile). */
+    const val PARTY_MODE = "party_mode"
     const val PLAYER = "player"
 
     /** Open the full-screen player of the mini player (for songs that are not on the YouTube screen). */

@@ -20,8 +20,8 @@ android {
     defaultConfig {
         applicationId = "com.spotineil.app"
         // Releases bump these; -PappVersionName / -PappVersionCode override them (used to test updates).
-        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 36
-        versionName = (findProperty("appVersionName") as String?) ?: "1.28.0"
+        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 37
+        versionName = (findProperty("appVersionName") as String?) ?: "1.29.0"
 
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"${secret("SPOTIFY_CLIENT_ID") ?: ""}\"")
         buildConfigField("String", "SPOTIFY_REDIRECT_URI", "\"spotineil://callback\"")
@@ -52,7 +52,9 @@ android {
     }
 
     androidResources {
-        generateLocaleConfig = true
+        // The locale list is the checked-in res/xml/locales_config.xml (referenced from the manifest),
+        // so AGP must not generate a second one.
+        generateLocaleConfig = false
     }
 
     signingConfigs {
@@ -122,6 +124,9 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)
+    // Only for Glance's widget sessions; same version Glance already brings in, declared so
+    // SpotineilApplication can supply the on-demand WorkManager configuration.
+    implementation(libs.androidx.work.runtime)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.coil.compose)
     implementation(libs.appauth)

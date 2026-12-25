@@ -3,6 +3,7 @@ package com.spotineil.core.player
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.NonCancellable
 import android.content.Context
+import android.media.AudioManager
 import android.os.SystemClock
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -108,6 +109,12 @@ class DefaultPlaybackController @Inject constructor(
     private val _sleepTimer = MutableStateFlow(SleepTimerState())
     override val sleepTimer: StateFlow<SleepTimerState> = _sleepTimer.asStateFlow()
 
+    private val _hearingWarning = MutableStateFlow(false)
+    override val hearingWarning: StateFlow<Boolean> = _hearingWarning.asStateFlow()
+
+    private val _abRepeat = MutableStateFlow(AbRepeatState())
+    override val abRepeat: StateFlow<AbRepeatState> = _abRepeat.asStateFlow()
+
     private val voiceModels = com.spotineil.core.player.local.VoiceModelStore(appContext)
     private var voiceModelDownload: kotlinx.coroutines.Job? = null
 
@@ -142,6 +149,21 @@ class DefaultPlaybackController @Inject constructor(
             }
         }
     }
+
+    override fun dismissHearingWarning() {
+        _hearingWarning.value = false
+    }
+
+    override fun cycleAbRepeat() {
+        _abRepeat.value = nextAbRepeatOnTap(_abRepeat.value, state.value.estimatedPosition(clock.now()))
+    }
+
+    override fun clearAbRepeat() {
+        _abRepeat.value = AbRepeatState()
+    }
+
+    override suspend fun playHistoryItem(index: Int): Boolean =
+        if (route() == Route.Local) runCatching { local.playHistoryItem(index) }.getOrDefault(false) else false
 
     override val voiceRemoval: StateFlow<VoiceRemoval> = com.spotineil.core.player.local.KaraokeAudio.state
 
@@ -204,6 +226,58 @@ class DefaultPlaybackController @Inject constructor(
                 localActive.value = true
             } finally {
                 if (!restored.isCompleted) restored.complete(Unit)
+            }
+        }
+
+        // Loud-listening warning (Settings → Playback → Hearing warning): checks the phone's
+        // media volume every 5 s while on-device music plays and warns after an hour of loud play.
+        scope.launch {
+            var guard = HearingGuardState()
+            while (isActive) {
+                delay(5_000L)
+                val settings = settingsState.value
+                if (!settings.hearingWarningEnabled || route() != Route.Local) {
+                    guard = HearingGuardState()
+                    continue
+                }
+                val audio = appContext.getSystemService(AudioManager::class.java)
+                val max = audio?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 0
+                val mediaFraction = if (audio != null && max > 0) {
+                    audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
+                } else 0f
+                val playing = state.value.isPlaying
+                val level = if (playing) mediaFraction * HearingProtection.capFraction else 0f
+                val next = advanceHearingGuard(guard, SystemClock.elapsedRealtime(), playing, level)
+                guard = next
+                if (next.shouldWarn) _hearingWarning.value = true
+            }
+        }
+
+        // A–B repeat (karaoke practice): jumps back to A once playback reaches B. Clearing on a
+        // new song or when leaving on-device playback happens in the same loop.
+        scope.launch {
+            var lastUri: String? = null
+            var lastLoopAt = 0L
+            while (isActive) {
+                val s = state.value
+                val uri = s.track?.uri
+                if (uri != lastUri) {
+                    lastUri = uri
+                    if (_abRepeat.value != AbRepeatState()) _abRepeat.value = AbRepeatState()
+                }
+                val ab = _abRepeat.value
+                if (route() != Route.Local) {
+                    if (ab != AbRepeatState()) _abRepeat.value = AbRepeatState()
+                } else if (ab.isLooping && s.isPlaying && !com.spotineil.core.player.local.PartyGate.locked.value) {
+                    val pos = s.estimatedPosition(clock.now())
+                    val now = System.currentTimeMillis()
+                    if (shouldLoopBack(ab, pos) && now - lastLoopAt >= AB_LOOP_GUARD_MS) {
+                        lastLoopAt = now
+                        lastSeekAtEpochMs = now
+                        runCatching { local.seekTo(ab.aMs!!) }
+                    }
+                }
+                delay(200L)
             }
         }
 
@@ -492,6 +566,58 @@ class DefaultPlaybackController @Inject constructor(
                             delay(500)
                         }
                     }
+                    SleepTimerOption.EndOfAlbum -> {
+                        _sleepTimer.value = SleepTimerState(endOfAlbum = true)
+                        val startKey = albumKey(state.value.track)
+                        val startUri = state.value.track?.uri
+                        while (isActive) {
+                            val s = state.value
+                            val duration = s.track?.durationMs ?: 0
+                            val remaining = duration - s.estimatedPosition(clock.now())
+                            val queue = runCatching { local.queue() }.getOrNull()
+                            if (queue == null) {
+                                // No readable queue: behave like End of track for the starting song.
+                                if (s.track?.uri != startUri) break
+                                if (duration > 0 && remaining <= END_OF_TRACK_FADE_MS) {
+                                    fadeOut(remaining.coerceAtLeast(0))
+                                    break
+                                }
+                            } else {
+                                if (albumKey(s.track) != startKey) {
+                                    // The song changed to one outside the album (queue edited): stop quickly.
+                                    fadeOut(END_OF_ALBUM_SHORT_FADE_MS)
+                                    break
+                                }
+                                val nextAlbum = queue.upcoming.firstOrNull()?.media?.album
+                                if (isLastOfAlbum(startKey, nextAlbum) && duration > 0 && remaining <= END_OF_TRACK_FADE_MS) {
+                                    fadeOut(remaining.coerceAtLeast(0))
+                                    break
+                                }
+                            }
+                            delay(500)
+                        }
+                    }
+                    is SleepTimerOption.AfterSongs -> {
+                        var left = option.count.coerceIn(1, 50)
+                        _sleepTimer.value = SleepTimerState(songsLeft = left)
+                        var startUri = state.value.track?.uri
+                        while (isActive) {
+                            val s = state.value
+                            val uri = s.track?.uri
+                            if (uri != null && startUri != null && uri != startUri) {
+                                left = (left - 1).coerceAtLeast(0)
+                                startUri = uri
+                                _sleepTimer.value = SleepTimerState(songsLeft = left)
+                            }
+                            val duration = s.track?.durationMs ?: 0
+                            val remaining = duration - s.estimatedPosition(clock.now())
+                            if (isLastCountedSong(left) && duration > 0 && remaining <= END_OF_TRACK_FADE_MS) {
+                                fadeOut(remaining.coerceAtLeast(0))
+                                break
+                            }
+                            delay(500)
+                        }
+                    }
                 }
                 if (state.value.isPlaying) pauseNow()
             } finally {
@@ -693,3 +819,5 @@ private const val SEEK_FOOT_MS = 1_200L
 private const val SEEK_GRACE_MS = 1_500L
 private const val SLEEP_FADE_MS = 30_000L
 private const val END_OF_TRACK_FADE_MS = 10_000L
+private const val END_OF_ALBUM_SHORT_FADE_MS = 2_000L
+private const val AB_LOOP_GUARD_MS = 200L

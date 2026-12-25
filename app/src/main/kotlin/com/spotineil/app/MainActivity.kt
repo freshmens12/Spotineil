@@ -101,6 +101,7 @@ class MainActivity : AppCompatActivity() {
             val state = viewModel.uiState.collectAsStateValue()
             val ready = state as? MainUiState.Ready
             val settings = ready?.settings
+            val context = androidx.compose.ui.platform.LocalContext.current
             SpotineilTheme(
                 themeMode = settings?.themeMode ?: com.spotineil.core.model.ThemeMode.Dark,
                 accent = settings?.accent ?: com.spotineil.core.model.AccentColor.Green,
@@ -110,6 +111,7 @@ class MainActivity : AppCompatActivity() {
                 textSize = settings?.textSize ?: com.spotineil.core.model.TextSize.Normal,
                 textColor = settings?.textColor ?: com.spotineil.core.model.TextColor.Default,
                 customBackground = settings?.backgroundUri != null,
+                reduceMotion = settings?.reduceMotion == true || systemAnimationsOff(context),
             ) {
                 AppBackground(
                     uri = settings?.backgroundUri,
@@ -258,6 +260,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 }
+
+/** True when the phone's Developer options → "Remove animations" is on. */
+private fun systemAnimationsOff(context: Context): Boolean = runCatching {
+    android.provider.Settings.Global.getFloat(
+        context.contentResolver,
+        android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+        1f,
+    ) == 0f
+}.getOrDefault(false)
 
 private const val ACTION_PIP_PLAY_PAUSE = "com.spotineil.app.PIP_PLAY_PAUSE"
 private const val ACTION_PIP_NEXT = "com.spotineil.app.PIP_NEXT"

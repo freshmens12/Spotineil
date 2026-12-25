@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_title">Sua biblioteca</string>
+    <string name="library_playlists">Playlists</string>
+    <string name="library_albums">Álbuns</string>
+    <string name="library_artists">Artistas</string>
+    <string name="library_podcasts">Podcasts</string>
+    <string name="library_sort_recent">Recentes</string>
+    <string name="library_sort_az">Alfabética</string>
+    <string name="library_sort_creator">Criador</string>
+    <string name="library_grid_view">Visualização em grade</string>
+    <string name="library_list_view">Visualização em lista</string>
+    <string name="library_liked_songs">Músicas curtidas</string>
+    <string name="library_songs_count">%1$d músicas</string>
+    <string name="library_playlist">Playlist</string>
+    <string name="library_local_files">Arquivos locais</string>
+    <string name="library_local_files_sub">Música salva neste aparelho</string>
+    <string name="library_empty">Nada aqui ainda.</string>
+    <string name="library_no_liked">As músicas que você curtir aparecem aqui.</string>
+    <string name="library_no_local">Nenhum arquivo de áudio encontrado neste aparelho.</string>
+    <string name="library_permission_title">Permitir acesso à sua música</string>
+    <string name="library_permission_body">O Spotineil precisa de permissão para ler arquivos de áudio salvos neste aparelho para tocar.</string>
+    <string name="library_grant">Permitir</string>
+    <string name="library_create_playlist">Criar playlist</string>
+    <string name="library_name">Nome</string>
+    <string name="library_description">Descrição (opcional)</string>
+    <string name="library_public">Pública</string>
+    <string name="library_collaborative">Colaborativa</string>
+    <string name="library_create">Criar</string>
+    <string name="library_cancel">Cancelar</string>
+    <string name="library_shuffle">Aleatório</string>
+    <string name="library_play">Tocar</string>
+    <string name="library_songs">Músicas</string>
+    <string name="library_delete">Excluir do aparelho</string>
+    <string name="library_delete_title">Excluir esta música?</string>
+    <string name="library_delete_body">\"%1$s\" será excluída para sempre do seu celular. O Android vai pedir confirmação.</string>
+    <string name="library_downloads">Downloads</string>
+    <string name="library_no_downloads">Nenhum download ainda. Músicas de artistas grátis que permitem têm um botão de baixar.</string>
+    <plurals name="library_downloads_size"><item quantity="one">%1$d música • %2$s neste celular</item><item quantity="many">%1$d músicas • %2$s neste celular</item><item quantity="other">%1$d músicas • %2$s neste celular</item></plurals>
+    <string name="library_download_list">Lista de downloads</string>
+    <string name="library_download_clear">Limpar salvos</string>
+    <string name="library_download_queued">Na fila</string>
+    <string name="library_download_starting">Começando…</string>
+    <string name="library_download_offline">Sem internet. Continua quando você voltar a ficar online (%1$d%%)</string>
+    <string name="library_download_paused">Pausado (%1$d%%)</string>
+    <string name="library_download_saving">Salvando…</string>
+    <string name="library_download_done">Salvo: %1$s</string>
+    <string name="library_download_failed">Não foi possível baixar. Toque em tentar de novo.</string>
+    <string name="library_download_pause">Pausar</string>
+    <string name="library_download_resume">Retomar</string>
+    <string name="library_download_retry">Tentar de novo</string>
+    <string name="library_download_cancel">Cancelar download</string>
+    <string name="library_download_hide">Remover da lista</string>
+    <string name="library_download_size">%1$s de %2$s</string>
+    <string name="library_download_speed">%1$s/s</string>
+    <string name="library_download_video">Clipe • %1$dp • %2$s</string>
+    <string name="library_download_converting">Convertendo… %1$d%%</string>
+    <string name="library_select">Selecionar</string>
+    <string name="library_mark_all">Marcar tudo</string>
+    <string name="library_unmark_all">Desmarcar tudo</string>
+    <string name="library_delete_marked">Excluir</string>
+    <plurals name="library_marked"><item quantity="one">%1$d marcado</item><item quantity="many">%1$d marcados</item><item quantity="other">%1$d marcados</item></plurals>
+    <plurals name="library_delete_marked_title"><item quantity="one">Excluir %1$d item?</item><item quantity="many">Excluir %1$d itens?</item><item quantity="other">Excluir %1$d itens?</item></plurals>
+    <plurals name="library_delete_marked_files"><item quantity="one">%1$d arquivo salvo será excluído para sempre do seu celular. O Android pode pedir confirmação.</item><item quantity="many">%1$d arquivos salvos serão excluídos para sempre do seu celular. O Android pode pedir confirmação.</item><item quantity="other">%1$d arquivos salvos serão excluídos para sempre do seu celular. O Android pode pedir confirmação.</item></plurals>
+    <plurals name="library_delete_marked_rows"><item quantity="one">%1$d item será removido da lista de downloads. Se não estiver terminado, o download é cancelado; uma música ou vídeo salvo fica no seu celular, a menos que você tenha marcado o arquivo dele abaixo da lista também.</item><item quantity="many">%1$d itens serão removidos da lista de downloads. Downloads inacabados são cancelados; músicas e vídeos salvos ficam no seu celular, a menos que você tenha marcado os arquivos deles abaixo da lista também.</item><item quantity="other">%1$d itens serão removidos da lista de downloads. Downloads inacabados são cancelados; músicas e vídeos salvos ficam no seu celular, a menos que você tenha marcado os arquivos deles abaixo da lista também.</item></plurals>
+    <plurals name="library_delete_marked_failed"><item quantity="one">Não foi possível excluir %1$d vídeo. Exclua no app Arquivos do seu celular</item><item quantity="many">Não foi possível excluir %1$d vídeos. Exclua no app Arquivos do seu celular</item><item quantity="other">Não foi possível excluir %1$d vídeos. Exclua no app Arquivos do seu celular</item></plurals>
+    <string name="library_video_no_player">Nenhum app neste celular consegue tocar este vídeo. Tente o VLC</string>
+    <string name="library_video_gone">Este vídeo não pode ser aberto. Pode ter sido movido ou excluído</string>
+    <string name="library_download_convert_waiting">Aguardando conversão</string>
+    <string name="library_filter">Mostrar</string>
+    <string name="library_filter_all">Tudo</string>
+    <string name="library_filter_music">Música</string>
+    <string name="library_filter_videos">Vídeos</string>
+    <string name="library_no_music">Nenhuma música baixada ainda</string>
+    <string name="library_no_videos">Nenhum vídeo baixado ainda</string>
+    <plurals name="library_videos_size"><item quantity="one">%1$d vídeo • %2$s neste celular</item><item quantity="many">%1$d vídeos • %2$s neste celular</item><item quantity="other">%1$d vídeos • %2$s neste celular</item></plurals>
+    <string name="library_delete_video_title">Excluir este vídeo?</string>
+    <string name="library_delete_video_body">“%1$s” será excluído para sempre do seu celular.</string>
+    <string name="library_download_no_space">Não há espaço livre suficiente. Libere espaço e toque em tentar de novo, ou escolha um tamanho menor.</string>
+    <string name="library_download_too_big">Grande demais para AVI. Tente MP4 ou MKV.</string>
+    <string name="library_download_not_converted">Este celular não conseguiu criar esse arquivo de vídeo. Tente MKV ou um tamanho menor.</string>
+    <string name="library_smart_playlists">Inteligentes</string>
+    <string name="smart_playlist_songs_count">%1$d músicas</string>
+    <string name="smart_recently_added">Adicionadas recentemente</string>
+    <string name="smart_recently_added_desc">Músicas que você adicionou recentemente.</string>
+    <string name="smart_never_played">Nunca tocadas</string>
+    <string name="smart_never_played_desc">Músicas da sua biblioteca que você ainda não ouviu.</string>
+    <string name="smart_top_month">Mais tocadas no mês</string>
+    <string name="smart_top_month_desc">Suas músicas mais tocadas neste mês.</string>
+    <string name="smart_top_year">Mais tocadas no ano</string>
+    <string name="smart_top_year_desc">Suas músicas mais tocadas neste ano.</string>
+    <string name="smart_top_all_time">Mais tocadas de todos os tempos</string>
+    <string name="smart_top_all_time_desc">Suas músicas mais tocadas desde sempre.</string>
+    <string name="smart_forgotten_gems">Joias esquecidas</string>
+    <string name="smart_forgotten_gems_desc">Músicas que você tocou muito, mas não recentemente.</string>
+    <string name="library_pick_something">Escolha algo à esquerda.</string>
+</resources>

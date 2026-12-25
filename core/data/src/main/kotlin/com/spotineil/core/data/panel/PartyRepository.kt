@@ -3,6 +3,7 @@ package com.spotineil.core.data.panel
 import android.content.Context
 import android.os.Build
 import com.spotineil.core.common.ApplicationScope
+import com.spotineil.core.model.PartyRecap
 import com.spotineil.core.model.PlayableMedia
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
@@ -88,8 +89,17 @@ data class PartySeen(
     val canControl: Boolean = false,
     /** The panel revision this snapshot carried (0 when the panel sends none). */
     val revision: Int = 0,
+    /** Votes on upcoming songs, keyed by media id. */
+    val votes: Map<String, PartyVote> = emptyMap(),
+    /** True when the panel sent a votes array (an older panel hides the vote button). */
+    val hasVotes: Boolean = false,
+    /** Who added each queued song, parallel to [tracks]; null entries when unknown. */
+    val addedBy: List<String?> = emptyList(),
 ) {
     val current: PlayableMedia? get() = tracks.getOrNull(currentIndex)
+
+    /** The name of who added the song at [index], or null when unknown. */
+    fun addedByName(index: Int): String? = addedBy.getOrNull(index)
 
     /** Where the room is right now (or at [now]) — what a guest should be playing. */
     fun projection(now: Long): PartyProjection = projectParty(
@@ -164,6 +174,15 @@ class PartyRepository @Inject constructor(
     /** Fires once when the joined room ends on the panel, so the screen can say so. */
     private val _ended = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val ended: SharedFlow<Unit> = _ended.asSharedFlow()
+
+    /** The recap of the party that just ended, when the panel sent one (old panel: stays null). */
+    private val _recap = MutableStateFlow<PartyRecap?>(null)
+    val recap: StateFlow<PartyRecap?> = _recap.asStateFlow()
+
+    /** Dismisses the recap screen. */
+    fun clearRecap() {
+        _recap.value = null
+    }
 
     /** Asks the sync loop to run right now instead of at the next poll (queue edits, controls). */
     private val _syncRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -365,6 +384,8 @@ class PartyRepository @Inject constructor(
                     val wasHost = _room.value?.isHost == true
                     clearActive()
                     if (wasHost) clearShortcut()
+                    // The room is gone (ended or swept): the panel may hold its recap (404 on old panel).
+                    _recap.value = runCatching { client.partyRecap(panel.deviceId, roomCode) }.getOrNull()
                     _ended.tryEmit(Unit)
                 }
                 null
@@ -413,16 +434,30 @@ class PartyRepository @Inject constructor(
             ok
         }
 
-    /** Sends chat. False means the panel refused (usually: its party update is not deployed yet). */
-    suspend fun sendMessage(text: String): Boolean = withContext(Dispatchers.IO) {
+    /** Sends chat, optionally as a reply to [replyTo]. False means the panel refused. */
+    suspend fun sendMessage(text: String, replyTo: String? = null): Boolean = withContext(Dispatchers.IO) {
         val code = _room.value?.code ?: return@withContext false
         val clean = text.trim().take(MAX_MESSAGE)
         if (clean.isEmpty()) return@withContext false
         val clientId = UUID.randomUUID().toString()
         sentMessages += clientId
-        val ok = client.sendPartyMessage(panel.deviceId, code, clean, clientId)
+        val ok = client.sendPartyMessage(panel.deviceId, code, clean, clientId, replyTo)
         if (ok) poll()
         ok
+    }
+
+    /**
+     * "Want this next": sends the opposite of this phone's vote on [mediaId]. False when the
+     * panel refused it (the song is not upcoming) or does not support votes yet.
+     */
+    suspend fun toggleVote(mediaId: String): Boolean = withContext(Dispatchers.IO) {
+        val code = _room.value?.code ?: return@withContext false
+        val current = _live.value ?: return@withContext false
+        if (!current.hasVotes) return@withContext false
+        val mine = current.votes[mediaId]?.mine == true
+        val snapshot = client.votePartyTrack(panel.deviceId, code, mediaId, !mine) ?: return@withContext false
+        if (_room.value?.code == code) applySnapshot(snapshot)
+        true
     }
 
     /** A guest asks for a song; the panel adds it straight away when approval is off. */
@@ -473,6 +508,8 @@ class PartyRepository @Inject constructor(
         if (ok) {
             clearActive()
             clearShortcut()
+            // The panel saves the recap inside the DELETE; fetch it now for the recap screen.
+            _recap.value = runCatching { client.partyRecap(panel.deviceId, room.code) }.getOrNull()
         }
         ok
     }
@@ -485,6 +522,7 @@ class PartyRepository @Inject constructor(
         // setter, so the sync loop hears the switch-on and adopts the room — a direct value
         // assignment here silently skipped the adopt and left personal playback running).
         setPartyAudioActive(true)
+        _recap.value = null
         applySnapshot(snapshot)
         // Live updates from here on; the REST poll stays as the fallback whenever the
         // socket is down. Subscribing never joins — the join above already did.
@@ -644,6 +682,9 @@ class PartyRepository @Inject constructor(
             },
             canControl = canControl,
             revision = revision,
+            votes = votes.associateBy { it.mediaId },
+            hasVotes = hasVotes,
+            addedBy = addedBy,
         )
     }
 

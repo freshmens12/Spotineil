@@ -84,6 +84,8 @@ import com.spotineil.core.data.innertube.InnerTubeCatalogRepository
 import com.spotineil.core.data.innertube.YtArtistPage
 import com.spotineil.core.data.innertube.YtMood
 import com.spotineil.core.data.repository.ArtistStat
+import com.spotineil.core.data.repository.AutoplayBlockRepository
+import com.spotineil.core.data.repository.FollowedArtistsRepository
 import com.spotineil.core.data.repository.LastFmRepository
 import com.spotineil.core.data.repository.LikedMediaRepository
 import com.spotineil.core.data.repository.ListeningSummary
@@ -105,6 +107,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import androidx.activity.compose.BackHandler
@@ -180,6 +183,7 @@ class ArtistViewModel @Inject constructor(
     savedState: SavedStateHandle,
     private val catalog: InnerTubeCatalogRepository,
     val freePlayer: FreePlayer,
+    private val followedArtists: FollowedArtistsRepository,
 ) : ViewModel() {
     val route = savedState.toRoute<YtArtistRoute>()
     private val _state = MutableStateFlow<Load<YtArtistPage>>(Load.Loading)
@@ -187,7 +191,21 @@ class ArtistViewModel @Inject constructor(
     private val _image = MutableStateFlow(route.imageUrl)
     val image: StateFlow<String?> = _image.asStateFlow()
 
+    /** True while this artist is followed on the phone. */
+    val isFollowed: StateFlow<Boolean> = followedArtists.isFollowed(route.name)
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), false)
+
     init { load() }
+
+    fun toggleFollow() {
+        viewModelScope.launch {
+            if (isFollowed.value) {
+                followedArtists.unfollow(route.name)
+            } else {
+                followedArtists.follow(route.name, route.channelId, _image.value)
+            }
+        }
+    }
 
     fun load() {
         _state.value = Load.Loading
@@ -207,6 +225,7 @@ class ArtistViewModel @Inject constructor(
 fun ArtistScreen(nav: FreeNavigation, viewModel: ArtistViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val image by viewModel.image.collectAsStateWithLifecycle()
+    val following by viewModel.isFollowed.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
         BackHeader(viewModel.route.name, onBack = nav.onBack)
         when (val s = state) {
@@ -222,6 +241,14 @@ fun ArtistScreen(nav: FreeNavigation, viewModel: ArtistViewModel = hiltViewModel
                             onPlay = { viewModel.play(s.data.songs, 0); nav.onYouTubePlayer() },
                             onShuffle = { viewModel.play(s.data.songs.shuffled(), 0); nav.onYouTubePlayer() },
                         )
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        OutlinedButton(onClick = viewModel::toggleFollow) {
+                            Text(stringResource(if (following) R.string.artist_following else R.string.artist_follow))
+                        }
                     }
                 }
                 if (s.data.songs.isNotEmpty()) item(key = "songsH") { SectionTitle(stringResource(R.string.discovery_top_songs)) }
@@ -387,6 +414,7 @@ class MadeForYouViewModel @Inject constructor(
     private val liked: LikedMediaRepository,
     private val youTube: YouTubeRepository,
     private val lastFm: LastFmRepository,
+    private val autoplayBlocks: AutoplayBlockRepository,
     val freePlayer: FreePlayer,
 ) : ViewModel() {
     private val _state = MutableStateFlow(MadeForYou())
@@ -407,7 +435,7 @@ class MadeForYouViewModel @Inject constructor(
                 ?: runCatching { youTube.search(artist).firstOrNull() }.getOrNull() ?: return@launch
             val similar = runCatching { lastFm.similarArtists(artist, limit = 5) }.getOrDefault(emptyList())
             if (similar.isEmpty()) return@launch
-            val songs = runCatching { youTube.radio(seed, similar) }.getOrDefault(emptyList())
+            val songs = autoplayBlocks.filterVideos(runCatching { youTube.radio(seed, similar) }.getOrDefault(emptyList()))
                 .filterNot { it.artist.equals(artist, ignoreCase = true) }.take(15)
             _state.value = _state.value.copy(becauseArtist = artist, becauseSongs = songs)
         }
